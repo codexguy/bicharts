@@ -29,7 +29,7 @@ import {
     decideLabelColor, toRGBA, compositeOver, MIN_CONTRAST, isPillBackdropAlpha,
     PILL_MIN_ALPHA, PILL_OPAQUE_ALPHA, cellSuppressesNormalize, pillBacksGlyph,
     backingHoldsGlyph, glyphSampleGrid, straddleSampleGrid, straddles, minContrastOver, pickColorOver,
-    STRADDLE_PILL_ALPHA, STRADDLE_TARGET_CONTRAST,
+    STRADDLE_PILL_ALPHA, STRADDLE_TARGET_CONTRAST, retonedHalo,
 } from "./labelContrast";
 
 /** The attribute a recoloured (or pill-backed) label carries, so a second pass in the same
@@ -74,12 +74,31 @@ export interface LabelContrastReport {
     pillsExtended: number;
     /** Labels partly covered by a shape drawn after them in their own group, moved above it. */
     raised: number;
+    /** Recoloured labels whose own halo (a stroke under the glyphs) would have filled the new
+     *  letters in, re-toned to the surface behind them - see retonedHalo. */
+    halosRetoned: number;
     /** Why the pass did nothing, when it did nothing. */
     skipped?: "no-container" | "no-shapes" | "too-many-shapes" | "too-many-texts" | "error";
 }
 
 const EMPTY: LabelContrastReport = { rects: 0, scanned: 0, fixed: 0, pillsBoosted: 0, offFill: 0, pageMajority: 0, paintedOver: 0,
-                                      straddlePills: 0, pillsExtended: 0, raised: 0 };
+                                      straddlePills: 0, pillsExtended: 0, raised: 0, halosRetoned: 0 };
+
+/** Re-tone a recoloured label's halo when it would fill the new letters in (retonedHalo). An
+ *  inline style beats the attribute, so the stroke is read and written where it actually lives. */
+function retoneHalo(tx: Element, newFill: string, behind: [number, number, number], report: LabelContrastReport): void {
+    const st = (tx as any).style as CSSStyleDeclaration | undefined;
+    const win = tx.ownerDocument?.defaultView;
+    const cs = win && typeof win.getComputedStyle === "function" ? win.getComputedStyle(tx) : null;
+    const stroke = (st && st.stroke) || tx.getAttribute("stroke") || (cs ? cs.stroke : "");
+    if (!stroke || stroke === "none") return;
+    const w = parseFloat((st && st.strokeWidth) || tx.getAttribute("stroke-width") || (cs ? cs.strokeWidth : "") || "1");
+    const halo = retonedHalo(stroke, isNaN(w) ? 1 : w, newFill, behind);
+    if (!halo) return;
+    if (st && st.stroke) st.stroke = halo;
+    if (tx.hasAttribute("stroke") || !(st && st.stroke)) tx.setAttribute("stroke", halo);
+    report.halosRetoned++;
+}
 
 type HostRect = { r: DOMRect; fill: string; op: number; area: number; el: Element; ord: number; root: Element | null };
 
@@ -515,7 +534,7 @@ export function applyLabelContrast(
                         : bgs;
                     if (pillEl) report.straddlePills++;
                     const pick = pickColorOver(cur, behind);
-                    if (!pick.keep) { tx.setAttribute("fill", pick.color); report.fixed++; }
+                    if (!pick.keep) { tx.setAttribute("fill", pick.color); report.fixed++; retoneHalo(tx, pick.color, pillEl ? pageRGB : bgs[0], report); }
                     tx.setAttribute(LABEL_CONTRAST_DONE_ATTR, "1");
                     continue;
                 }
@@ -531,6 +550,7 @@ export function applyLabelContrast(
             if (d.fix) {
                 tx.setAttribute("fill", d.color);
                 report.fixed++;
+                retoneHalo(tx, d.color, [bgRGB[0], bgRGB[1], bgRGB[2]], report);
             }
             if (pill || d.fix) tx.setAttribute(LABEL_CONTRAST_DONE_ATTR, "1");
         }

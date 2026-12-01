@@ -195,6 +195,32 @@ export function contrastRatio(l1: number, l2: number): number {
     return (hi + 0.05) / (lo + 0.05);
 }
 
+/**
+ * THE HALO FOLLOWS THE LETTERS. A chart that outlines a label draws a stroke of the theme's
+ * background under the glyphs (`paint-order: stroke`). That halo separates the AUTHOR's colour
+ * from busy marks; once the pass flips the text to the other tone, a halo of the same tone as
+ * the new letters fills every glyph in and nothing can be read. Returns the stroke to use, or
+ * null to leave the label's stroke as it is: no stroke, a zero width, a transparent stroke, or a
+ * halo that still separates the new colour (MIN_CONTRAST) all stand. A failing halo takes the
+ * colour of the surface behind the label - the new colour was chosen to read on it, and a halo
+ * of that colour covers nothing.
+ */
+export function retonedHalo(
+    stroke: string | null | undefined,
+    strokeWidth: number,
+    newFill: string,
+    behind: RGB,
+): string | null {
+    if (!(strokeWidth > 0)) return null;
+    const s = toRGBA(stroke);
+    const f = toRGBA(newFill);
+    if (!s || !f || s[3] <= 0) return null;
+    const sl = relativeLuminance(compositeOver(s, behind));
+    const fl = relativeLuminance(compositeOver(f, behind));
+    if (contrastRatio(sl, fl) >= MIN_CONTRAST) return null;
+    return `rgb(${behind[0]}, ${behind[1]}, ${behind[2]})`;
+}
+
 export interface LabelDecision {
     fix: boolean;      // true → caller should recolour the text
     color: string;     // the colour to apply when fix is true (else current)

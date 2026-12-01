@@ -508,3 +508,55 @@ describe("applyLabelContrast - straddles, short pills and covered labels", () =>
         expect(r.paintedOver).toBe(2);
     });
 });
+
+/*
+    A RECOLOURED LABEL'S HALO FOLLOWS IT. A chart that outlines its labels draws a halo of the
+    theme's background around foreground text (`stroke` = background, `paint-order: stroke`). When
+    the pass flips that text to the other tone over a dark (or, in a dark theme, a light) cell, the
+    halo is now the SAME tone as the letters and every glyph fills in: a solid blob with no letter
+    to read. The halo was right for the author's colour and wrong for the new one, so it is
+    re-toned to the cell behind the label: the letters were chosen to read on that cell, and a halo
+    of the same colour adds nothing to cover them.
+*/
+describe("applyLabelContrast - a recoloured label's halo follows it", () => {
+    it("re-tones a white halo around a label flipped to white over a dark cell", () => {
+        root().appendChild(svg("rect", { fill: "#3e4a89" }, box(0, 0, 300, 200)));
+        const t = text("Product 2", { fill: "#252423", stroke: "#ffffff", "stroke-width": "3" }, box(120, 90, 60, 20));
+        root().appendChild(t);
+        const r = applyLabelContrast(container);
+        expect(t.getAttribute("fill")).toBe(LIGHT_TEXT);
+        expect(t.getAttribute("stroke")).toBe("rgb(62, 74, 137)");
+        expect(r.halosRetoned).toBe(1);
+    });
+
+    it("re-tones a halo set in the style attribute too - inline style beats the attribute", () => {
+        root().appendChild(svg("rect", { fill: "#3e4a89" }, box(0, 0, 300, 200)));
+        const t = text("Product 3", { fill: "#252423", style: "stroke: #ffffff; stroke-width: 3px; paint-order: stroke" }, box(120, 90, 60, 20));
+        root().appendChild(t);
+        applyLabelContrast(container);
+        expect(t.getAttribute("fill")).toBe(LIGHT_TEXT);
+        expect((t as any).style.stroke).toBe("rgb(62, 74, 137)");
+    });
+
+    it("mirrors it in a dark theme: a dark halo around a label flipped to dark over a pale cell", () => {
+        root().appendChild(svg("rect", { fill: "#e8f2a0" }, box(0, 0, 300, 200)));
+        const t = text("Alpha", { fill: "#ffffff", stroke: "#1b1a19", "stroke-width": "3" }, box(120, 90, 60, 20));
+        root().appendChild(t);
+        applyLabelContrast(container, { pageBg: "#1b1a19" });
+        expect(t.getAttribute("fill")).toBe(DARK_TEXT);
+        expect(t.getAttribute("stroke")).toBe("rgb(232, 242, 160)");
+    });
+
+    it("keeps a halo that still separates the new colour, and leaves an unhaloed label's stroke unset", () => {
+        root().appendChild(svg("rect", { fill: "#3e4a89" }, box(0, 0, 300, 200)));
+        const haloed = text("Beta", { fill: "#252423", stroke: "#000000", "stroke-width": "2" }, box(20, 20, 60, 20));
+        const plain = text("Gamma", { fill: "#252423" }, box(120, 90, 60, 20));
+        root().appendChild(haloed);
+        root().appendChild(plain);
+        const r = applyLabelContrast(container);
+        expect(haloed.getAttribute("fill")).toBe(LIGHT_TEXT);
+        expect(haloed.getAttribute("stroke")).toBe("#000000");
+        expect(plain.getAttribute("stroke")).toBeNull();
+        expect(r.halosRetoned).toBe(0);
+    });
+});
