@@ -163,6 +163,20 @@ export type LLMColumnWithValue =
         // ships at EVERY privacy tier. Absent on DateTime columns (they need no
         // parsing), on measures, on period strings ("2024-Q1"), and on older clients.
         temporalTextPattern?: string,
+        // NUMBERS STORED AS TEXT (2026-12-01). Set ONLY on a String column (dimension or measure) whose every non-blank
+        // value is a number once ONE unit token is taken off it: "12.5%", "₹4,20,000", "R$ 1.234,56", "(300)". A KPI
+        // handed over as text (a FORMAT() measure, a text column) is otherwise profiled a category, and a server that reads
+        // only dataType / valueNature draws its values as diagram nodes. dataType and valueNature are NOT changed: the host
+        // cannot rebind the column, and a consumer reading the rows still finds text. See readNumericText (numberText.ts).
+        //   numericText:     true; absent (never false) on every other column, so other shapes are byte-identical.
+        //   numericTextUnit: "percent" | "currency:<ISO 4217 code>" (e.g. "currency:INR") | "plain".
+        //   numericTextMin / numericTextMax: the smallest and largest parsed number, as written (12.5 for "12.5%").
+        // The flag and unit are opaque to every source value and ship at every privacy tier; the range is values, so it
+        // rides the pl >= 20 gate lowValue / highValue ride.
+        numericText?: boolean,
+        numericTextUnit?: string,
+        numericTextMin?: number,
+        numericTextMax?: number,
         // Client-measured ADDITIVITY of a measure column (2026-06-05). The client
         // has the real cell values, so it can MEASURE whether a measure stacks /
         // sums meaningfully instead of guessing from the column NAME (the old

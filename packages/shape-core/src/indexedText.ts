@@ -34,6 +34,7 @@ import { measureSeriesCompleteness, pickSeriesColumn, type SeriesKeyCandidate } 
 import { measurePersistenceFromStamps, MEASURE_PERSISTENCE_MIN_POINTS } from "./measurePersistence";
 import { measureTwoSetPairing } from "./twoSetPairing";
 import { measureScoreSeparation } from "./scoreSeparation";
+import { readNumericText } from "./numberText";
 
 // ============================================================================
 // ValueNature classification (Continuous / Ordinal / Categorical)
@@ -1098,6 +1099,19 @@ export class IndexedText implements IValueCollection {
             if (col.isTemporal && col.dataType === "String" && !col.isMeasure) {
                 const det = detectTextDatePattern(vals.keys(), locale);
                 if (det) col.temporalTextPattern = det.pattern;
+            }
+            // NUMBERS STORED AS TEXT (2026-12-01; models.ts numericText). Any String column, a measure too (a FORMAT()
+            // measure arrives as text), that is not a time axis. Set only when true; the range is values and rides pl >= 20.
+            if (col.dataType === "String" && !col.isTemporal && vals.size > 0) {
+                const nt = readNumericText(vals.keys(), locale);
+                if (nt) {
+                    col.numericText = true;
+                    col.numericTextUnit = nt.unit;
+                    if (pl >= 20) {
+                        col.numericTextMin = nt.min;
+                        col.numericTextMax = nt.max;
+                    }
+                }
             }
             // HOW THOSE TIME VALUES ARE SPACED (2026-09-12). isTemporal says the
             // column is an axis; this says whether the axis is CONTINUOUS or stops and starts,
