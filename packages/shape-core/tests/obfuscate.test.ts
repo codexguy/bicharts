@@ -617,6 +617,45 @@ describe("finding 3: grouped measures share one factor", () => {
     });
 });
 
+describe("finding 5: measures compared by name share one factor", () => {
+    // A budget-against-actual table names its halves with one word each; a factor apiece could put a stand-in's Actual
+    // above its Budget where the real one is below. The words the engine reads as the halves of a comparison (and a
+    // difference or a remainder taken of them) are in one unit, so they share; a rate taken of them is not.
+    function budgetTable(): ObfuscateTable {
+        const r = prng(61);
+        const rows: string[][] = [];
+        for (let i = 0; i < 40; i++) {
+            const budget = 500 + Math.floor(r() * 500), actual = budget + Math.floor(r() * 200) - 100;
+            rows.push(["Dept" + i, String(actual), String(budget), String(actual - budget), (actual / budget * 100).toFixed(1),
+                String(10 + Math.floor(r() * 90)), String(2000 + Math.floor(r() * 900)), String(1500 + Math.floor(r() * 900))]);
+        }
+        return { header: ["Department", "Actual", "Budget", "Variance", "Attainment", "Headcount", "Revenue", "Revenue Target"], rows };
+    }
+    it("Actual, Budget and Variance share one factor, so every row keeps which is larger and the difference's sign", () => {
+        const real = budgetTable();
+        for (const seed of [SEED, "another seed", "a third"]) {
+            const { standIn, key } = obfuscate(real, { seed });
+            const [act, bud, vari] = ["Actual", "Budget", "Variance"].map(n => keyCol(key, n));
+            expect(act.transform).toBe("scale");
+            expect(bud.factor).toBe(act.factor);
+            expect(vari.factor).toBe(act.factor);
+            const ja = idx(real, "Actual"), jb = idx(real, "Budget");
+            real.rows.forEach((row, i) => {
+                expect(Math.sign(Number(standIn.rows[i][ja]) - Number(standIn.rows[i][jb]))).toBe(Math.sign(Number(row[ja]) - Number(row[jb])));
+            });
+        }
+    });
+    it("a measure and its benchmark share one; a rate of them and an unrelated measure keep their own", () => {
+        const { key } = obfuscate(budgetTable(), { seed: SEED });
+        expect(keyCol(key, "Revenue Target").factor).toBe(keyCol(key, "Revenue").factor);
+        const act = keyCol(key, "Actual").factor;
+        expect(keyCol(key, "Headcount").factor).not.toBe(act);
+        expect(keyCol(key, "Revenue").factor).not.toBe(act);
+        const att = keyCol(key, "Attainment");
+        expect(att.transform !== "scale" || att.factor !== act).toBe(true);
+    });
+});
+
 describe("finding 4: a large table", () => {
     it("200,000 rows make a stand-in (no spread over a row-sized array)", () => {
         const r = prng(53);

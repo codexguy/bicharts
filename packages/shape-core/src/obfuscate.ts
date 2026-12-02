@@ -19,7 +19,9 @@
 //   the map still draws and its region shares hold.
 // - Measures: scaled by one seeded factor per column in 1.1-1.5 and rounded to the column's own precision (a factor
 //   above 1 keeps every distinct value and its order; whole numbers stay whole; a share stays in 0-1 and a percent in
-//   0-100), or, as the reader's option, shuffled between rows. A column whose reading scaling would change (a small
+//   0-100), or, as the reader's option, shuffled between rows. Measures in one unit share one factor: a split of a total,
+//   a pair named alike (`Revenue Budget`, `Revenue Actual`) and a comparison by name (`Actual`, `Budget`, `Variance`),
+//   so which is larger, and a difference's sign, hold row by row. A column whose reading scaling would change (a small
 //   whole-number age reads as continuous off its unit step) is left as it is, and the key says so.
 // - Dates and year numbers: one shift for the whole table, in multiples of 28 years, so weekdays, leap days and month
 //   starts stay put (the calendar repeats every 28 years between 1901 and 2099). Time of day is kept.
@@ -43,7 +45,7 @@ import { isIdentifierName, hasYearName, isOutcomeNameWord, LATITUDE_NAME_WORDS, 
 import { isAttributeNameWord } from "./seriesCompleteness";
 import { coordinateAxisOfWords } from "./vocab/coordinates";
 import { dateLevelPart } from "./vocab/dateLevels";
-import { isServerNameWord } from "./vocab/serverNameWords";
+import { isServerNameWord, TARGET_NAME_WORDS } from "./vocab/serverNameWords";
 import {
     nameLooksIntensiveRate, nameLooksLevelNotSum, nameLooksPositional, stripHostAggPrefix,
 } from "./aggregation";
@@ -271,6 +273,21 @@ function namesPair(a: string[], b: string[]): boolean {
     for (let i = 0; i < a.length && diff < 2; i++) if (a[i] !== b[i]) diff++;
     return diff === 1;
 }
+/** The engine's comparison words that name a measure in the SAME unit as the thing compared: a benchmark (Budget, Target),
+ *  the actual half, a difference taken of them (Variance) or what is left (Unspent). The rates taken of them (Attainment,
+ *  Utilization) are in another unit, so they are left out. */
+const RATE_OF_REFERENCE_WORDS: ReadonlySet<string> = new Set([
+    "compliance", "attainment", "achievement", "adherence", "fulfilment", "fulfillment", "realisation", "realization",
+    "breach", "breaches", "usage", "consumption",
+    "coverage", "utilisation", "utilization", "accuracy", "availability", "performance", "occupancy", "uptime",
+]);
+const isSameUnitComparisonWord = (w: string) => TARGET_NAME_WORDS.has(w) && !RATE_OF_REFERENCE_WORDS.has(w);
+/** Two measures compared by name: with the comparison words taken out, the rest of their names is the same, and at least
+ *  one of them had such a word (`Actual` and `Budget`; `Revenue` and `Revenue Target`; `Variance` beside either). */
+function namesCompared(a: string[], b: string[]): boolean {
+    const ra = a.filter(w => !isSameUnitComparisonWord(w)), rb = b.filter(w => !isSameUnitComparisonWord(w));
+    return (ra.length < a.length || rb.length < b.length) && ra.join(" ") === rb.join(" ");
+}
 /** Each scaled measure's group (singletons included), its columns in table order. */
 function groupMeasures(scaled: boolean[], header: string[], profile: LLMColumnWithValue[]): MeasureGroup[] {
     const up = scaled.map((_, j) => j);
@@ -288,6 +305,8 @@ function groupMeasures(scaled: boolean[], header: string[], profile: LLMColumnWi
     }
     const words = new Map(js.map(j => [j, nameWordsOf(header[j])] as const));
     for (const a of js) for (const b of js) if (a < b && namesPair(words.get(a)!, words.get(b)!)) join(a, b);
+    // A budget-against-actual table names its halves with one word each: a factor apiece could reverse which is larger.
+    for (const a of js) for (const b of js) if (a < b && namesCompared(words.get(a)!, words.get(b)!)) join(a, b);
     const groups = new Map<number, number[]>();
     for (const j of js) { const r = find(j); if (!groups.has(r)) groups.set(r, []); groups.get(r)!.push(j); }
     return [...groups.values()].map(columns => ({ columns, fixedTotal: columns.some(j => fixed.has(j)) }));
