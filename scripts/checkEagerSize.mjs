@@ -117,9 +117,15 @@ import { resolve, dirname, join } from "node:path";
 // 1 KB, and the placeholder isolation in hostText) runs in resolveOptions on every render and in every sentence the
 // card words, so it cannot sit behind a dynamic import. No geometry is in the closure; closure (~1121 KB) + the
 // smallest map asset (223 KB) is ~1344 KB, far above 1130.
+//
+// 1130 -> 1160 KB, deliberately, as ordinary growth, measured first: 1128 KB built from the previous release's tree,
+// 1135 KB now. The increase is the chart-type names (four more types, each named in every supported language, about
+// 1.7 KB a type), which the chooser filter reads synchronously, as above. No geometry is in the closure; closure
+// (~1135 KB) + the smallest map asset (223 KB) is ~1358 KB, far above 1160. The same dynamic import of the names
+// noted above would bring the closure back near 890 KB.
 // ─────────────────────────────────────────────────────────────────────────────────────────
 const entry = resolve(process.argv[2] ?? "packages/chart-host/dist/index.mjs");
-const limitKB = Number(process.argv[3] ?? 1130);
+const limitKB = Number(process.argv[3] ?? 1160);
 
 // The map GEOMETRY modules — the thing this guard is actually about.
 //
