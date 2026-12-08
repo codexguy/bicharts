@@ -3,7 +3,7 @@ import { IndexedText } from "../src/indexedText";
 import type { LLMColumnWithValue } from "../src/models";
 
 // DO THESE MEASURES MOVE TOGETHER AT ALL? collinearWithMeasures and correlatedWithMeasures both start at
-// |r| 0.8, so a shape whose strongest pair sits at 0.6 and one whose strongest pair sits at 0.1 read the
+// |r| 0.7 or above, so a shape whose strongest pair sits at 0.6 and one whose strongest pair sits at 0.1 read the
 // same to a consumer. maxAbsMeasureCorrelation is each measure's strongest |r| against any other measure,
 // at any strength - one number from the same pass, so the server can apply its own floor. These pin the
 // value, the rounding, the sign-blindness, and the ABSENCE cases a consumer must read as "unmeasured".
@@ -27,8 +27,8 @@ const pearson = (xs: number[], ys: number[]) => {
 const of = (cols: LLMColumnWithValue[], name: string) => cols.find(c => c.name === name)!;
 
 describe("maxAbsMeasureCorrelation", () => {
-    it("reports each measure's strongest pair, below the 0.8 band too, rounded to three places", () => {
-        // A drives B at a moderate strength and C barely at all; nothing reaches the 0.8 lists.
+    it("reports each measure's strongest pair, below the 0.7 band too, rounded to three places", () => {
+        // A drives B at a moderate strength and C barely at all; nothing reaches the 0.7 lists.
         const rows: number[][] = [];
         for (let i = 0; i < 120; i++) {
             const a = i;
@@ -38,7 +38,7 @@ describe("maxAbsMeasureCorrelation", () => {
         const col = (k: number) => rows.map(r => r[k]);
         const rAB = Math.abs(pearson(col(0), col(1))), rAC = Math.abs(pearson(col(0), col(2))), rBC = Math.abs(pearson(col(1), col(2)));
         expect(rAB).toBeGreaterThan(0.4);
-        expect(rAB).toBeLessThan(0.8);
+        expect(rAB).toBeLessThan(0.7);
         const r3 = (x: number) => Math.round(x * 1000) / 1000;
         expect(of(cols, "A").maxAbsMeasureCorrelation).toBe(r3(Math.max(rAB, rAC)));
         expect(of(cols, "B").maxAbsMeasureCorrelation).toBe(r3(Math.max(rAB, rBC)));

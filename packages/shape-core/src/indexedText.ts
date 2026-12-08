@@ -1388,15 +1388,17 @@ export class IndexedText implements IValueCollection {
         // axis - it would make a real scatter - but colouring distance-plotted dots by fare repeats
         // the y axis in a legend. correlatedWithMeasures carries every pair from CORRELATED_MIN_R up
         // to the collinear cut WITH its signed r, so where "moves together" starts is decided by the
-        // server's configuration, not by this release.
+        // server's configuration, not by this release. The floor is 0.7, not 0.8: a field that moves
+        // with a plotted axis at 0.7 to 0.8 still echoes that axis (a Selection explainer sets such a
+        // field aside), and a server can only see the echo if the pair is shipped.
         //
-        // AND THE STRONGEST PAIR AT ANY STRENGTH. Both lists start at 0.8, so a shape whose measures
-        // relate at 0.6 reads exactly like one whose measures relate at 0.1. maxAbsMeasureCorrelation
+        // AND THE STRONGEST PAIR AT ANY STRENGTH. Both lists start at 0.7 or above, so a shape whose
+        // measures relate at 0.6 reads exactly like one whose measures relate at 0.1. maxAbsMeasureCorrelation
         // is each measure's strongest |r| against any other measure, from the same loop, so the server
         // can ask "do these measures move together at all" with its own floor. Present only on a
         // measure with at least one measurable pair; absent means unmeasured, never zero.
         const COLLINEAR_R = 0.97;
-        const CORRELATED_MIN_R = 0.8;
+        const CORRELATED_MIN_R = 0.7;
         const CORRELATED_PER_MEASURE = 8;
         const MIN_CORR_ROWS = 5;
         const measureIdx = this._cols.map((c, i) => ({ c, i })).filter(x => x.c.isMeasure);

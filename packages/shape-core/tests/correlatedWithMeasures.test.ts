@@ -61,9 +61,27 @@ describe("correlatedWithMeasures", () => {
         expect(of(cols, "Views").correlatedWithMeasures).toBeUndefined();
     });
 
-    it("below 0.8 nothing is reported", () => {
+    it("a pair at 0.7 to 0.8 is reported: a field that moves with a plotted axis at that strength still echoes it", () => {
+        const rows = series(200, 0.36);
+        const r = pearson(rows);
+        expect(Math.abs(r)).toBeGreaterThanOrEqual(0.7);
+        expect(Math.abs(r)).toBeLessThan(0.8);
+        const cols = build(["GDP", "LifeExpectancy"], rows);
+        expect(of(cols, "GDP").correlatedWithMeasures).toEqual([{ otherColumn: "LifeExpectancy", r: Math.round(r * 1000) / 1000 }]);
+        expect(of(cols, "LifeExpectancy").correlatedWithMeasures).toEqual([{ otherColumn: "GDP", r: Math.round(r * 1000) / 1000 }]);
+    });
+
+    it("the floor is 0.7: just above it is reported, just below it is not", () => {
+        const above = series(200, 0.41), below = series(200, 0.42);
+        expect(Math.abs(pearson(above))).toBeGreaterThanOrEqual(0.7);
+        expect(Math.abs(pearson(below))).toBeLessThan(0.7);
+        expect(of(build(["A", "B"], above), "A").correlatedWithMeasures).toHaveLength(1);
+        expect(of(build(["A", "B"], below), "A").correlatedWithMeasures).toBeUndefined();
+    });
+
+    it("below 0.7 nothing is reported", () => {
         const rows = series(200, 0.5);
-        expect(Math.abs(pearson(rows))).toBeLessThan(0.8);
+        expect(Math.abs(pearson(rows))).toBeLessThan(0.7);
         const cols = build(["A", "B"], rows);
         expect(of(cols, "A").correlatedWithMeasures).toBeUndefined();
     });
