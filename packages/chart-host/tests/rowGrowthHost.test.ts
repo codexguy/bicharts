@@ -54,4 +54,12 @@ describe("createChartHost builtForRows / onRowGrowth", () => {
         const said = warn.mock.calls.filter(a => String(a[0]).includes("Built for 12 rows, now showing 600"));
         expect(said).toHaveLength(1);
     });
+    it("calls onRowGrowth for a chart built on one row and drawn on 123", () => {
+        const onRowGrowth = vi.fn();
+        const c = document.createElement("div");
+        const h = createChartHost(c, { code: CHART, data: data(123), d3: {}, builtForRows: 1, onRowGrowth });
+        h.render();
+        expect(onRowGrowth).toHaveBeenCalledTimes(1);
+        expect(onRowGrowth.mock.calls[0][0]).toMatchObject({ builtFor: 1, rendered: 123, code: "row-growth" });
+    });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { rowGrowthNotice, ROW_GROWTH_MIN_RATIO, ROW_GROWTH_MIN_EXTRA } from "../src/rowGrowth";
+import { rowGrowthNotice, ROW_GROWTH_MIN_RATIO, ROW_GROWTH_MIN_EXTRA, ROW_GROWTH_TINY_BUILT_MAX } from "../src/rowGrowth";
 
 // A chart written for 12 rows and redrawn on 12,311 paints thousands of sub-pixel marks with nothing on screen to say
 // why. The rule is ratio AND extra: both thresholds must be met, so ordinary filtering and small refreshes stay silent.
@@ -33,5 +33,15 @@ describe("rowGrowthNotice", () => {
     });
     it("lets a host format the counts", () => {
         expect(rowGrowthNotice(12, 12311, { formatCount: n => `#${n}` })!.text).toContain("Built for #12 rows, now showing #12311");
+    });
+    it("a chart built on 5 rows or fewer needs only the ratio", () => {
+        expect(ROW_GROWTH_TINY_BUILT_MAX).toBe(5);
+        expect(rowGrowthNotice(1, 123)!.text).toBe("Built for 1 row, now showing 123 - Generate to rebuild it for this data.");
+        expect(rowGrowthNotice(1, 10)).not.toBeNull();     // exactly ten times
+        expect(rowGrowthNotice(1, 9)).toBeNull();
+        expect(rowGrowthNotice(5, 50)).not.toBeNull();
+        expect(rowGrowthNotice(5, 49)).toBeNull();
+        expect(rowGrowthNotice(6, 123)).toBeNull();        // built on 6: 117 more is under the extra-rows floor
+        expect(rowGrowthNotice(6, 600)).not.toBeNull();
     });
 });
