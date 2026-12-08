@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import {
     createGenerateClient, fetchTransport, encodePayload, messageSignature, keyedSigner, HTTP_BODY_START_CHARS,
+    HELD_STREAM_NOTICE_MS, formatElapsedClock,
     type WireResponse, type WireTransport, type GenerateClientEnv,
 } from "../src/index";
 
@@ -256,6 +257,85 @@ describe("createGenerateClient: the outcome", () => {
         const { transport } = recording(async () => wire(200, '{"type":"progress","stage":"Working"}\n', "application/x-ndjson"));
         const out = await client(transport).generate(PAYLOAD, { timeoutMs: 1000 });
         expect(out).toMatchObject({ kind: "transport", headersReceived: true, timedOut: false, cancelled: false });
+    });
+});
+
+describe("generate: a held stream", () => {
+    /** A client whose clock advances with the fake timers (the file's CLOCK never does). */
+    const ticking = (transport: WireTransport) =>
+        createGenerateClient({ signer: SIGNER, transport, clock: { now: () => Date.now() } }, ENV);
+
+    it("held: no line for 26 s - onHeld ticks from 18 s, stops at the answer", async () => {
+        vi.useFakeTimers();
+        try {
+            const { transport } = recording(() => new Promise(r => setTimeout(() => r(wire(200, RESULT_LINE, "application/x-ndjson")), 26_000)));
+            const calls: number[] = [];
+            const p = ticking(transport).generate(PAYLOAD, { timeoutMs: 120_000, onHeld: ms => calls.push(ms) });
+            await vi.advanceTimersByTimeAsync(17_000);
+            expect(calls).toHaveLength(0);
+            await vi.advanceTimersByTimeAsync(3_000);
+            expect(calls.length).toBeGreaterThanOrEqual(2);
+            expect(calls.length).toBeLessThanOrEqual(3);
+            expect(calls[0]).toBeGreaterThanOrEqual(HELD_STREAM_NOTICE_MS);
+            expect(calls.every((v, i) => i === 0 || v > calls[i - 1])).toBe(true);
+            await vi.advanceTimersByTimeAsync(7_000);
+            const out = await p;
+            expect(out).toEqual({ kind: "answer", status: 200, value: { code: "function render(){}", version: 2 } });
+            const n = calls.length;
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect(calls).toHaveLength(n);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("live: a first line at 15.5 s pre-empts the notice", async () => {
+        vi.useFakeTimers();
+        try {
+            const enc = new TextEncoder();
+            const { transport } = recording(async () => {
+                const body = new ReadableStream<Uint8Array>({
+                    start(c) {
+                        setTimeout(() => c.enqueue(enc.encode('{"type":"progress","stage":"Reading your data","stageId":"read"}\n')), 15_500);
+                        setTimeout(() => { c.enqueue(enc.encode(RESULT_LINE)); c.close(); }, 30_000);
+                    },
+                });
+                return { status: 200, contentType: "application/x-ndjson", body, text: async () => "" };
+            });
+            const calls: number[] = [];
+            const stages: string[] = [];
+            const p = ticking(transport).generate(PAYLOAD, { timeoutMs: 120_000, onStage: s => stages.push(s), onHeld: ms => calls.push(ms) });
+            await vi.advanceTimersByTimeAsync(31_000);
+            const out = await p;
+            expect(out).toMatchObject({ kind: "answer", status: 200 });
+            expect(stages).toEqual(["Reading your data"]);
+            expect(calls).toHaveLength(0);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("held: a throwing onHeld does not fail the generate", async () => {
+        vi.useFakeTimers();
+        try {
+            const { transport } = recording(() => new Promise(r => setTimeout(() => r(wire(200, RESULT_LINE, "application/x-ndjson")), 22_000)));
+            let n = 0;
+            const p = ticking(transport).generate(PAYLOAD, { timeoutMs: 120_000, onHeld: () => { n++; throw new Error("host bug"); } });
+            await vi.advanceTimersByTimeAsync(23_000);
+            expect(await p).toMatchObject({ kind: "answer", status: 200 });
+            expect(n).toBeGreaterThan(0);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("formatElapsedClock", () => {
+        expect(formatElapsedClock(0)).toBe("0:00");
+        expect(formatElapsedClock(18_400)).toBe("0:18");
+        expect(formatElapsedClock(65_000)).toBe("1:05");
+        expect(formatElapsedClock(720_000)).toBe("12:00");
+        expect(formatElapsedClock(-5)).toBe("0:00");
+        expect(formatElapsedClock(Number.NaN)).toBe("0:00");
     });
 });
 

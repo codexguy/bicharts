@@ -99,9 +99,25 @@ export interface WireCallOptions {
     readErrorBody?: boolean;
 }
 
+/** A generate whose stream has shown no line this long is treated as HELD by the network (an inspecting proxy that buffers the
+ *  whole body, headers included). 18 s: the server's first heartbeat is written at 15 s and reached live clients at 15.1-17.0 s
+ *  (prod, 34 generations), so a live reader's first line always pre-empts the notice. */
+export const HELD_STREAM_NOTICE_MS = 18_000;
+
+/** "m:ss" for an elapsed count (0:18, 1:05, 12:00). Never negative, never fractional. */
+export function formatElapsedClock(ms: number): string {
+    const s = Math.max(0, Math.floor((Number.isFinite(ms) ? ms : 0) / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 export interface GenerateCallOptions extends WireCallOptions {
     /** Each progress line of a streamed generate: its label and, from a newer server, its code. */
     onStage?: OnStage | null;
+    /** Called about once a second, with the ms since the call began, while NO stream line has arrived and at least
+     *  `heldAfterMs` have passed. Stops for good at the first line, at the answer and on any failure. Display only. */
+    onHeld?: ((elapsedMs: number) => void) | null;
+    /** Default HELD_STREAM_NOTICE_MS. */
+    heldAfterMs?: number;
 }
 
 export interface QualifyCallOptions extends WireCallOptions {
@@ -234,8 +250,29 @@ export function createGenerateClient(services: GenerateClientServices, env: Gene
     return {
         async generate(payload, opts) {
             const o = checked("generate", opts);
-            const onStage = o.onStage ?? undefined;
-            return exchange("generate", GENERATE_ROUTE, encodePayload(payload), o, res => readGenerateStream(res, onStage));
+            const user = o.onStage ?? undefined;
+            const onHeld = o.onHeld ?? undefined;
+            let staged = false;
+            let timer: ReturnType<typeof setInterval> | null = null;
+            const stopHeld = () => { if (timer !== null) { clearInterval(timer); timer = null; } };
+            // Any stream line ends the held state for good; the host's own onStage still sees every line.
+            const onStage: OnStage | undefined = (user || onHeld)
+                ? (stage, stageId) => { staged = true; stopHeld(); user?.(stage, stageId); }
+                : undefined;
+            if (onHeld) {
+                const startedAt = clock.now();
+                const after = typeof o.heldAfterMs === "number" && o.heldAfterMs > 0 ? o.heldAfterMs : HELD_STREAM_NOTICE_MS;
+                timer = setInterval(() => {
+                    if (staged) { stopHeld(); return; }
+                    const elapsed = clock.now() - startedAt;
+                    if (elapsed >= after) { try { onHeld(elapsed); } catch { /* display only: never fail the call */ } }
+                }, 1000);
+            }
+            try {
+                return await exchange("generate", GENERATE_ROUTE, encodePayload(payload), o, res => readGenerateStream(res, onStage));
+            } finally {
+                stopHeld();
+            }
         },
 
         async qualify(payload, opts) {
