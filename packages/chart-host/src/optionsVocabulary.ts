@@ -113,6 +113,9 @@ export const OPTIONS_VOCABULARY = Object.freeze({
      *  a province map. It changes what the profile measures, so it travels in the shape rather than as a field. */
     deriveProvinces: entry({ timing: "next-generate", default: true }),
     levelOfDetail: entry({ timing: "next-generate", default: "", values: ["", "High", "Medium", "Low"], wire: "clientHints" }),
+    /** A reader's "Cluster column": "" offers a derived k-means Cluster category where the rows have groups in them and the
+     *  engine may use it where it helps (the default), "Never" never adds it, "Always" draws it whenever it qualifies. */
+    clusterColumn: entry({ timing: "next-generate", default: "", values: ["", "Never", "Always"], wire: "clientHints" }),
     favorLimitTo: entry({ timing: "next-generate", default: "", values: ["", "latest", "top / greatest", "bottom / smallest", "most common", "outliers"], wire: "clientHints" }),
     /** 0 asks for no limit, and travels as absent (`wireLimitCount`): any value the server receives is a limit. */
     favorLimitCount: entry({ timing: "next-generate", default: 0, min: 0, max: LIMIT_COUNT_MAX, wire: "clientHints" }),

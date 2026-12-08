@@ -15,7 +15,7 @@
 // through `paths`, so `tsc -b` failed where the bundler succeeded.
 import {
     buildGeoIsoColumn, isJoinGeoKind, buildGeoPointColumns, resolvePointRoles, type GeoKind,
-    normalizeLocalMidnightDates, anchorLocalWallClockDates, type GeoRegion, coordinateAxisOfWords,
+    normalizeLocalMidnightDates, anchorLocalWallClockDates, type GeoRegion, coordinateAxisOfWords, clusterRows,
 } from "@bicharts/shape-core";
 // GeoPointPrecision comes from OUR contract, not shape-core: it appears in this module's
 // public return type, and shape-core is a build-time devDependency that consumers never
@@ -320,7 +320,16 @@ export function buildRenderPayload(
     // resolves `columns.findIndex(c => c.name === ...)`, so an alias that only reached the row
     // objects left that code at -1. Each one is appended as a copy of its column AFTER every other
     // column, so nothing already in the payload moves. Absent or empty, nothing changes.
-    opts?: { utcDays?: boolean; localWallClock?: boolean; aliases?: ReadonlyArray<{ name: string; alias: string }> | null } | null,
+    //
+    // THE DERIVED CLUSTER COLUMN. `cluster` names a k-means grouping the server added to the chart's shape (the reader's
+    // Cluster column setting): the rows are labelled here with shape-core clusterRows at that k, on those measures, and the
+    // labels ("1" to "k", null for a row missing a value) are appended LAST under that name. Labelled on THIS payload's
+    // rows, so a re-draw after a filter labels what the reader now sees; if it cannot cluster them the column is still
+    // there, all null, so code written for it never loses a column. Absent, nothing changes.
+    opts?: {
+        utcDays?: boolean; localWallClock?: boolean; aliases?: ReadonlyArray<{ name: string; alias: string }> | null;
+        cluster?: { name: string; columns: ReadonlyArray<string>; k: number } | null;
+    } | null,
 ): RenderPayload {
     // THE PAYLOAD OWNS ITS HOST COLUMNS (2026-09-25). `__rowIdx__` is the row's position in THIS payload,
     // so a caller's column of that name - rows built from a data.sample.json carry one, holding the
@@ -425,7 +434,17 @@ export function buildRenderPayload(
             aliasCols.push({ from, name: a.alias });
         }
     }
-    const extra = hostNames.length + aliasCols.length;
+    let clusterName: string | null = null;
+    let clusterLabels: Int32Array | null = null;
+    const cl = opts?.cluster;
+    if (cl && cl.name && cl.k >= 2 && cl.columns.length >= 2
+        && !colNames.includes(cl.name) && !hostNames.includes(cl.name) && !aliasCols.some(ac => ac.name === cl.name)) {
+        clusterName = cl.name;
+        const num = (v: unknown) => (typeof v === "number" ? v : v === null || v === undefined || v === "" ? null : Number(v));
+        const res = clusterRows(cl.columns.map(n => ({ name: n, values: rowObjs.map(row => num(row[n])) })), { forceK: cl.k });
+        if (res.ok) clusterLabels = res.labels;
+    }
+    const extra = hostNames.length + aliasCols.length + (clusterName ? 1 : 0);
     const out: any[][] = new Array(rowObjs.length);
     for (let r = 0; r < rowObjs.length; r++) {
         const row = rowObjs[r];
@@ -447,6 +466,7 @@ export function buildRenderPayload(
         if (pLat && pLon) { a[k++] = pLat[r]; a[k++] = pLon[r]; a[k++] = pPrec ? pPrec[r] : null; }
         if (dLat && dLon) { a[k++] = dLat[r]; a[k++] = dLon[r]; a[k++] = dPrec ? dPrec[r] : null; }
         for (const ac of aliasCols) a[k++] = a[ac.from];
+        if (clusterName) a[k++] = clusterLabels && clusterLabels[r] >= 0 ? String(clusterLabels[r] + 1) : null;
         out[r] = a;
     }
     const colsOut = [...cols, { name: ROW_IDX_COLUMN, dataType: "Integer", isMeasure: false, modelDesc: "" }];
@@ -468,6 +488,8 @@ export function buildRenderPayload(
     // LAST, after the host's own columns - see opts.aliases. `aliasOf` names the live column so a
     // host reading the payload can tell the copy from the original.
     for (const ac of aliasCols) colsOut.push({ ...cols[ac.from], name: ac.name, aliasOf: cols[ac.from].name });
+    // The derived Cluster column, last: a category the host computed, which the chart labels as an inference.
+    if (clusterName) colsOut.push({ name: clusterName, dataType: "String", isMeasure: false, modelDesc: "", derivedFrom: "k-means" });
     return {
         columns: colsOut as any[], rows: out, geoUnmatched, geoUnmatchedDistinct, geoPoint,
         // Omitted when there is no second endpoint, so every existing chart's options object
@@ -492,3 +514,21 @@ function longitudeBeside(names: string[]): string | null {
         ?? names.find(n => coordinateAxisOfWords(words(n)) === "lon") ?? null;
 }
 
+
+/**
+ * The derived Cluster column a generate answer names (`clusterColumn`: name, k, columns), checked: a name, a whole k from 2
+ * to 50, and two or more measure names. Null for anything else, so a host keeping it with a chart (and reading it back from
+ * storage, which is untrusted) hands buildRenderPayload only a well-formed one. `read` reads a field in the casing the
+ * source uses (a wire answer may be PascalCase).
+ */
+export function clusterColumnRef(
+    raw: unknown,
+    read: (o: unknown, name: string) => unknown = (o, n) => (o as Record<string, unknown>)[n],
+): { name: string; k: number; columns: string[] } | null {
+    if (!raw || typeof raw !== "object") return null;
+    const name = read(raw, "name"), k = read(raw, "k"), columns = read(raw, "columns");
+    if (typeof name !== "string" || name.trim() === "") return null;
+    if (typeof k !== "number" || !Number.isInteger(k) || k < 2 || k > 50) return null;
+    if (!Array.isArray(columns) || columns.length < 2 || !columns.every((c) => typeof c === "string" && c !== "")) return null;
+    return { name, k, columns: columns as string[] };
+}

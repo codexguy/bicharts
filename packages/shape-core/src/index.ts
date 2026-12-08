@@ -379,3 +379,10 @@ export type {
     GenerateClient, GenerateClientServices, GenerateClientEnv, GenerateCall, WireOutcome, AnswerOutcome,
     HttpOutcome, TransportOutcome, WireCallOptions, GenerateCallOptions, QualifyCallOptions,
 } from "./generateClient";
+// A k-means Cluster column, only where the rows have groups in them: the structure test, the seeded labelling and the
+// facts a host discloses (method, k, columns). The words a reader sees for that disclosure live with the host.
+export { clusterRows, clusterCandidateFromShape, CLUSTER_DEFAULTS, yeoJohnson, yeoJohnsonLambda } from "./kmeansCluster";
+export type {
+    ClusterColumnInput, ClusterOptions, ClusterResult, ClusterRefusal, ClusterRefusalReason, ClusterDropped,
+    ClusterDropReason, ClusterScores, ClusterCandidateResult,
+} from "./kmeansCluster";

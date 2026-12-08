@@ -111,7 +111,7 @@ import { registerCityTable as _registerCityTable } from "@bicharts/shape-core";
 /** REPLACE the bundled city gazetteer with another packed table. Rarely needed — see the
  *  note above registerCityTable in shape-core's geoPoint.ts before using it. */
 export function registerCityTable(packed: string): void { _registerCityTable(packed); }
-export { buildRenderPayload, type RenderPayload, type GeoPointBinding, type GeoBinding, type GeoProvinceReport, type ProvinceJoin } from "./payload";
+export { buildRenderPayload, clusterColumnRef, type RenderPayload, type GeoPointBinding, type GeoBinding, type GeoProvinceReport, type ProvinceJoin } from "./payload";
 // Which clock a chart reads its dates in - a host asks before passing buildRenderPayload opts.utcDays.
 export { codeReadsDatesInLocalTime, vegaSpecReadsDatesInLocalTime } from "./dateCells";
 // requiredD3Plugins + explainRenderFailure are the two halves of the d3-plugin story (GAP-6):

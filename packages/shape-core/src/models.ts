@@ -765,6 +765,14 @@ export type LLMClientHints =
         // ignored by the server (it maps to multiplier 1.0), so the wire stays forgiving across
         // client/server version skew in both directions.
         levelOfDetail?: string,
+        // THE CLUSTER COLUMN, the reader's setting: "" (or absent) = Offered, "Never", "Always". A plain string for the same
+        // reason as levelOfDetail: a server that does not know it ignores it.
+        clusterColumn?: string,
+        // The host can add the k-means Cluster column to the rows before the chart runs. Without it nothing is offered.
+        supportsClusterColumn?: boolean,
+        // What clusterRows measured, when the rows have groups in them: k, the measures, the scores and the group sizes.
+        // Names and counts only, never a label or a value.
+        clusterCandidate?: { k: number; columns: string[]; excess: number; silhouette: number; sizes: number[]; rows: number },
         // WHICH WAY IS GOOD, the reader's own setting per measure: for a chart that judges a measure (a variance against a
         // target, a rank, ahead or behind), whether a higher or a lower value is good. `measure` is the column name as sent.
         // The reader's setting outranks anything the server would infer; a measure not listed is left to the server.
