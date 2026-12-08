@@ -212,5 +212,8 @@ jobs:
       # RAISED 850 -> 1120, to the script's default (870 -> 1120): the chart-type names in the other Tier 1 languages
       # are read synchronously by every host that lists or filters chart types, measured first (installed closure
       # 1071 KB, the repo build 1097 KB; about 840 KB before). No geometry; + 223 KB is far above 1120.
+      # RAISED 1120 -> 1160, to the script's default (already 1160, with its measured notes in checkEagerSize.mjs): the
+      # installed closure measured 1123 KB on the 0.6.145 tag (a derived cluster column and correlated-pair reporting, both
+      # read on the render path). No geometry in the closure; + 223 KB is ~1346 KB, far above 1160.
       - name: geometry must stay out of the eager load path
-        run: node scripts/checkEagerSize.mjs /tmp/consumer/node_modules/@bicharts/chart-host/dist/index.mjs 1120
+        run: node scripts/checkEagerSize.mjs /tmp/consumer/node_modules/@bicharts/chart-host/dist/index.mjs 1160
