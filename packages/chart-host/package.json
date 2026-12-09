@@ -39,6 +39,11 @@
       "import": "./dist/geo-us-zip3.mjs",
       "default": "./dist/geo-us-zip3.mjs"
     },
+    "./flags": {
+      "types": "./dist/types/flags.d.ts",
+      "import": "./dist/flags.mjs",
+      "default": "./dist/flags.mjs"
+    },
     "./page": {
       "types": "./dist/types/page.d.ts",
       "import": "./dist/page.mjs",

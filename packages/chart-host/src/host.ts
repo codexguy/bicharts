@@ -69,6 +69,8 @@ import { applyLabelContrast, type LabelContrastOptions, type LabelContrastReport
 import { newIdScope, scopeChartIds, type IdScopeReport } from "./idScope";
 import { isInvalidSentinelError, invalidSentinelReason } from "./invalidSentinel";
 import { rowGrowthNotice, type RowGrowthNotice } from "./rowGrowth";
+import { countryFlagColumns } from "@bicharts/shape-core";
+import { countryFlagsOption, loadFlags, type CountryFlagColumns } from "./flagsLazy";
 import { createAnnotationLayer, ANNOTATION_LAYER_CLASS, type MarkAnnotation, type AnnotationReport } from "./annotations";
 import { rememberFocus, restoreFocus, trackFocus, type FocusMemory, type FocusTracker } from "./focusKeep";
 import { codeHasKeyboardStamp, installKeyboard, rowNameOf, KEYBOARD_CLASS, WIRED_ATTR, type KeyboardHandle } from "./keyboardMarks";
@@ -806,6 +808,39 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
     let renderFn: RenderFn | null = config.renderFn ?? null;
     let destroyed = false;
     let warnedGeo = false;
+    // COUNTRY FLAGS for a table: the columns are read once per data object (shape-core's one rule), the set loads late and
+    // only when a column qualifies, and the chart is drawn again once it is in. A host that passes countryFlags itself is
+    // never second-guessed.
+    let flagCols: { data: unknown; cols: CountryFlagColumns | null } | null = null;
+    let flagLoad: Promise<void> | null = null;
+    // ONLY A CHART THAT DRAWS THEM: code that reads countryFlags or calls a table helper. Any other chart with a country column
+    // (a bar chart, a map) never loads the set and is never drawn twice for it - a second draw restarts its motion and its scroll.
+    let drawsFlags: boolean | null = null;
+    const chartDrawsFlags = (): boolean => {
+        if (drawsFlags === null) {
+            let src = "";
+            try { src = String(config.code ?? "") + String(config.renderFn ?? ""); } catch { src = ""; }
+            drawsFlags = /countryFlags|llmGrid|llmTableFrame/.test(src);
+        }
+        return drawsFlags;
+    };
+    const withCountryFlags = (opts: RenderOptions): RenderOptions => {
+        if (raw.countryFlags !== undefined || opts.showDecorations === false || opts.isHighContrast || !chartDrawsFlags()) return opts;
+        if (!flagCols || flagCols.data !== data) {
+            let cols: CountryFlagColumns | null = null;
+            try {
+                const c = countryFlagColumns((data.columns ?? []) as Array<{ name: string; isMeasure?: boolean }>, (data.rows ?? []) as unknown[][]);
+                cols = Object.keys(c).length ? c : null;
+            } catch { cols = null; }
+            flagCols = { data, cols };
+        }
+        if (!flagCols.cols) return opts;
+        const built = countryFlagsOption(flagCols.cols);
+        if (built) return { ...opts, countryFlags: built };
+        if (!flagLoad) flagLoad = loadFlags().then(() => { if (!destroyed && flagCols?.cols) host.render(); },
+            () => { /* no flags: the table is already drawn without them */ });
+        return opts;
+    };
     let warnedGrowth = false;   // once per host, like warnedBlank
     let warnedBlank = false;   // once per host: a repainting chart must not spam the console
     let warnedIds = false;     // the same, for an id clash the scoping pass prevented
@@ -1849,7 +1884,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
             if (raw.hostSelection == null) resolved.hostSelection = factFresh ? selectionFact() : undefined;
             try {
                 try {
-                    outcome = renderFn(container, { columns: data.columns, rows: data.rows }, resolved);
+                    outcome = renderFn(container, { columns: data.columns, rows: data.rows }, withCountryFlags(resolved));
                 } finally {
                     try { zoomCap?.release(); } catch { /* a release that fails leaves d3.zoom wrapped, never the chart broken */ }
                 }

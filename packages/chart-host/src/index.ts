@@ -95,6 +95,9 @@ export {
     loadGeo, geoFromCache, registerGeo, registerGeoAsset, geoAssetFor, clearGeoCache,
     type GeoAssetName,
 } from "./geoLazy";
+// Country flags beside a country's name in a table cell: loaded late by createChartHost itself; the set, bundled
+// synchronously, is the "@bicharts/chart-host/flags" subpath.
+export { loadFlags, registerFlags, flagsLoaded, flagDataUri, countryFlagsOption, type CountryFlagColumns } from "./flagsLazy";
 // Province maps (the continent geometry, its render key, placing a coordinate, the admin-1 lookup loader) are their own
 // entry, "@bicharts/chart-host/provinces", off the main entry's eager closure.
 // The admin-1 lookup (cities and first-level divisions) is SERVED, not bundled: a host loads it once, on the first

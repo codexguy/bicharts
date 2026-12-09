@@ -127,6 +127,9 @@ export { localMidnightToUtcDay, localMidnightDateColumns, normalizeLocalMidnight
 // __geoIso__ from it nulls every row, so the map draws empty.
 export { detectGeo, toGeoIso, buildGeoIsoColumn, isJoinGeoKind } from "./geoDetector";
 export type { GeoKind, GeoDetectionResult, GeoIsoColumn } from "./geoDetector";
+// Which columns are country columns, for a flag beside the name in a table cell (every value must resolve).
+export { countryFlagColumns } from "./countryFlags";
+export type { CountryFlagColumns } from "./countryFlags";
 // WHERE the data sits, as distinct from WHETHER it is geographic. Detecting geo and choosing a
 // map FRAME are different questions: a table of European cities passes every geo test and is
 // still the wrong data for a North America basemap. Numbers only — percentages and quantiles —

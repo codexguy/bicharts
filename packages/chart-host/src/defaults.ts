@@ -289,6 +289,10 @@ export function resolveOptions(p: ResolveOptionsInput): RenderOptions {
         geoNoDataColor: p.geoNoDataColor || undefined,
         // Borders on unless the host says false: a province map of several countries needs them to read.
         geoBorders: p.geoBorders !== false,
+        // Decorative Icons: on unless the host says false. countryFlags passes through as the host built it (a plain object
+        // or nothing); createChartHost fills it itself when the host leaves it unset.
+        showDecorations: p.showDecorations !== false,
+        countryFlags: p.countryFlags && typeof p.countryFlags === "object" && !Array.isArray(p.countryFlags) ? p.countryFlags : undefined,
         aggregation: (p.aggregation == null ? "" : String(p.aggregation)) || undefined,
         // A recognised value wins, anything else falls to the default: an unknown string must
         // never reach a chart as a live mode. Both of these are read on EVERY render, so a

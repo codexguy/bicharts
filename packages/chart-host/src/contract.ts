@@ -38,7 +38,11 @@ export interface GeoPointRoleFact {
 // 1.1.0 (2026-08-02): GeoPointPrecision gained "country" for the World point map. Additive,
 // but a host that switches exhaustively on the tier or holds its own Record<Precision, …>
 // has a new case to handle — which is exactly what this version exists to announce.
-export const HOST_CONTRACT_VERSION = "1.29.0";
+export const HOST_CONTRACT_VERSION = "1.30.0";
+// 1.30.0 (2026-12-09): DECORATIVE ICONS. RenderOptions gains showDecorations (the reader's "Decorative Icons" setting, a boolean,
+// default true) and countryFlags (column -> cell text -> a flag picture as an image from a data address), which a table helper
+// draws beside a country's name. The HOST fills countryFlags: only while showDecorations is on and high contrast is off, and only
+// for a column whose every non-blank value is a country (shape-core countryFlagColumns). Additive: absent, a table is as before.
 // 1.29.0 (2026-11-26): A HOST CAN SIGN ITS EXPORTED WORKBOOKS. RenderOptions gains exportNote ({ text, url? }): one note cell the
 // .xlsx carries in column A, under the table with one empty row between, so the table's range (its filter buttons, an Excel table
 // or a pivot made over it) never takes it in. With a url the cell is a link. A CSV carries nothing: it has no place for a line
@@ -752,6 +756,16 @@ export interface RenderOptions {
     // A province map draws the national borders over its provinces unless this is false (the reader's Country Borders
     // setting). Always a boolean after resolution.
     geoBorders?: boolean;
+    // DECORATIVE ICONS (1.30.0): small pictures that help a reader recognise a value, such as a flag beside a country's name;
+    // the text is always shown too. Always a boolean after resolution (absent = true). A chart never reads it: the host
+    // decides from it what to hand over (countryFlags), so a chart saved before it existed is unchanged.
+    showDecorations?: boolean;
+    // COUNTRY FLAGS (1.30.0): column name -> (the cell's text exactly as the row holds it -> a flag as a data: image). A
+    // column present here is a flag column: every cell in it keeps the flag's box, and a cell with no entry (a blank) leaves
+    // it empty. Absent: no flags anywhere (the setting is off, high contrast, no country column, or the set not loaded yet).
+    // The host fills it (createChartHost loads the set late and draws again once it is in); a host that draws through
+    // resolveOptions alone passes its own.
+    countryFlags?: Readonly<Record<string, Readonly<Record<string, string>>>>;
     aggregation?: string;
     // Persisted view-state (animated charts persist {frame, selIdx}).
     uiState?: unknown;

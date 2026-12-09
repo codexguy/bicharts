@@ -123,9 +123,14 @@ import { resolve, dirname, join } from "node:path";
 // 1.7 KB a type), which the chooser filter reads synchronously, as above. No geometry is in the closure; closure
 // (~1135 KB) + the smallest map asset (223 KB) is ~1358 KB, far above 1160. The same dynamic import of the names
 // noted above would bring the closure back near 890 KB.
+//
+// 1160 -> 1170 KB, deliberately, as ordinary growth, measured first: 1153 KB built from main, 1163 KB with country flags. The
+// increase is the country-column reading (shape-core detectGeo and the country names), run synchronously when a table is
+// drawn; the flag pictures themselves load late. No geometry is in the closure; closure (~1163 KB) + the smallest map asset
+// (223 KB) is ~1386 KB, far above 1170.
 // ─────────────────────────────────────────────────────────────────────────────────────────
 const entry = resolve(process.argv[2] ?? "packages/chart-host/dist/index.mjs");
-const limitKB = Number(process.argv[3] ?? 1160);
+const limitKB = Number(process.argv[3] ?? 1170);
 
 // The map GEOMETRY modules — the thing this guard is actually about.
 //
