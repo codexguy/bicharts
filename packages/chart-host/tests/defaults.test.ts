@@ -94,6 +94,15 @@ describe("resolveOptions — normalized knobs match the original inline math", (
         expect(resolveOptions({ animTimelineStyle: "boxes" }).animTimelineStyle).toBe("boxes");
     });
 
+    it("row motion: the arc unless the host asks for 'straight' (the Animated table reads options.animRowMotion)", () => {
+        expect(resolveOptions({}).animRowMotion).toBe("arc");
+        expect(resolveOptions({ animRowMotion: undefined }).animRowMotion).toBe("arc");
+        expect(resolveOptions({ animRowMotion: "" as any }).animRowMotion).toBe("arc");
+        expect(resolveOptions({ animRowMotion: "arc" }).animRowMotion).toBe("arc");
+        expect(resolveOptions({ animRowMotion: "straight" }).animRowMotion).toBe("straight");
+        expect(resolveOptions({ animRowMotion: "sideways" as any }).animRowMotion).toBe("arc");
+    });
+
     it("colour scale scope: only 'frame'/'self' opt in; everything else fails open to global ''", () => {
         expect(resolveOptions({}).colorScaleScope).toBe("");
         expect(resolveOptions({ colorScaleScope: "" }).colorScaleScope).toBe("");
@@ -407,10 +416,10 @@ describe("maxMapPoints: one default for every host", () => {
 describe("ANIMATION_OPTION_KEYS: the one list of animation knobs", () => {
     // Hosts iterate this to build a settings surface, to clear a knob the reader reset, and to
     // document the options - so it must name every animation field and nothing that is not one.
-    it("names the seven animation fields, once each", () => {
+    it("names the eight animation fields, once each", () => {
         expect([...ANIMATION_OPTION_KEYS]).toEqual([
             "animAutoPlay", "animPlaySpeedMs", "animLoopDelaySec", "animStopAtEnd",
-            "animMaxIdealFrames", "animTimelineStyle", "filtersDuringPlay",
+            "animMaxIdealFrames", "animTimelineStyle", "animRowMotion", "filtersDuringPlay",
         ]);
         expect(new Set(ANIMATION_OPTION_KEYS).size).toBe(ANIMATION_OPTION_KEYS.length);
     });
@@ -428,6 +437,7 @@ describe("ANIMATION_OPTION_KEYS: the one list of animation knobs", () => {
         expect(cleared.animLoopDelaySec).toBe(3);
         expect(cleared.animMaxIdealFrames).toBe(60);
         expect(cleared.animTimelineStyle).toBe("");
+        expect(cleared.animRowMotion).toBe("arc");
         expect(cleared.animAutoPlay).toBe(false);
         expect(cleared.animStopAtEnd).toBe(false);
         expect(cleared.filtersDuringPlay).toBe(false);

@@ -83,6 +83,8 @@ export const OPTIONS_VOCABULARY = Object.freeze({
     animMaxIdealFrames: entry({ timing: "live", default: ANIM_MAX_IDEAL_FRAMES_DEFAULT, min: ANIM_MAX_IDEAL_FRAMES_MIN, max: ANIM_MAX_IDEAL_FRAMES_MAX }),
     /** "" chooses by the number of periods. */
     animTimelineStyle: entry({ timing: "live", default: "", values: ["", "line", "boxes"] }),
+    /** How a row that changes rank moves: out of its slot sideways and back in, or a straight slide. */
+    animRowMotion: entry({ timing: "live", default: "arc", values: ["arc", "straight"] }),
     filtersDuringPlay: entry({ timing: "live", default: false }),
     /** Where a card deck's flip controls live: every card's own arrows, one strip for the deck, or both. */
     flipMode: entry({ timing: "live", default: FLIP_MODE_DEFAULT, values: ["both", "all", "single"] }),

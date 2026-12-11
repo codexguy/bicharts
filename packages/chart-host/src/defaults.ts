@@ -336,6 +336,8 @@ export function resolveOptions(p: ResolveOptionsInput): RenderOptions {
         animStopAtEnd: !!p.animStopAtEnd,
         filtersDuringPlay: !!p.filtersDuringPlay,
         animTimelineStyle: (p.animTimelineStyle || "").toString() as RenderOptions["animTimelineStyle"],
+        // Only "straight" turns the arc off; anything else, blank included, is the arc the chart draws by default.
+        animRowMotion: p.animRowMotion === "straight" ? "straight" : "arc",
         // ---- card deck ----
         // SECOND OCCURRENCE OF THE animLoopDelaySec BUG, six lines above (2026-08-13). The
         // visual passed both of these, the generated code read both correctly, and this

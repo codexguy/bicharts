@@ -481,7 +481,7 @@ export const ANIM_MAX_IDEAL_FRAMES_MAX = 500;
 // `satisfies` keeps every entry a real RenderOptions field, so a rename breaks the build here.
 export const ANIMATION_OPTION_KEYS = [
     "animAutoPlay", "animPlaySpeedMs", "animLoopDelaySec", "animStopAtEnd",
-    "animMaxIdealFrames", "animTimelineStyle", "filtersDuringPlay",
+    "animMaxIdealFrames", "animTimelineStyle", "animRowMotion", "filtersDuringPlay",
 ] as const satisfies readonly (keyof RenderOptions)[];
 // Outlier clamp for colorScaleScope="self": the diverging domain's half-width is the
 // Nth percentile of |relative change| across all region-frame pairs (not the raw max),
@@ -495,6 +495,7 @@ export const COLOR_SCALE_SELF_CLAMP_PCT_MIN = 50;
 export const COLOR_SCALE_SELF_CLAMP_PCT_MAX = 100;
 
 export type TimelineStyle = "" | "line" | "boxes";
+export type RowMotion = "arc" | "straight";
 // Card-deck flip controls. "" means "not specified", which is what a client too old to send
 // the option looks like — resolveOptions derives it from the legacy flipSync boolean so a
 // cached chart keeps behaving exactly as it did. See RenderOptions.flipMode.
@@ -816,6 +817,10 @@ export interface RenderOptions {
     animStopAtEnd?: boolean;
     filtersDuringPlay?: boolean;
     animTimelineStyle?: TimelineStyle;
+    // How a row that changes rank moves to its new slot in an animated table: "arc" (the default)
+    // leaves the slot sideways and comes back in, so crossing rows separate; "straight" slides it.
+    // Reduced motion keeps the straight slide whatever this says.
+    animRowMotion?: RowMotion;
     // Card decks (the flippable multi-card). Deliberately NOT folded into the animation
     // knobs above: a deck pages through FACES, not time, so animPlaySpeedMs — ms per PERIOD
     // on a time axis a deck does not have, clamped 250..5000 — is the wrong dial.
