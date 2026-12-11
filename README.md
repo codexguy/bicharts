@@ -71,7 +71,7 @@ Authoring a chart — through the MCP server or the API — needs a RegiaBI tria
 
 ## Why the first try can be trusted
 
-Before anything is written, RegiaBI measures your data's shape — types, grain, time, geography, and which measures are rates that must never be summed — and takes every chart type your columns can't honestly support off the table instead of ranking it low. The model then writes real code against the chosen chart type's contract, and that code is run before you see it: the legend is checked against what was actually painted, the layout is re-measured at small sizes, and every interactive mark is checked for a binding to a real row of your data. A chart that fails is repaired or reported, never assumed to have worked because it returned.
+Before anything is written, RegiaBI measures your data's shape — types, grain, time, geography, and which measures are rates that must never be summed — and takes every chart type your columns can't honestly support off the table instead of ranking it low. The model then writes real code against the chosen chart type's contract, and that code is run on test rows shaped like your data before it's sent. D3 charts are also measured: the legend is checked against what was actually painted and the layout is re-measured at phone size. A chart that fails goes back for repair; one that can't be fixed in time comes with a note saying what may not look right.
 
 > `@bicharts/chart-mcp` is **not covered by this repository's licence.** It is a
 > closed-source, separately-licensed artifact distributed on npm; see the `LICENSE.txt` inside
