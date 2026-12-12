@@ -364,6 +364,15 @@ describe("resolveOptions - the whitelist covers the contract", () => {
         expect(resolveOptions({ pageSize: "50" }).pageSize).toBe(50);
     });
 
+    it("crowdedPoints: a recognised value passes, and absent or junk is merge", () => {
+        expect(resolveOptions({}).crowdedPoints).toBe("merge");
+        expect(resolveOptions({ crowdedPoints: "merge" }).crowdedPoints).toBe("merge");
+        expect(resolveOptions({ crowdedPoints: "fade" }).crowdedPoints).toBe("fade");
+        expect(resolveOptions({ crowdedPoints: "ALL" }).crowdedPoints).toBe("all");
+        expect(resolveOptions({ crowdedPoints: "cluster" }).crowdedPoints).toBe("merge");
+        expect(resolveOptions({ crowdedPoints: "" }).crowdedPoints).toBe("merge");
+    });
+
     it("the four live knobs keep their own defaults and reject junk", () => {
         expect(resolveOptions({}).approximatePositions).toBe("mark");
         expect(resolveOptions({ approximatePositions: "aggregate" }).approximatePositions).toBe("aggregate");

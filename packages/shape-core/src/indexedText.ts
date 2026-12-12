@@ -15,6 +15,7 @@ import { detectOrdinalDomain, safeDistinctValuesToShip, isOrdinalFriendlyName } 
 import { detectGeo } from "./geoDetector";
 import { summarizeCountryRegionsWeighted, summarizeGeoExtent, countryRegion, type GeoExtentSummary } from "./geoExtent";
 import { measureAdmin1Columns } from "./admin1Signals";
+import { pointRoleMatchPct } from "./geoPointRoles";
 
 import { detectFormatSignature } from "./formatDetector";
 import { monthLookupFor, monthWordReadings, normalizeMonthKey, splitMonthPeriod } from "./monthNames";
@@ -1207,6 +1208,16 @@ export class IndexedText implements IValueCollection {
             if (sig.regionCount !== undefined) c.admin1RegionCount = sig.regionCount;
             if (sig.countryCount !== undefined) c.admin1CountryCount = sig.countryCount;
             if (sig.dominantRegion) { c.dominantGeoRegion = sig.dominantRegion; c.dominantGeoRegionPct = sig.dominantRegionPct; }
+        });
+
+        // POINT-ROLE MATCH: for a column read as a state/province or ZIP kind, the share the host itself would place in
+        // that point-map role - the number resolvePointRoles measures, from the same helper, so the two cannot drift. Run
+        // after the province pass so its admin1 kinds are in. A percentage, opaque to every source value.
+        this._cols.forEach((c, i) => {
+            delete c.pointRoleMatchPct;
+            if (c.isMeasure || !c.geoKind) return;
+            const pct = pointRoleMatchPct(c.geoKind, this._rows.map(r => r[i]));
+            if (pct !== undefined) c.pointRoleMatchPct = pct;
         });
 
         // COORDINATES' FRAME: the latitude column of a lat/lon pair carries the continent frame holding most of the points,

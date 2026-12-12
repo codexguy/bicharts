@@ -542,6 +542,11 @@ export type LLMColumnWithValue =
         geoKind?: string
         geoMatchPct?: number
         geoAmbiguous?: boolean
+        //   pointRoleMatchPct: set only on a state/province or ZIP kind - the share of distinct values the HOST would
+        //                 place in that point-map role (shape-core pointRoleMatchPct, the number resolvePointRoles
+        //                 measures). The server offers a point map on the column only at ROLE_MATCH_PCT or above;
+        //                 absent = unknown, and the gate lets it through.
+        pointRoleMatchPct?: number
         // WHICH MAP FITS, as opposed to whether the column is geographic at all. Set only on
         // country-kind columns, ROW-WEIGHTED over the distinct values: forty US rows and one
         // Japanese row is a US dataset, and counting distinct values alone would call it

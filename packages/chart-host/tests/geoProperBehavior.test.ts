@@ -245,7 +245,18 @@ describe("16. a choropleth reports its holes rather than leaving them grey and u
             { column: "Country", kind: "country-iso3" }, null);
         expect(p.geoUnmatched!.count).toBe(1);
         expect(p.geoUnmatched!.examples).toContain("Atlantis");
+        expect(p.geoUnmatchedDistinct).toBe(1);
         expect(at(p, 5, "__geoIso__")).toBeNull();
+    });
+
+    it("names eight and counts them all, so a note can say how many more", () => {
+        const holes = Array.from({ length: 12 }, (_, i) => `Nowhere ${i + 1}`);
+        const rows = ["USA", "CAN", ...holes, holes[0]].map((Country, i) => ({ Country, Revenue: i }));
+        const p = buildRenderPayload([dim("Country"), measure("Revenue")], rows,
+            { column: "Country", kind: "country-iso3" }, null);
+        expect(p.geoUnmatched!.count).toBe(13);
+        expect(p.geoUnmatched!.examples.length).toBe(8);
+        expect(p.geoUnmatchedDistinct).toBe(12);
     });
 });
 

@@ -22,7 +22,7 @@ import {
     ANIM_LOOP_DELAY_DEFAULT, ANIM_LOOP_DELAY_MIN,
     ANIM_MAX_IDEAL_FRAMES_DEFAULT, ANIM_MAX_IDEAL_FRAMES_MIN, ANIM_MAX_IDEAL_FRAMES_MAX,
     VALUE_AXIS_BASELINE_DEFAULT, SEASONAL_MARKERS_DEFAULT, MAX_MAP_POINTS_DEFAULT,
-    FLIP_MODE_DEFAULT, FLIP_INTERVAL_MAX_MS, FLIP_DIRECTION_DEFAULT,
+    FLIP_MODE_DEFAULT, FLIP_INTERVAL_MAX_MS, FLIP_DIRECTION_DEFAULT, CROWDED_POINTS_DEFAULT,
 } from "./contract";
 
 /**
@@ -110,6 +110,8 @@ export const OPTIONS_VOCABULARY = Object.freeze({
     hoverDropLines: entry({ timing: "live", default: "", values: ["", "on", "off"] }),
     /** A province map draws the national borders over its provinces unless this is false (a reader's "Country borders"). */
     geoBorders: entry({ timing: "live", default: true }),
+    /** What a crowded point map draws: numbered stacks that split on zoom, faded marks with a note, or every point. */
+    crowdedPoints: entry({ timing: "live", default: CROWDED_POINTS_DEFAULT, values: ["merge", "fade", "all"] }),
     // ---- the next generated chart ----
     /** A reader's "Derive provinces": false measures no city or coordinate rollup, so only a real province column offers
      *  a province map. It changes what the profile measures, so it travels in the shape rather than as a field. */

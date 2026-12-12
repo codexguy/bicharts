@@ -79,6 +79,19 @@ const NOT_YET = { ...THROTTLED, errorMessage: "Not ready.", isRateLimited: false
 const CANCELLED = { ...NOT_YET, errorMessage: "Stopped - nothing was charged.", isGenerationCancelled: true };
 
 describe("parseGenerateResponse", () => {
+    it("carries a well-formed Cluster column in either casing, and none for a malformed or absent one", () => {
+        const ok = { clusterColumn: { name: "Cluster", k: 4, columns: ["Spend", "Visits"] } };
+        expect(parseGenerateResponse(ok).clusterColumn).toEqual({ name: "Cluster", k: 4, columns: ["Spend", "Visits"] });
+        expect(parseGenerateResponse(pascalize(ok)).clusterColumn).toEqual({ name: "Cluster", k: 4, columns: ["Spend", "Visits"] });
+        for (const bad of [null, {}, { name: "", k: 4, columns: ["A", "B"] }, { name: "C", k: 1, columns: ["A", "B"] },
+            { name: "C", k: 2.5, columns: ["A", "B"] }, { name: "C", k: 51, columns: ["A", "B"] }, { name: "C", k: 3, columns: ["A"] }]) {
+            const p = parseGenerateResponse({ clusterColumn: bad });
+            expect(p.clusterColumn, JSON.stringify(bad)).toBeUndefined();
+            expect("clusterColumn" in p, JSON.stringify(bad)).toBe(false);
+        }
+        expect("clusterColumn" in parseGenerateResponse({})).toBe(false);
+    });
+
     it("a point map: every field typed, the binding packed from the columns the server named", () => {
         expect(parseGenerateResponse(POINT_MAP)).toEqual(POINT_MAP_PARSED);
     });

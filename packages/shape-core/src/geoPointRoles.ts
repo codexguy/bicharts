@@ -305,6 +305,22 @@ export function zipMatchPct(values: Array<unknown>): number {
     return Math.round((n / d.length) * 1000) / 10;
 }
 
+/** The geo kinds a point map can place a row by, as a state/province or a ZIP role. */
+const POINT_ROLE_STATE_KINDS = new Set(["us-state-code", "us-state-name", "admin1-code", "admin1-name"]);
+
+/**
+ * The host's own match percent for a column the profile read as a state/province or ZIP kind: the SAME number
+ * resolvePointRoles measures when that column is hinted into the role (admin1MatchPct for a state kind, zipMatchPct for
+ * us-zip5), over the same values. The server gates a point map on it against ROLE_MATCH_PCT, so a column the host would
+ * refuse is never offered one. Undefined for every other kind, which the server reads as unknown and lets through.
+ */
+export function pointRoleMatchPct(geoKind: string | null | undefined, values: Array<unknown>): number | undefined {
+    if (!geoKind) return undefined;
+    if (POINT_ROLE_STATE_KINDS.has(geoKind)) return admin1MatchPct(values);
+    if (geoKind === "us-zip5") return zipMatchPct(values);
+    return undefined;
+}
+
 /**
  * Is there evidence that this column is POSTAL at all, beyond its digit shape?
  *

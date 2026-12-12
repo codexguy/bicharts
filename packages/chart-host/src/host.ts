@@ -131,6 +131,8 @@ export interface ChartHostConfig {
         columns: any[];
         rows: any[][];
         geoUnmatched?: { count: number; examples: string[] };
+        /** How many DISTINCT values did not resolve (examples stops at 8); promoted as options.geoUnmatched.distinct. */
+        geoUnmatchedDistinct?: number;
         geoPoint?: RenderOptions["geoPoint"];
         /** The DESTINATION endpoint's report on an origin-destination flow map — promoted
          *  into options exactly like geoPoint, so a host that hands over the whole payload
@@ -1843,7 +1845,12 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
                     } catch { /* advisory only */ }
                 }
             }
-            if (resolved.geoUnmatched === undefined && data.geoUnmatched) resolved = { ...resolved, geoUnmatched: data.geoUnmatched };
+            if (resolved.geoUnmatched === undefined && data.geoUnmatched) {
+                // The exact number of distinct unmatched places rides with them, so a note can say "and 9 more".
+                const distinct = data.geoUnmatchedDistinct;
+                resolved = { ...resolved, geoUnmatched: typeof distinct === "number" && Number.isFinite(distinct) && distinct >= 0
+                    ? { ...data.geoUnmatched, distinct } : data.geoUnmatched };
+            }
             // Same promotion for point maps: without it the chart cannot say which rows it
             // could not place, or that a "city" dot is really a state centroid.
             if (resolved.geoPoint === undefined && data.geoPoint) resolved = { ...resolved, geoPoint: data.geoPoint };

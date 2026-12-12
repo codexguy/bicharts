@@ -157,7 +157,7 @@ export type { GeoPointPrecision, GeoPointResult, GeoPointColumns, GeoPointAmbigu
 // is a HINT to be verified: a state it omits leaves city names undisambiguated, and a
 // COUNTRY column in the state slot resolves "CA" to California.
 export {
-    resolvePointRoles, looksLikeCountryColumn, admin1MatchPct, zipMatchPct,
+    resolvePointRoles, looksLikeCountryColumn, admin1MatchPct, zipMatchPct, pointRoleMatchPct,
 } from "./geoPointRoles";
 export type { PointBind, PointRoleResolution, PointRoleFact, PointRoleReason } from "./geoPointRoles";
 export { monthLookupFor, normalizeMonthKey } from "./monthNames";
@@ -325,7 +325,7 @@ export { readGenerateStream, isNdjsonContentType, wireResponseFromFetch } from "
 export type { OnStage } from "./wireStream";
 // WHAT A RESPONSE SAYS (2026-09-24): one field list each for a generate result, a qualify answer
 // and a review verdict, every field in either casing, typed - fields only, the policy stays in the host.
-export { parseGenerateResponse, parseQualifyResponse, parseReviewVerdict, QUALIFY_KINDS, qualifyKindOf } from "./wireParse";
+export { parseGenerateResponse, parseQualifyResponse, parseReviewVerdict, QUALIFY_KINDS, qualifyKindOf, clusterColumnRef } from "./wireParse";
 export type {
     QualifyKind,
     ParsedGenerateResponse, ParsedQualifyResponse, ParsedQualifyChart, ParsedQualifyRefusal,

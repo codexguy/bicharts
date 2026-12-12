@@ -85,6 +85,8 @@ export interface ParsedGenerateResponse {
     userReply: string;
     userReplyOutcome: string;
     improvementSuggestion: string;
+    /** The derived k-means Cluster column the chart reads, when the server added a well-formed one (clusterColumnRef). */
+    clusterColumn?: { name: string; k: number; columns: string[] };
     geoColumn: string;
     geoKind: string;
     /** The point-map binding, packed from the point columns the server named; null when none. */
@@ -172,11 +174,30 @@ function parseNotices(raw: unknown): ParsedNotice[] {
 }
 
 /**
+ * The derived Cluster column a generate answer names (`clusterColumn`: name, k, columns), checked: a name, a whole k from 2
+ * to 50, and two or more measure names. Null for anything else, so a host keeping it with a chart (and reading it back from
+ * storage, which is untrusted) hands the renderer only a well-formed one. `read` reads a field in the casing the source
+ * uses; the default reads either casing.
+ */
+export function clusterColumnRef(
+    raw: unknown,
+    read: (o: unknown, name: string) => unknown = readWireField,
+): { name: string; k: number; columns: string[] } | null {
+    if (!raw || typeof raw !== "object") return null;
+    const name = read(raw, "name"), k = read(raw, "k"), columns = read(raw, "columns");
+    if (typeof name !== "string" || name.trim() === "") return null;
+    if (typeof k !== "number" || !Number.isInteger(k) || k < 2 || k > 50) return null;
+    if (!Array.isArray(columns) || columns.length < 2 || !columns.every((c) => typeof c === "string" && c !== "")) return null;
+    return { name, k, columns: columns as string[] };
+}
+
+/**
  * A generate result body -> its fields, typed. Also reads a fetch by correlation and the fix a
  * vision review returns, which are the same shape. A null or non-object body reads as empty.
  */
 export function parseGenerateResponse(data: unknown): ParsedGenerateResponse {
     const f = (name: string) => readWireField(data, name);
+    const cluster = clusterColumnRef(f("clusterColumn"));
     const retry = f("retryAfterSeconds");
     const thumbnailOverride = f("overrideThumbnailUpload");
     const thumbnailForced = f("forceThumbnailUpload");
@@ -216,6 +237,7 @@ export function parseGenerateResponse(data: unknown): ParsedGenerateResponse {
         userReply: str(f("userReply")),
         userReplyOutcome: str(f("userReplyOutcome")),
         improvementSuggestion: str(f("improvementSuggestion")),
+        ...(cluster ? { clusterColumn: cluster } : {}),
         geoColumn: str(f("geoColumn")),
         geoKind: str(f("geoKind")),
         geoPointCols: Object.keys(point).length ? point : null,

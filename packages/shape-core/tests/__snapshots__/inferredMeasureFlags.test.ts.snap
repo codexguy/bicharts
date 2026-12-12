@@ -283,6 +283,7 @@ exports[`the stats pass shape is unchanged by sharing the verdict > getColumnsWi
   "geoKind": "us-zip5",
   "geoMatchPct": 100,
   "geoAmbiguous": true,
+  "pointRoleMatchPct": 100,
   "sharedValueRatioWithOthers": [
    {
     "otherColumn": "Zip",
@@ -851,6 +852,7 @@ exports[`the stats pass shape is unchanged by sharing the verdict > getColumnsWi
   },
   "geoKind": "us-zip5",
   "geoMatchPct": 100,
+  "pointRoleMatchPct": 100,
   "sharedValueRatioWithOthers": [
    {
     "otherColumn": "StoreID",

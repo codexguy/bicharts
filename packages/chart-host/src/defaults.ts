@@ -20,7 +20,7 @@ import {
     ANIM_MAX_IDEAL_FRAMES_DEFAULT, ANIM_MAX_IDEAL_FRAMES_MIN, ANIM_MAX_IDEAL_FRAMES_MAX,
     COLOR_SCALE_SELF_CLAMP_PCT_DEFAULT, COLOR_SCALE_SELF_CLAMP_PCT_MIN, COLOR_SCALE_SELF_CLAMP_PCT_MAX,
     FLIP_MODE_DEFAULT, FLIP_DIRECTION_DEFAULT,
-    APPROXIMATE_POSITIONS_DEFAULT,
+    APPROXIMATE_POSITIONS_DEFAULT, CROWDED_POINTS_DEFAULT,
     VALUE_AXIS_BASELINE_DEFAULT,
     SEASONAL_MARKERS_DEFAULT,
     MAX_MAP_POINTS_DEFAULT,
@@ -302,6 +302,10 @@ export function resolveOptions(p: ResolveOptionsInput): RenderOptions {
             return v === "mark" || v === "aggregate" || v === "skip"
                 ? (v as RenderOptions["approximatePositions"])
                 : APPROXIMATE_POSITIONS_DEFAULT;
+        })(),
+        crowdedPoints: ((): RenderOptions["crowdedPoints"] => {
+            const v = (p.crowdedPoints == null ? "" : String(p.crowdedPoints)).toLowerCase();
+            return v === "merge" || v === "fade" || v === "all" ? (v as RenderOptions["crowdedPoints"]) : CROWDED_POINTS_DEFAULT;
         })(),
         valueAxisBaseline: ((): RenderOptions["valueAxisBaseline"] => {
             const v = (p.valueAxisBaseline == null ? "" : String(p.valueAxisBaseline)).toLowerCase();

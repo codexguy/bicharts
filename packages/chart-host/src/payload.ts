@@ -520,6 +520,10 @@ function longitudeBeside(names: string[]): string | null {
  * to 50, and two or more measure names. Null for anything else, so a host keeping it with a chart (and reading it back from
  * storage, which is untrusted) hands buildRenderPayload only a well-formed one. `read` reads a field in the casing the
  * source uses (a wire answer may be PascalCase).
+ *
+ * shape-core's parseGenerateResponse applies the same check (its own clusterColumnRef). This copy stays here because
+ * importing shape-core's pulls its wire module, and the gzip library with it, into chart-host's eager bundle (28 KB over
+ * the budget); tests/clusterColumnRefTwin.test.ts fails if the two ever answer differently.
  */
 export function clusterColumnRef(
     raw: unknown,

@@ -522,6 +522,13 @@ export const FLIP_DIRECTION_DEFAULT: FlipDirection = "horizontal";
 export type ApproximatePositions = "mark" | "aggregate" | "skip";
 export const APPROXIMATE_POSITIONS_DEFAULT: ApproximatePositions = "mark";
 
+// What a point map draws where its points crowd: "merge" draws numbered stacks that split as the
+// reader zooms in, "fade" draws small see-through marks and says so in a note, "all" draws every
+// point at full size. "merge" is the default. A chart reads an absent value (a host older than this
+// option) as "fade", and a server that does not merge draws "merge" as "fade" too.
+export type CrowdedPoints = "merge" | "fade" | "all";
+export const CROWDED_POINTS_DEFAULT: CrowdedPoints = "merge";
+
 // Whether a value axis must contain zero. "zero" forces it in; "fit" (the default) fits the
 // data; "auto" fits only where the marks do not encode magnitude by LENGTH. The distinction
 // exists because a forced zero is honest for bars and wasteful for lines: a series between 720
@@ -584,9 +591,10 @@ export interface RenderOptions {
     width: number;
     height: number;
     palette: string[];
-    // Geo choropleths: {count, examples} of unresolved regions; the geometry
-    // FeatureCollection (feature.id = the __geoIso__ join code).
-    geoUnmatched?: { count: number; examples: string[] } | null;
+    // Geo choropleths: {count, examples} of unresolved regions, and `distinct`, the exact number of distinct
+    // unresolved values (examples stops at 8, so a note can say "Dalian, Ningbo, Yantian and 9 more"); absent from
+    // an older host, where a chart says "8 or more". Then the geometry FeatureCollection (feature.id = the __geoIso__ join code).
+    geoUnmatched?: { count: number; examples: string[]; distinct?: number } | null;
     geo?: any;
     // POINT maps drawing from resolved place names (__geoLat__/__geoLon__ present).
     // `precision` is the COARSEST tier any row needed — "latlon" (real coordinates),
@@ -726,6 +734,8 @@ export interface RenderOptions {
     // See ApproximatePositions. Read LIVE at render time, like maxMapPoints: it changes only how
     // existing marks are drawn, so a cached chart honours a change of mind with no regeneration.
     approximatePositions?: ApproximatePositions;
+    // See CrowdedPoints. Live for the same reason: it changes only how the existing points are drawn.
+    crowdedPoints?: CrowdedPoints;
     // See ValueAxisBaseline. Also live: an axis domain is a drawing decision, not a generation
     // decision, so a cached chart must re-draw under the new rule without being regenerated.
     valueAxisBaseline?: ValueAxisBaseline;
