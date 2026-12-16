@@ -5,7 +5,7 @@ import {
     MARK_CLASS, AXIS_FILTER_CLASS, ROW_IDX_ATTR,
     SELECTION_ACTIVE_CLASS, ACTIVE_TICK_CLASS,
     CONTAINER_SLOT_XF_CLEAR, CONTAINER_SLOT_ANIM_STOP,
-    chartOwnsTimeline, periodTickSuppressesFeedback,
+    chartOwnsTimeline, periodTickSuppressesFeedback, XFILTER_REFRESH_EVENT,
 } from "../src/contract";
 
 // `.d3-axis-filter` MEANS TWO THINGS, AND THEY WANT OPPOSITE FEEDBACK.
@@ -185,6 +185,76 @@ describe("the shared stylesheet carries the affordance", () => {
         expect(css).toContain(`.${ACTIVE_TICK_CLASS}`);
         expect(css).toContain("text-decoration: underline");
         expect(css).toContain(`.${AXIS_FILTER_CLASS} { cursor: pointer; }`);
+        h.destroy();
+    });
+});
+
+// A PERIOD SELECTION SAYS SO TO THE SUBSCRIBERS. The rows still cross-filter (that is what the tick is for), but a host that
+// opens a card on a reader's pick must be able to tell "the reader picked these rows" from "the reader moved the timeline":
+// a card over an animated chart for every period click hides the chart it describes. meta.fromPeriod carries it, from a
+// clicked tick and from the scrubber's own dispatch alike; a category label on a static chart and a mark never carry it.
+describe("a PERIOD selection tells the subscribers it is a period", () => {
+    const heard = (h: ReturnType<typeof host>) => {
+        const got: { rows: number[]; source: string; meta: any }[] = [];
+        h.selection.onChange((rows: number[], source: string, meta?: any) => { got.push({ rows, source, meta }); });
+        return got;
+    };
+
+    it("a clicked period tick: the rows, source 'user', meta.fromPeriod", () => {
+        const h = host(true);
+        h.render();
+        const got = heard(h);
+        click(tick());
+        expect(got.at(-1)?.rows).toEqual([0, 1]);
+        expect(got.at(-1)?.source).toBe("user");
+        expect(got.at(-1)?.meta?.fromPeriod).toBe(true);
+        h.destroy();
+    });
+
+    it("the scrubber's own dispatch of its tick: meta.fromPeriod too", () => {
+        const h = host(true);
+        h.render();
+        const got = heard(h);
+        container.dispatchEvent(new dom.window.CustomEvent(XFILTER_REFRESH_EVENT, { detail: { mark: tick(), source: "user" } }));
+        expect(got.at(-1)?.rows).toEqual([0, 1]);
+        expect(got.at(-1)?.meta?.fromPeriod).toBe(true);
+        h.destroy();
+    });
+
+    it("a category label on a static chart, and a mark on a timeline chart, are not periods", () => {
+        const s = host(false);
+        s.render();
+        const a = heard(s);
+        click(tick());
+        expect(a.at(-1)?.meta?.fromPeriod).toBeUndefined();
+        expect(a.at(-1)?.meta?.fromLabel).toBe(true);
+        s.destroy();
+        const t = host(true);
+        t.render();
+        const b = heard(t);
+        click(container.querySelector(`.${MARK_CLASS}`) as Element);
+        expect(b.at(-1)?.meta?.fromPeriod).toBeUndefined();
+        t.destroy();
+    });
+
+    it("on a timeline chart, a computed selection (rows, no tick: a brush or a lasso) is not a period", () => {
+        const h = host(true);
+        h.render();
+        const got = heard(h);
+        container.dispatchEvent(new dom.window.CustomEvent(XFILTER_REFRESH_EVENT, { detail: { rows: [0, 2], source: "user" } }));
+        expect(got.at(-1)?.rows).toEqual([0, 2]);
+        expect(got.at(-1)?.meta?.fromPeriod).toBeUndefined();
+        h.destroy();
+    });
+
+    it("a clear after a period selection is not a period", () => {
+        const h = host(true);
+        h.render();
+        const got = heard(h);
+        click(tick());
+        h.selection.clear();
+        expect(got.at(-1)?.rows).toEqual([]);
+        expect(got.at(-1)?.meta?.fromPeriod).toBeUndefined();
         h.destroy();
     });
 });

@@ -48,6 +48,10 @@ export interface SelectionChangeMeta {
     /** The pick was ONE mark clicked on its own (no Ctrl/Shift, not a lasso): a page filter selects the key columns that
      *  mark's rows share, leaving the ones they differ on free (bindFilter), so a region row over its stages picks the region. */
     fromMark?: boolean;
+    /** The pick was a PERIOD: a timeline chart's period tick, clicked or handed over by the chart's own scrubber. The rows
+     *  still filter; it says the reader moved the timeline rather than picked rows, so a host that opens a card or panel on
+     *  a pick can leave it closed (periodTickSuppressesFeedback). Never set on a clear. */
+    fromPeriod?: boolean;
 }
 
 export interface SelectionPaintReport {
@@ -1297,7 +1301,9 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
         paintSelection();
         paintGlyphLayer();
         keyboard?.refresh();
-        if (publish) for (const cb of subs) { try { cb(rowIdxs, source, meta); } catch { /* subscriber error is not ours */ } }
+        // A period says so, whichever path it came by (a clicked tick or the scrubber's dispatch): the subscribers decide.
+        const told = selectionIsPeriod ? { ...(meta ?? {}), fromPeriod: true } : meta;
+        if (publish) for (const cb of subs) { try { cb(rowIdxs, source, told); } catch { /* subscriber error is not ours */ } }
         tellSelection();
     };
 
