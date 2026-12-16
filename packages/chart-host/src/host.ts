@@ -618,12 +618,21 @@ function writableD3(d3: any): any {
     return { ...d3 };
 }
 
+// NAMES A CHART IS NEVER HANDED. In the Excel add-in and the Google Sheets pane the chart runs in the same page as Office.js
+// or the Sheets bridge, so a bare `Excel.run(...)` or `google.script.run` would act on the reader's workbook. Each is a
+// parameter of the compiled function, passed as undefined, so a bare name reaches nothing. Defense in depth only: the
+// server's code check refuses these names (and `window.Office`, which no parameter can hide) before code is delivered.
+// `Function` is not shadowed (`x instanceof Function` is ordinary code); the code check refuses calling it.
+const SHADOWED_GLOBALS: readonly string[] = ["Office", "Excel", "OfficeExtension", "OfficeRuntime", "google", "globalThis", "eval"];
+
 export function compileRenderFn(code: string, win: any, doc: any, d3: any): RenderFn {
     // Same compile the preview/exec-gate use: the code must define a top-level render().
     const body = stripEsmExports(code) + "\n;return (typeof render === 'function') ? render : null;";
     let factory: Function;
     try {
-        factory = new Function("container", "data", "options", "window", "document", "d3", body);
+        // The chart's own code runs in an inner function, so a top-level `let` or `const` of one of these names stays legal.
+        factory = new Function("container", "data", "options", "window", "document", "d3", ...SHADOWED_GLOBALS,
+            "return (function () {\n" + body + "\n}).call(this);");
     } catch (e) {
         // A SyntaxError here happens BEFORE any chart code runs, so there is no mark, no
         // annotation and nothing on screen — and the raw message ("Unexpected token") names
