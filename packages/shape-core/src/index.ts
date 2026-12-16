@@ -284,6 +284,10 @@ export type { PayloadPreviewOptions } from "./payloadPreview";
 // the reader removed. Both hosts share the one rule so they agree on what counts as a use. See
 // codeColumnReads.ts for why code that picks columns by role or position keeps every name.
 export { codeReadsColumn, codeReadsColumnsByRoleOrPosition, columnsTheCodeReads } from "./codeColumnReads";
+// A COMPONENT YOU KEEP: the saved record every host and store share, the roles its code needs, and the re-bind
+// onto another table (a rename, never a rewrite). See componentRecord.ts.
+export { COMPONENT_RECORD_VERSION, kindOf as componentRoleKind, captureComponentRoles, matchComponentRoles, rebindComponentRows, readComponentRecord } from "./componentRecord";
+export type { ComponentRecord, ComponentRole, FieldInfo, RoleKind, MatchReason, RebindOutcome } from "./componentRecord";
 // THE COLUMNS A CHART WAS GENERATED ON - stored by a host beside saved chart code and read back with it, so a later session
 // can tell a field renamed in another language, and a field added after generation, from a real field change. See
 // generationColumns.ts.
