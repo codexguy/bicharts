@@ -15,7 +15,10 @@
 // only adds matches. And a loose key that two different known names share is AMBIGUOUS: the caller
 // refuses it rather than picking one (see `LooseIndex`).
 //
-// This module imports nothing, so every other module can depend on it without a cycle.
+// This module imports only diacritics.ts, which imports nothing, so every other module can depend on it without a
+// cycle.
+
+import { stripDiacritics } from "./diacritics";
 
 /**
  * Latin letters whose mark is FUSED into the character, so canonical decomposition cannot split
@@ -53,7 +56,8 @@ export function foldLatin(s: string): string {
  *   long s are the same letters a reader means.
  * - SUPERSCRIPTS AND FRACTIONS GO FIRST, before decomposition would turn "²" into a digit: a
  *   footnote marker riding a name ("Ottawa²") is not part of it.
- * - MARKS are stripped by the Unicode Diacritic property, the same class the place key strips, so
+ * - MARKS are stripped by the Unicode Diacritic property as the fixed table in diacritics.ts holds it,
+ *   the same table the place key strips, so
  *   for input with no "&" and no compatibility character the loose key is exactly the place key
  *   with its spaces removed.
  * - Letters of every script survive, so a Japanese or Arabic name keys as itself.
@@ -62,10 +66,9 @@ export function foldLatin(s: string): string {
  */
 export function looseNameKey(s: string | null | undefined): string {
     if (s === null || s === undefined) return "";
-    return foldLatin(String(s)
+    return foldLatin(stripDiacritics(String(s)
         .replace(/\p{No}/gu, " ")
-        .normalize("NFKD")
-        .replace(/\p{Diacritic}/gu, "")
+        .normalize("NFKD"))
         .toLowerCase())
         .replace(/&/g, "and")
         .replace(/[^\p{L}\p{Nd}]/gu, "");

@@ -6,6 +6,7 @@
 // Pure + host-agnostic (Intl only), so it lives in shape-core.
 
 import { foldLatin } from "./knownNameKey";
+import { stripDiacritics } from "./diacritics";
 import { SUPPORTED_LANGUAGES, supportedLanguage } from "./languages";
 import { foldNumerals } from "./numberText";
 
@@ -23,7 +24,7 @@ const monthLookupCache: Record<string, Record<string, number>> = {};
  *  does. (Weekdays are a different story: Slovak "st" and "št" are Wednesday and Thursday, which is
  *  why the ordinal detector folds only on a miss of its exact key.) */
 export function normalizeMonthKey(s: string): string {
-    return foldLatin(s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase())
+    return foldLatin(stripDiacritics(s.normalize("NFD")).toLowerCase())
         .replace(/[.‎‏\s]/g, "");
 }
 

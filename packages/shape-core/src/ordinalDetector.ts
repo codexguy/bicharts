@@ -37,6 +37,7 @@ import { nameWords } from "./util";
 import { localizedCycleIn, localizedYearWordIn } from "./vocab/calendarWords";
 import { periodCodeSeries } from "./vocab/periodCodes";
 import { foldLatin } from "./knownNameKey";
+import { stripDiacritics } from "./diacritics";
 
 type OrdinalPattern = {
     name: string;
@@ -277,7 +278,7 @@ function normalize(s: string): string {
 // NOT used by safeDistinctValuesToShip: which raw values may ship unobfuscated is a privacy decision
 // taken on the exact form, and folding must not widen it.
 function foldedKey(normalized: string): string {
-    return foldLatin(normalized.normalize("NFD").replace(/\p{Diacritic}/gu, ""));
+    return foldLatin(stripDiacritics(normalized.normalize("NFD")));
 }
 
 // A dictionary under its folded keys: key -> position, or -1 where two positions share one.

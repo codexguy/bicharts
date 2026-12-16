@@ -166,6 +166,7 @@ export { monthLookupFor, normalizeMonthKey } from "./monthNames";
 // weekdays, chart-type names. Public so a host matching a known name of its own compares the same
 // key the package does.
 export { looseNameKey, isUsableLooseKey, LOOSE_KEY_MIN_LENGTH, LooseIndex } from "./knownNameKey";
+export { DIACRITIC_RANGES, DIACRITIC_UNICODE_VERSION, stripDiacritics } from "./diacritics";
 
 // Pure utilities (shared so adapters can hash/stringify identically to the engine).
 export { STR, SIMPLE_STRING_HASH, GET_RANDOM, isDeterministicRefusal, nameWords, DEFAULT_TEMPERATURE } from "./util";

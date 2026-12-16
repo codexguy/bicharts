@@ -15,7 +15,7 @@
 // A second copy of either is a silent-drift bug rather than a loud one: the packed
 // tables are keyed by NORMALIZED names, so a normalizer that disagrees by a single
 // character misses every lookup and reports "not a country" instead of throwing.
-// (It imports only the two leaf modules below, which import nothing.)
+// (It imports only the leaf modules below, which import nothing but diacritics.ts, itself a leaf.)
 //
 // normalizePlaceName lives here for exactly that reason (it was geoPoint's; geoPoint
 // re-exports it, so the published API is unchanged).
@@ -31,6 +31,7 @@
 
 import { foldLatin, looseNameKey, LooseIndex } from "./knownNameKey";
 import { isBlankLike } from "./matchQuality";
+import { stripDiacritics } from "./diacritics";
 
 // ── Normalizer ────────────────────────────────────────────────────────
 // MUST match tools/geo_build_points.py norm() or lookups silently miss (a parity test there
@@ -52,9 +53,7 @@ import { isBlankLike } from "./matchQuality";
 // table it had written. The class is now built from the map's own keys.
 
 export function normalizePlaceName(s: string): string {
-    return foldLatin(s
-        .normalize("NFD")
-        .replace(/\p{Diacritic}/gu, "")
+    return foldLatin(stripDiacritics(s.normalize("NFD"))
         .toLowerCase())
         // \p{Nd} (decimal digits) rather than \p{N}: the wider class keeps superscripts and
         // fractions, and a footnote marker riding a place name ("Ottawa²") then becomes part
