@@ -1,0 +1,476 @@
+{
+  "_why": "The style-scope cases both implementations must pass: shape-core's styleScopes.ts (vitest) and the server's mirror (its own test reads this file). Each case names a record from `records`. op \"pipeline\": resolveStyleFolder(record + input), then mergeStyle(record, its path, namedBlock, input.chartType, input.textCap, its pick, found and notices); `expect` is the whole merged result. op \"resolve\": resolveStyleFolder only. op \"read\": readStyleRecord(input.raw); `expect` is {record, notices}. Written by hand from the rules, not captured from the code.",
+  "records": {
+    "rootOnly": {
+      "version": 1,
+      "folders": [
+        { "path": "", "chartTypes": null, "default": false, "blocks": [
+          { "label": "House", "appliesWhen": "always", "text": "Use sentence case.",
+            "palette": [ { "hex": "#111111", "role": null }, { "hex": "#222222", "role": null } ], "images": [] } ] }
+      ]
+    },
+    "twoLevels": {
+      "version": 1,
+      "folders": [
+        { "path": "", "chartTypes": null, "default": false, "blocks": [
+          { "label": "House", "appliesWhen": "always", "text": "R",
+            "palette": [ { "hex": "#111111", "role": null }, { "hex": "#222222", "role": null }, { "hex": "#333333", "role": "border" } ], "images": [] } ] },
+        { "path": "Contoso", "kind": "customer", "chartTypes": null, "default": false, "blocks": [
+          { "label": "Brand", "appliesWhen": "always", "text": "C",
+            "palette": [ { "hex": "#C1C1C1", "role": null }, { "hex": "#C2C2C2", "role": "selected" } ], "images": [] } ] }
+      ]
+    },
+    "threeLevelsText": {
+      "version": 1,
+      "folders": [
+        { "path": "", "chartTypes": null, "default": false, "blocks": [
+          { "label": "House", "appliesWhen": "always", "text": "R", "palette": [], "images": [] } ] },
+        { "path": "A", "chartTypes": null, "default": false, "blocks": [
+          { "label": "A style", "appliesWhen": "always", "text": "A", "palette": [], "images": [] } ] },
+        { "path": "A/B", "kind": "project", "chartTypes": null, "default": false, "blocks": [
+          { "label": "B one", "appliesWhen": "always", "text": "B1", "palette": [], "images": [] },
+          { "label": "B two", "appliesWhen": "always", "text": "B2", "palette": [], "images": [] },
+          { "label": "B quiet", "appliesWhen": "named", "text": "BQ", "palette": [], "images": [] } ] }
+      ]
+    },
+    "imageReplace": {
+      "version": 1,
+      "folders": [
+        { "path": "", "chartTypes": null, "default": false, "blocks": [
+          { "label": "House", "appliesWhen": "always", "text": "", "palette": [], "images": [
+            { "name": "logo", "description": "global logo", "placement": "top left", "mediaType": "image/png", "dataUri": "data:image/png;base64,ROOT" },
+            { "name": "watermark", "description": "", "placement": "", "mediaType": "image/png", "dataUri": "data:image/png;base64,WM" } ] } ] },
+        { "path": "A", "chartTypes": null, "default": false, "blocks": [
+          { "label": "A style", "appliesWhen": "always", "text": "", "palette": [], "images": [
+            { "name": "Logo", "description": "customer logo", "placement": "top right", "mediaType": "image/png", "dataUri": "data:image/png;base64,AAAA" } ] } ] }
+      ]
+    },
+    "children": {
+      "version": 1,
+      "folders": [
+        { "path": "Contoso", "kind": "customer", "chartTypes": null, "default": false, "blocks": [
+          { "label": "Brand", "appliesWhen": "always", "text": "C", "palette": [ { "hex": "#C1C1C1", "role": null } ], "images": [] } ] },
+        { "path": "Contoso/Retail", "chartTypes": null, "default": false, "blocks": [
+          { "label": "Retail", "appliesWhen": "always", "text": "Retail",
+            "palette": [ { "hex": "#E2E2E2", "role": null }, { "hex": "#E1E1E1", "role": "border" } ], "images": [] } ] },
+        { "path": "Contoso/Q4", "kind": "project", "chartTypes": null, "default": false, "blocks": [
+          { "label": "Board", "appliesWhen": "always", "text": "Q4",
+            "palette": [ { "hex": "#B1B1B1", "role": "border" } ], "images": [
+              { "name": "bg", "description": "", "placement": "", "mediaType": "image/png", "dataUri": "data:image/png;base64,Q4" } ] } ] },
+        { "path": "Contoso/Q4/Pack", "chartTypes": null, "default": false, "blocks": [
+          { "label": "Pack", "appliesWhen": "always", "text": "",
+            "palette": [ { "hex": "#D1D1D1", "role": "border" } ], "images": [
+              { "name": "bg", "description": "", "placement": "", "mediaType": "image/png", "dataUri": "data:image/png;base64,PACK" } ] } ] }
+      ]
+    },
+    "chartTypeFilter": {
+      "version": 1,
+      "folders": [
+        { "path": "", "chartTypes": null, "default": false, "blocks": [
+          { "label": "House", "appliesWhen": "always", "text": "R", "palette": [ { "hex": "#111111", "role": null } ], "images": [] } ] },
+        { "path": "Fabrikam", "kind": "customer", "chartTypes": [ "Bar Chart" ], "default": false, "blocks": [
+          { "label": "Fab", "appliesWhen": "always", "text": "F", "palette": [ { "hex": "#F1F1F1", "role": null } ], "images": [] } ] }
+      ]
+    },
+    "namedOnly": {
+      "version": 1,
+      "folders": [
+        { "path": "", "chartTypes": null, "default": false, "blocks": [
+          { "label": "House", "appliesWhen": "always", "text": "R", "palette": [], "images": [] } ] },
+        { "path": "Contoso", "kind": "customer", "chartTypes": null, "default": false, "blocks": [
+          { "label": "Brand", "appliesWhen": "always", "text": "C", "palette": [ { "hex": "#C1C1C1", "role": null } ], "images": [] },
+          { "label": "Alt", "appliesWhen": "named", "text": "ALT", "palette": [ { "hex": "#A1A1A1", "role": null } ], "images": [] } ] },
+        { "path": "Fabrikam", "chartTypes": null, "default": false, "blocks": [
+          { "label": "Deck", "appliesWhen": "named", "text": "FD", "palette": [], "images": [] } ] },
+        { "path": "Contoso/Q4", "chartTypes": null, "default": false, "blocks": [
+          { "label": "Deck", "appliesWhen": "named", "text": "CD", "palette": [], "images": [] } ] }
+      ]
+    },
+    "defaultFolder": {
+      "version": 1,
+      "folders": [
+        { "path": "", "chartTypes": null, "default": false, "blocks": [
+          { "label": "House", "appliesWhen": "always", "text": "R", "palette": [], "images": [] } ] },
+        { "path": "Contoso", "kind": "customer", "chartTypes": null, "default": true, "blocks": [
+          { "label": "Brand", "appliesWhen": "always", "text": "C", "palette": [], "images": [] } ] }
+      ]
+    },
+    "imageCap": {
+      "version": 1,
+      "folders": [
+        { "path": "", "chartTypes": null, "default": false, "blocks": [
+          { "label": "House", "appliesWhen": "always", "text": "", "palette": [], "images": [
+            { "name": "r1", "description": "", "placement": "", "mediaType": "image/png", "dataUri": "data:image/png;base64,R1" },
+            { "name": "r2", "description": "", "placement": "", "mediaType": "image/png", "dataUri": "data:image/png;base64,R2" } ] } ] },
+        { "path": "A", "chartTypes": null, "default": false, "blocks": [
+          { "label": "A style", "appliesWhen": "always", "text": "", "palette": [], "images": [
+            { "name": "a1", "description": "", "placement": "", "mediaType": "image/png", "dataUri": "data:image/png;base64,A1" },
+            { "name": "a2", "description": "", "placement": "", "mediaType": "image/png", "dataUri": "data:image/png;base64,A2" } ] } ] },
+        { "path": "A/B", "chartTypes": null, "default": false, "blocks": [
+          { "label": "B style", "appliesWhen": "always", "text": "", "palette": [], "images": [
+            { "name": "b1", "description": "", "placement": "", "mediaType": "image/png", "dataUri": "data:image/png;base64,B1" },
+            { "name": "b2", "description": "", "placement": "", "mediaType": "image/png", "dataUri": "data:image/png;base64,B2" } ] } ] }
+      ]
+    },
+    "textCap": {
+      "version": 1,
+      "folders": [
+        { "path": "", "chartTypes": null, "default": false, "blocks": [
+          { "label": "House", "appliesWhen": "always", "text": "RRRRRR", "palette": [], "images": [] } ] },
+        { "path": "A", "chartTypes": null, "default": false, "blocks": [
+          { "label": "A style", "appliesWhen": "always", "text": "AAAAAA", "palette": [], "images": [] } ] },
+        { "path": "A/B", "chartTypes": null, "default": false, "blocks": [
+          { "label": "B style", "appliesWhen": "always", "text": "BBBBBB", "palette": [], "images": [] } ] }
+      ]
+    },
+    "migrated": {
+      "version": 1,
+      "folders": [
+        { "path": "", "chartTypes": null, "default": false, "blocks": [
+          { "label": "Logo", "appliesWhen": "always", "text": "Put the logo top left.", "palette": [], "images": [
+            { "name": "logo", "description": "company logo", "placement": "top left", "mediaType": "image/png", "dataUri": "data:image/png;base64,LOGO" } ] },
+          { "label": "Q3 deck", "appliesWhen": "named", "text": "Navy and gold.",
+            "palette": [ { "hex": "#001F3F", "role": null }, { "hex": "#FFD700", "role": null } ], "images": [] } ] }
+      ]
+    },
+    "migratedNoDefault": {
+      "version": 1,
+      "folders": [
+        { "path": "", "chartTypes": null, "default": false, "blocks": [
+          { "label": "Q3 deck", "appliesWhen": "named", "text": "Navy and gold.", "palette": [ { "hex": "#001F3F", "role": null } ], "images": [] } ] }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "root only: Automatic with no keys and no default folder ends at the root",
+      "op": "pipeline", "record": "rootOnly", "input": {},
+      "expect": {
+        "path": "",
+        "rules": [ { "from": "", "block": "House", "text": "Use sentence case." } ],
+        "palette": [ { "hex": "#111111", "role": null }, { "hex": "#222222", "role": null } ],
+        "images": [],
+        "styleInForce": { "pick": "automatic", "found": "root", "path": "", "kind": null,
+          "sources": [ { "property": "palette", "from": "", "block": "House" }, { "property": "rules", "from": "", "block": "House" } ],
+          "notices": [] }
+      }
+    },
+    {
+      "name": "two levels: the nearest folder wins each slot; a slot it doesn't set comes from the root",
+      "op": "pipeline", "record": "twoLevels", "input": { "chartProject": "contoso" },
+      "expect": {
+        "path": "Contoso",
+        "rules": [ { "from": "", "block": "House", "text": "R" }, { "from": "Contoso", "block": "Brand", "text": "C" } ],
+        "palette": [ { "hex": "#C1C1C1", "role": null }, { "hex": "#333333", "role": "border" }, { "hex": "#C2C2C2", "role": "selected" } ],
+        "images": [],
+        "styleInForce": { "pick": "automatic", "found": "chart-project", "path": "Contoso", "kind": "customer",
+          "sources": [
+            { "property": "palette", "from": "Contoso", "block": "Brand" },
+            { "property": "role:border", "from": "", "block": "House" },
+            { "property": "role:selected", "from": "Contoso", "block": "Brand" },
+            { "property": "rules", "from": "", "block": "House" },
+            { "property": "rules", "from": "Contoso", "block": "Brand" } ],
+          "notices": [] }
+      }
+    },
+    {
+      "name": "additive order: text rules root first, then down the path, a folder's blocks in their order; a named-only block stays out",
+      "op": "pipeline", "record": "threeLevelsText", "input": { "documentProject": "A / B" },
+      "expect": {
+        "path": "A/B",
+        "rules": [
+          { "from": "", "block": "House", "text": "R" },
+          { "from": "A", "block": "A style", "text": "A" },
+          { "from": "A/B", "block": "B one", "text": "B1" },
+          { "from": "A/B", "block": "B two", "text": "B2" } ],
+        "palette": [], "images": [],
+        "styleInForce": { "pick": "automatic", "found": "document-project", "path": "A/B", "kind": "project",
+          "sources": [
+            { "property": "rules", "from": "", "block": "House" },
+            { "property": "rules", "from": "A", "block": "A style" },
+            { "property": "rules", "from": "A/B", "block": "B one" },
+            { "property": "rules", "from": "A/B", "block": "B two" } ],
+          "notices": [] }
+      }
+    },
+    {
+      "name": "the chart's project key comes before the document's",
+      "op": "resolve", "record": "threeLevelsText", "input": { "chartProject": "A", "documentProject": "A/B" },
+      "expect": { "pick": "automatic", "found": "chart-project", "path": "A", "namedBlock": null, "notices": [] }
+    },
+    {
+      "name": "same-name image: the nearer one replaces the farther one (names ignore case)",
+      "op": "pipeline", "record": "imageReplace", "input": { "pick": "A" },
+      "expect": {
+        "path": "A", "rules": [], "palette": [],
+        "images": [
+          { "name": "watermark", "description": "", "placement": "", "mediaType": "image/png", "dataUri": "data:image/png;base64,WM", "from": "", "block": "House" },
+          { "name": "Logo", "description": "customer logo", "placement": "top right", "mediaType": "image/png", "dataUri": "data:image/png;base64,AAAA", "from": "A", "block": "A style" } ],
+        "styleInForce": { "pick": "A", "found": "picked", "path": "A", "kind": null,
+          "sources": [
+            { "property": "image:watermark", "from": "", "block": "House" },
+            { "property": "image:Logo", "from": "A", "block": "A style" } ],
+          "notices": [] }
+      }
+    },
+    {
+      "name": "children: a named folder takes the folders below it, which fill only empty slots; first by path wins a conflict, with a notice",
+      "op": "pipeline", "record": "children", "input": { "named": "Contoso" },
+      "expect": {
+        "path": "Contoso",
+        "rules": [
+          { "from": "Contoso", "block": "Brand", "text": "C" },
+          { "from": "Contoso/Q4", "block": "Board", "text": "Q4" },
+          { "from": "Contoso/Retail", "block": "Retail", "text": "Retail" } ],
+        "palette": [ { "hex": "#C1C1C1", "role": null }, { "hex": "#B1B1B1", "role": "border" } ],
+        "images": [
+          { "name": "bg", "description": "", "placement": "", "mediaType": "image/png", "dataUri": "data:image/png;base64,Q4", "from": "Contoso/Q4", "block": "Board" } ],
+        "styleInForce": { "pick": "automatic", "found": "named", "path": "Contoso", "kind": "customer",
+          "sources": [
+            { "property": "palette", "from": "Contoso", "block": "Brand" },
+            { "property": "role:border", "from": "Contoso/Q4", "block": "Board" },
+            { "property": "rules", "from": "Contoso", "block": "Brand" },
+            { "property": "rules", "from": "Contoso/Q4", "block": "Board" },
+            { "property": "rules", "from": "Contoso/Retail", "block": "Retail" },
+            { "property": "image:bg", "from": "Contoso/Q4", "block": "Board" } ],
+          "notices": [
+            { "code": "children-conflict", "params": { "property": "role:border", "applied": "Contoso/Q4", "other": "Contoso/Q4/Pack" } },
+            { "code": "children-conflict", "params": { "property": "role:border", "applied": "Contoso/Q4", "other": "Contoso/Retail" } },
+            { "code": "children-conflict", "params": { "property": "image:bg", "applied": "Contoso/Q4", "other": "Contoso/Q4/Pack" } } ] }
+      }
+    },
+    {
+      "name": "chart-type filter: a folder whose types exclude the chart is skipped, with a notice; the path stays",
+      "op": "pipeline", "record": "chartTypeFilter", "input": { "chartProject": "Fabrikam", "chartType": "Line Chart" },
+      "expect": {
+        "path": "Fabrikam",
+        "rules": [ { "from": "", "block": "House", "text": "R" } ],
+        "palette": [ { "hex": "#111111", "role": null } ],
+        "images": [],
+        "styleInForce": { "pick": "automatic", "found": "chart-project", "path": "Fabrikam", "kind": "customer",
+          "sources": [ { "property": "palette", "from": "", "block": "House" }, { "property": "rules", "from": "", "block": "House" } ],
+          "notices": [ { "code": "folder-skipped-chart-type", "params": { "path": "Fabrikam", "chartType": "Line Chart" } } ] }
+      }
+    },
+    {
+      "name": "chart-type filter: a listed type (case ignored) applies the folder",
+      "op": "pipeline", "record": "chartTypeFilter", "input": { "chartProject": "Fabrikam", "chartType": "bar chart" },
+      "expect": {
+        "path": "Fabrikam",
+        "rules": [ { "from": "", "block": "House", "text": "R" }, { "from": "Fabrikam", "block": "Fab", "text": "F" } ],
+        "palette": [ { "hex": "#F1F1F1", "role": null } ],
+        "images": [],
+        "styleInForce": { "pick": "automatic", "found": "chart-project", "path": "Fabrikam", "kind": "customer",
+          "sources": [
+            { "property": "palette", "from": "Fabrikam", "block": "Fab" },
+            { "property": "rules", "from": "", "block": "House" },
+            { "property": "rules", "from": "Fabrikam", "block": "Fab" } ],
+          "notices": [] }
+      }
+    },
+    {
+      "name": "named-only block: absent when its folder is in force by itself",
+      "op": "pipeline", "record": "namedOnly", "input": { "chartProject": "Contoso" },
+      "expect": {
+        "path": "Contoso",
+        "rules": [ { "from": "", "block": "House", "text": "R" }, { "from": "Contoso", "block": "Brand", "text": "C" } ],
+        "palette": [ { "hex": "#C1C1C1", "role": null } ],
+        "images": [],
+        "styleInForce": { "pick": "automatic", "found": "chart-project", "path": "Contoso", "kind": "customer",
+          "sources": [
+            { "property": "palette", "from": "Contoso", "block": "Brand" },
+            { "property": "rules", "from": "", "block": "House" },
+            { "property": "rules", "from": "Contoso", "block": "Brand" } ],
+          "notices": [] }
+      }
+    },
+    {
+      "name": "named-only block: applies when named by its bare label, in place of its folder's own blocks, over the root; beats a host pick of none",
+      "op": "pipeline", "record": "namedOnly", "input": { "named": "alt", "pick": "none" },
+      "expect": {
+        "path": "Contoso",
+        "rules": [ { "from": "", "block": "House", "text": "R" }, { "from": "Contoso", "block": "Alt", "text": "ALT" } ],
+        "palette": [ { "hex": "#A1A1A1", "role": null } ],
+        "images": [],
+        "styleInForce": { "pick": "none", "found": "named", "path": "Contoso", "kind": "customer",
+          "sources": [
+            { "property": "palette", "from": "Contoso", "block": "Alt" },
+            { "property": "rules", "from": "", "block": "House" },
+            { "property": "rules", "from": "Contoso", "block": "Alt" } ],
+          "notices": [] }
+      }
+    },
+    {
+      "name": "named-only block picked by folder/label",
+      "op": "resolve", "record": "namedOnly", "input": { "pick": "Contoso/Q4/deck" },
+      "expect": { "pick": "Contoso/Q4/deck", "found": "picked", "path": "Contoso/Q4", "namedBlock": "Deck", "notices": [] }
+    },
+    {
+      "name": "a bare label two folders hold is ambiguous: nothing applies and the notice lists both",
+      "op": "pipeline", "record": "namedOnly", "input": { "named": "Deck" },
+      "expect": {
+        "path": null, "rules": [], "palette": [], "images": [],
+        "styleInForce": { "pick": "automatic", "found": "none", "path": null, "kind": null, "sources": [],
+          "notices": [ { "code": "style-ambiguous", "params": { "asked": "Deck", "source": "named", "matches": [ "Contoso/Q4/Deck", "Fabrikam/Deck" ] } } ] }
+      }
+    },
+    {
+      "name": "unknown path: a project key no folder has finds nothing, says so, and does not fall back",
+      "op": "pipeline", "record": "defaultFolder", "input": { "chartProject": "Nowhere/Else" },
+      "expect": {
+        "path": null, "rules": [], "palette": [], "images": [],
+        "styleInForce": { "pick": "automatic", "found": "none", "path": null, "kind": null, "sources": [],
+          "notices": [ { "code": "style-not-found", "params": { "asked": "Nowhere/Else", "source": "chart-project" } } ] }
+      }
+    },
+    {
+      "name": "unknown pick: a picked name no block or folder has finds nothing, with a notice",
+      "op": "resolve", "record": "defaultFolder", "input": { "pick": "Ghost" },
+      "expect": { "pick": "Ghost", "found": "none", "path": null, "namedBlock": null,
+        "notices": [ { "code": "style-not-found", "params": { "asked": "Ghost", "source": "picked" } } ] }
+    },
+    {
+      "name": "default folder: Automatic with no project key uses the account's default folder over the root",
+      "op": "pipeline", "record": "defaultFolder", "input": { "pick": "Automatic" },
+      "expect": {
+        "path": "Contoso",
+        "rules": [ { "from": "", "block": "House", "text": "R" }, { "from": "Contoso", "block": "Brand", "text": "C" } ],
+        "palette": [], "images": [],
+        "styleInForce": { "pick": "automatic", "found": "default-folder", "path": "Contoso", "kind": "customer",
+          "sources": [ { "property": "rules", "from": "", "block": "House" }, { "property": "rules", "from": "Contoso", "block": "Brand" } ],
+          "notices": [] }
+      }
+    },
+    {
+      "name": "image cap: four images at most, nearest kept, a notice for each one left out",
+      "op": "pipeline", "record": "imageCap", "input": { "chartProject": "A/B" },
+      "expect": {
+        "path": "A/B", "rules": [], "palette": [],
+        "images": [
+          { "name": "a1", "description": "", "placement": "", "mediaType": "image/png", "dataUri": "data:image/png;base64,A1", "from": "A", "block": "A style" },
+          { "name": "a2", "description": "", "placement": "", "mediaType": "image/png", "dataUri": "data:image/png;base64,A2", "from": "A", "block": "A style" },
+          { "name": "b1", "description": "", "placement": "", "mediaType": "image/png", "dataUri": "data:image/png;base64,B1", "from": "A/B", "block": "B style" },
+          { "name": "b2", "description": "", "placement": "", "mediaType": "image/png", "dataUri": "data:image/png;base64,B2", "from": "A/B", "block": "B style" } ],
+        "styleInForce": { "pick": "automatic", "found": "chart-project", "path": "A/B", "kind": null,
+          "sources": [
+            { "property": "image:a1", "from": "A", "block": "A style" },
+            { "property": "image:a2", "from": "A", "block": "A style" },
+            { "property": "image:b1", "from": "A/B", "block": "B style" },
+            { "property": "image:b2", "from": "A/B", "block": "B style" } ],
+          "notices": [
+            { "code": "image-dropped", "params": { "name": "r1", "from": "", "block": "House", "cap": 4 } },
+            { "code": "image-dropped", "params": { "name": "r2", "from": "", "block": "House", "cap": 4 } } ] }
+      }
+    },
+    {
+      "name": "text cap: nearest rules kept whole, the one that crosses the cap cut, farther ones left out; each with a notice",
+      "op": "pipeline", "record": "textCap", "input": { "chartProject": "A/B", "textCap": 10 },
+      "expect": {
+        "path": "A/B",
+        "rules": [ { "from": "A", "block": "A style", "text": "AAAA" }, { "from": "A/B", "block": "B style", "text": "BBBBBB" } ],
+        "palette": [], "images": [],
+        "styleInForce": { "pick": "automatic", "found": "chart-project", "path": "A/B", "kind": null,
+          "sources": [ { "property": "rules", "from": "A", "block": "A style" }, { "property": "rules", "from": "A/B", "block": "B style" } ],
+          "notices": [
+            { "code": "rules-truncated", "params": { "from": "A", "block": "A style", "cap": 10 } },
+            { "code": "rules-dropped", "params": { "from": "", "block": "House", "cap": 10 } } ] }
+      }
+    },
+    {
+      "name": "depth over four: readStyleRecord leaves the folder out with a notice and keeps the rest",
+      "op": "read", "record": null,
+      "input": { "raw": { "version": 1, "folders": [
+        { "path": "a/b/c/d", "chartTypes": null, "default": false, "blocks": [] },
+        { "path": "a/b/c/d/e", "chartTypes": null, "default": false, "blocks": [] } ] } },
+      "expect": {
+        "record": { "version": 1, "folders": [ { "path": "a/b/c/d", "chartTypes": null, "default": false, "blocks": [] } ] },
+        "notices": [ { "code": "folder-too-deep", "params": { "path": "a/b/c/d/e", "depth": 5, "max": 4 } } ]
+      }
+    },
+    {
+      "name": "readStyleRecord degrades: bad path, duplicate folder, unlabelled block, bad colour, image without data; unknown appliesWhen reads as named",
+      "op": "read", "record": null,
+      "input": { "raw": { "version": 1, "folders": [
+        { "path": " Contoso / Q4 ", "kind": "team", "chartTypes": [], "default": true, "blocks": [
+          { "label": "Board", "appliesWhen": "sometimes", "text": "T",
+            "palette": [ { "hex": "navy", "role": null }, { "hex": "#0A0A0A", "role": " selected " } ],
+            "images": [ { "name": "logo", "dataUri": "https://example.com/logo.png" } ] },
+          { "text": "no label" } ] },
+        { "path": "contoso/q4", "chartTypes": null, "default": false, "blocks": [] },
+        { "path": "a//b", "chartTypes": null, "default": false, "blocks": [] },
+        "not a folder" ] } },
+      "expect": {
+        "record": { "version": 1, "folders": [
+          { "path": "Contoso/Q4", "chartTypes": null, "default": true, "blocks": [
+            { "label": "Board", "appliesWhen": "named", "text": "T", "palette": [ { "hex": "#0A0A0A", "role": "selected" } ], "images": [] } ] } ] },
+        "notices": [
+          { "code": "palette-color-invalid", "params": { "path": "Contoso/Q4", "block": "Board", "hex": "navy" } },
+          { "code": "image-invalid", "params": { "path": "Contoso/Q4", "block": "Board", "name": "logo" } },
+          { "code": "block-invalid", "params": { "path": "Contoso/Q4", "index": 1 } },
+          { "code": "folder-duplicate", "params": { "path": "contoso/q4" } },
+          { "code": "folder-path-invalid", "params": { "index": 2, "path": "a//b" } },
+          { "code": "folder-path-invalid", "params": { "index": 3, "path": null } } ]
+      }
+    },
+    {
+      "name": "readStyleRecord refuses a version it does not know",
+      "op": "read", "record": null, "input": { "raw": { "version": 2, "folders": [] } },
+      "expect": { "record": null, "notices": [ { "code": "record-version-unknown", "params": { "version": 2 } } ] }
+    },
+    {
+      "name": "migration, nothing named: the old default (now the root's always block) applies, as before",
+      "op": "pipeline", "record": "migrated", "input": {},
+      "expect": {
+        "path": "",
+        "rules": [ { "from": "", "block": "Logo", "text": "Put the logo top left." } ],
+        "palette": [],
+        "images": [ { "name": "logo", "description": "company logo", "placement": "top left", "mediaType": "image/png", "dataUri": "data:image/png;base64,LOGO", "from": "", "block": "Logo" } ],
+        "styleInForce": { "pick": "automatic", "found": "root", "path": "", "kind": null,
+          "sources": [ { "property": "rules", "from": "", "block": "Logo" }, { "property": "image:logo", "from": "", "block": "Logo" } ],
+          "notices": [] }
+      }
+    },
+    {
+      "name": "migration, a block named in the ask: it applies alone, as before (the old default does not join it)",
+      "op": "pipeline", "record": "migrated", "input": { "named": "Q3 Deck" },
+      "expect": {
+        "path": "",
+        "rules": [ { "from": "", "block": "Q3 deck", "text": "Navy and gold." } ],
+        "palette": [ { "hex": "#001F3F", "role": null }, { "hex": "#FFD700", "role": null } ],
+        "images": [],
+        "styleInForce": { "pick": "automatic", "found": "named", "path": "", "kind": null,
+          "sources": [ { "property": "palette", "from": "", "block": "Q3 deck" }, { "property": "rules", "from": "", "block": "Q3 deck" } ],
+          "notices": [] }
+      }
+    },
+    {
+      "name": "migration, a block picked by the host: it applies alone, as before",
+      "op": "pipeline", "record": "migrated", "input": { "pick": "Q3 deck" },
+      "expect": {
+        "path": "",
+        "rules": [ { "from": "", "block": "Q3 deck", "text": "Navy and gold." } ],
+        "palette": [ { "hex": "#001F3F", "role": null }, { "hex": "#FFD700", "role": null } ],
+        "images": [],
+        "styleInForce": { "pick": "Q3 deck", "found": "picked", "path": "", "kind": null,
+          "sources": [ { "property": "palette", "from": "", "block": "Q3 deck" }, { "property": "rules", "from": "", "block": "Q3 deck" } ],
+          "notices": [] }
+      }
+    },
+    {
+      "name": "migration, the host picked no style: nothing applies, as before",
+      "op": "pipeline", "record": "migrated", "input": { "pick": "none" },
+      "expect": {
+        "path": null, "rules": [], "palette": [], "images": [],
+        "styleInForce": { "pick": "none", "found": "none", "path": null, "kind": null, "sources": [], "notices": [] }
+      }
+    },
+    {
+      "name": "migration, an account with no default block and nothing named: nothing applies, as before",
+      "op": "pipeline", "record": "migratedNoDefault", "input": {},
+      "expect": {
+        "path": "", "rules": [], "palette": [], "images": [],
+        "styleInForce": { "pick": "automatic", "found": "root", "path": "", "kind": null, "sources": [], "notices": [] }
+      }
+    }
+  ]
+}

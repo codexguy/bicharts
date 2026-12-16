@@ -394,3 +394,15 @@ export type {
     ClusterColumnInput, ClusterOptions, ClusterResult, ClusterRefusal, ClusterRefusalReason, ClusterDropped,
     ClusterDropReason, ClusterScores, ClusterCandidateResult,
 } from "./kmeansCluster";
+// STYLE SCOPES: the style record (a tree of folders, root = global), the "Automatic" search for the folder in force, and the
+// property-by-property merge with its provenance - one answer for the server and for an app that keeps styles as files.
+// See styleScopes.ts; the server runs the same case table (tests/fixtures/styleScopeCases.json).
+export {
+    STYLE_RECORD_VERSION, STYLE_FOLDER_MAX_DEPTH, STYLE_IMAGE_CAP, STYLE_TEXT_CAP_CHARS, STYLE_PALETTE_ROLES, STYLE_PALETTE_ROLE_MAX_CHARS,
+    readStyleRecord, resolveStyleFolder, mergeStyle, listedPaletteRole, isSeriesColor,
+} from "./styleScopes";
+export type {
+    StyleRecord, StyleFolder, StyleFolderKind, StylePaletteRole, StyleBlock, StyleAppliesWhen, StylePaletteColor, StyleImage, StyleFound,
+    StyleNotice, StyleSource, StyleInForce, StyleRuleInForce, StyleImageInForce, MergedStyle, StyleFolderResolution,
+    ResolveStyleFolderInput, MergeStyleInput,
+} from "./styleScopes";
