@@ -288,6 +288,9 @@ export { codeReadsColumn, codeReadsColumnsByRoleOrPosition, columnsTheCodeReads 
 // onto another table (a rename, never a rewrite). See componentRecord.ts.
 export { COMPONENT_RECORD_VERSION, kindOf as componentRoleKind, captureComponentRoles, matchComponentRoles, rebindComponentRows, readComponentRecord } from "./componentRecord";
 export type { ComponentRecord, ComponentRole, FieldInfo, RoleKind, MatchReason, RebindOutcome } from "./componentRecord";
+// A kept component drawn on made-up rows built from its roles only. See componentSampleRows.ts.
+export { componentSampleRows, componentPictureSeed, SAMPLE_LAST_MONTH } from "./componentSampleRows";
+export type { SampleRows } from "./componentSampleRows";
 // THE COLUMNS A CHART WAS GENERATED ON - stored by a host beside saved chart code and read back with it, so a later session
 // can tell a field renamed in another language, and a field added after generation, from a real field change. See
 // generationColumns.ts.
