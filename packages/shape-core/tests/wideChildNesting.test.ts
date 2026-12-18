@@ -94,6 +94,27 @@ describe("wide-child nesting", () => {
         expect(street.categoricalPairStats?.some(p => p.otherColumn === "City")).toBe(true);
     });
 
+    it("finds a parent that is NOT among the coarsest few: every coarser column is tried", () => {
+        // A voyage sails on one vessel. Eight coarser columns (2 to 9 values) change from row to row
+        // within a voyage, so none contains it; the vessel (16 values) is the 9th coarsest and is the
+        // parent. A pass that stopped after the coarsest few never reached it.
+        const decoys = Array.from({ length: 8 }, (_, k) => "Decoy" + (k + 2));
+        const rows: any[][] = [];
+        for (let v = 0; v < 120; v++) {
+            for (let r = 0; r < 3; r++) {
+                rows.push(["Voyage " + v, "Vessel " + (v % 16),
+                           ...decoys.map((_, k) => "D" + ((v + r) % (k + 2))), (v + r) % 97]);
+            }
+        }
+        const cols = build([col("Voyage", "String"), col("Vessel", "String"),
+                            ...decoys.map(d => col(d, "String")), col("Amount", "Double", true)], rows);
+        expect(findCol(cols, "Vessel").distinctCount).toBe(16);
+        expect(decoys.every(d => (findCol(cols, d).distinctCount ?? 0) < 16)).toBe(true);
+        const voyage = findCol(cols, "Voyage");
+        expect(voyage.primaryParentColumn).toBe("Vessel");
+        expect(voyage.nestingRatio).toBeCloseTo(0.13, 5);
+    });
+
     it("never nests a measure", () => {
         const rows: any[][] = [];
         for (let s = 0; s < 300; s++) for (let r = 0; r < 3; r++) rows.push(["Street " + s, "City " + (s % 12), 5]);

@@ -1571,7 +1571,9 @@ export class IndexedText implements IValueCollection {
         // A row-per-borrower ID column is refused here for that reason even though the domain
         // relationship is real; a street name repeated across its city's rows is accepted, because
         // the repetition is what makes the containment observable.
-        const WIDE_CHILD_MAX_PARENTS = 6;   // coarsest-first, so the cheapest parents are tried
+        // EVERY strictly coarser column is a candidate, coarsest first. A cap on how many were tried once
+        // missed a voyage inside its vessel, the 9th coarsest column, behind eight that changed within a
+        // voyage. A walk that is not the parent stops at its first contradiction, usually within a few rows.
         const wideRows = this._rows.length;
         for (let ci = 0; ci < this._cols.length; ci++) {
             const child = this._cols[ci];
@@ -1591,7 +1593,7 @@ export class IndexedText implements IValueCollection {
             }
             parents.sort((a, b) => (this._cols[a].distinctCount ?? 0) - (this._cols[b].distinctCount ?? 0));
 
-            for (const pi of parents.slice(0, WIDE_CHILD_MAX_PARENTS)) {
+            for (const pi of parents) {
                 const seenParent = new Map<string, string>();
                 let determines = true;
                 for (const row of this._rows) {
