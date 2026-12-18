@@ -1611,6 +1611,43 @@ export class IndexedText implements IValueCollection {
             }
         }
 
+        // TASK GRAIN pass (2026-12-18). For each date column, the COARSEST non-measure, non-date
+        // column whose every value carries exactly one value of the date (see fixedBy in models.ts).
+        // Same walk as the wide-child pass: one row walk per (date, key), coarsest key first,
+        // stopping at the first contradiction, so the first key that survives IS the coarsest.
+        // ROW IDENTITY IS EXCLUDED: a key must repeat on two rows per value on average, or it fixes
+        // every date in the table and says nothing about grain (the observation-ID trap again).
+        const GRAIN_MAX_KEYS = 12;
+        const grainRows = this._rows.length;
+        const grainKeys: number[] = [];
+        for (let ki = 0; ki < this._cols.length; ki++) {
+            const k = this._cols[ki];
+            if (k.isMeasure || k.isTemporal || k.isDatePart || k.dataType === "DateTime") continue;
+            const kCard = k.distinctCount ?? 0;
+            if (kCard < 2 || kCard * 2 > grainRows) continue;
+            grainKeys.push(ki);
+        }
+        grainKeys.sort((a, b) => (this._cols[a].distinctCount ?? 0) - (this._cols[b].distinctCount ?? 0));
+        for (let di = 0; di < this._cols.length; di++) {
+            const d = this._cols[di];
+            if (d.isMeasure || d.isDatePart || !(d.dataType === "DateTime" || d.isTemporal)) continue;
+            if ((d.distinctCount ?? 0) < 2) continue;
+            for (const ki of grainKeys.slice(0, GRAIN_MAX_KEYS)) {
+                const seen = new Map<string, string>();
+                let fixes = true;
+                for (const row of this._rows) {
+                    const kv = this.STR(row[ki]) + "";
+                    const dv = this.STR(row[di]) + "";
+                    const prev = seen.get(kv);
+                    if (prev === undefined) seen.set(kv, dv);
+                    else if (prev !== dv) { fixes = false; break; }
+                }
+                if (!fixes) continue;
+                d.fixedBy = { column: this._cols[ki].name, distinctCount: this._cols[ki].distinctCount ?? 0 };
+                break;
+            }
+        }
+
         // CONSTANT-SUM COMPOSITION pass (2026-08-27). Do three or more numeric columns sum to
         // the SAME total on every row? That makes them parts of a whole rather than independent
         // measures, which is the difference between a composition chart being honest and being

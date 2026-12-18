@@ -400,6 +400,14 @@ export type LLMColumnWithValue =
         // the LLM to spot the 1:1 relationship. Absent when the column nests under nothing.
         primaryParentColumn?: string
         nestingRatio?: number
+        // TASK GRAIN OF A DATE (2026-12-18), date columns only: the COARSEST non-measure, non-date
+        // column whose every value carries exactly one value of this date, with its distinct count.
+        // Voyages under vessels: each voyage has one sail date, a vessel sails many, so the sail date's
+        // grain is the voyage. Lets the server tell an interval chart that a bar per vessel would only
+        // span its first start to its last end. A column that repeats on fewer than two rows per value
+        // on average is row identity, which fixes every date trivially, and is never named. Absent when
+        // no such column exists. Privacy-safe: a column name the server has and a count.
+        fixedBy?: { column: string, distinctCount: number }
         // CONSTANT-SUM COMPOSITION (2026-08-27), numeric columns only. When three or more
         // numeric columns sum to the SAME total on every row — 100, or 1.0, or any fixed
         // figure — those columns are PARTS OF A WHOLE rather than independent measures, and
