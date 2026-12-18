@@ -38,7 +38,11 @@ export interface GeoPointRoleFact {
 // 1.1.0 (2026-08-02): GeoPointPrecision gained "country" for the World point map. Additive,
 // but a host that switches exhaustively on the tier or holds its own Record<Precision, …>
 // has a new case to handle — which is exactly what this version exists to announce.
-export const HOST_CONTRACT_VERSION = "1.30.0";
+export const HOST_CONTRACT_VERSION = "1.31.0";
+// 1.31.0 (2026-12-18): NO AXIS PIN, DECLARED. NO_AXIS_PIN_ATTR on an element the chart draws says the chart needs no copy of
+// its x axis pinned to the frame's edge while the page scrolls: a chart that stacks several panels and lets the page scroll
+// (a one-column phone layout) has that axis in one panel only, and the copy lands over another. The host's pin pass then
+// pins nothing and reports the reason "declared". Additive: a chart without the attribute is pinned exactly as before.
 // 1.30.0 (2026-12-09): DECORATIVE ICONS. RenderOptions gains showDecorations (the reader's "Decorative Icons" setting, a boolean,
 // default true) and countryFlags (column -> cell text -> a flag picture as an image from a data address), which a table helper
 // draws beside a country's name. The HOST fills countryFlags: only while showDecorations is on and high contrast is off, and only
@@ -283,6 +287,11 @@ export const MARK_KEY_ATTR = "data-mark-key";
 // on an element the chart CREATES, not on the host's container, so it can never outlive the render
 // that drew it.
 export const NO_ROW_MARKS_ATTR = "data-lch-no-row-marks";
+
+// THE CHART NEEDS NO AXIS PIN: stamped on an element the chart draws when its scrolling page is not one plot with one axis
+// (several stacked panels, each with its own scale). The pin that keeps an x axis on screen while rows scroll then stays off.
+// Absent, the pin runs as it always has.
+export const NO_AXIS_PIN_ATTR = "data-lch-no-axis-pin";
 
 // THE CHART'S OWN <svg>, when it draws more than one: stamped on the svg that IS the picture. A chart
 // that mounts several - a carousel's front face beside the faces peeking at each side - is otherwise

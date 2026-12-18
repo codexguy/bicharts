@@ -22,7 +22,7 @@ import {
     planAxisPin, axisPinPlacement, planScrollRestore,
 } from "./fit";
 import type { ContentExtent, MeasuredBox, AxisPinCandidate, AxisPinEdge, LabelRowBox, ScrollMemory } from "./fit";
-import { SNAPSHOT_SVG_ATTR, CONTAINER_SLOT_SCROLL, TABLE_SCROLLER_CLASS } from "./contract";
+import { SNAPSHOT_SVG_ATTR, CONTAINER_SLOT_SCROLL, TABLE_SCROLLER_CLASS, NO_AXIS_PIN_ATTR } from "./contract";
 
 // How many elements the ink walk will measure before giving up. Layout-flushing calls in a loop,
 // so it is a real ceiling and not a formality.
@@ -302,7 +302,8 @@ export interface FitRenderedChartResult {
 export interface AxisPinReport {
     pinned: boolean;
     /** "pinned", or the fail-open reason: not-scrolling, disabled, no-svg, no-ctm, no-axis,
-     *  vertical-only, band-too-tall, unmeasurable, overflow-not-applied, threw. */
+     *  vertical-only, band-too-tall, unmeasurable, overflow-not-applied, threw, declared (the chart
+     *  stamped NO_AXIS_PIN_ATTR). */
     reason: string;
     /** The pinned band's height on screen, px. */
     bandPx: number;
@@ -502,6 +503,8 @@ export function pinScrolledAxis(container: HTMLElement | null | undefined,
     unpinScrolledAxis(container);
     if (!container) return noPin("no-container");
     if (!svg) return noPin("no-svg");
+    // The chart said its page is not one plot with one axis: no copy (NO_AXIS_PIN_ATTR).
+    if (container.querySelector(`[${NO_AXIS_PIN_ATTR}]`)) return noPin("declared");
     try {
         const doc = svg.ownerDocument;
         const view: any = (doc && (doc as any).defaultView) || (globalThis as any);

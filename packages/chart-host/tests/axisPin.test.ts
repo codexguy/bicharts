@@ -5,6 +5,8 @@ import {
     AXIS_PIN_BAND_PAD_PX, AXIS_PIN_MAX_BAND_FRACTION, type LabelRowBox,
 } from "../src/fit";
 import { pinScrolledAxis, unpinScrolledAxis, fitRenderedChart } from "../src/fitDom";
+import { NO_AXIS_PIN_ATTR } from "../src/contract";
+import { NO_AXIS_PIN_ATTR as NO_AXIS_PIN_ATTR_PUBLIC } from "../src/index";
 
 /*
     THE AXIS STAYS WHILE THE ROWS SCROLL (2026-09-04).
@@ -400,5 +402,52 @@ describe("fitRenderedChart pins only when the container actually scrolls", () =>
         const r = fitRenderedChart(c, { applyOverflow: false });
         expect(r.axisPin.reason).toBe("overflow-not-applied");
         expect(overlayOf(c)).toBeNull();
+    });
+});
+
+describe("a chart that declares it needs no axis pin (NO_AXIS_PIN_ATTR)", () => {
+    // A chart that lays out several panels and lets the page scroll (a one-column phone layout) has an
+    // x axis in one panel only; a copy of it pinned to the frame's edge lands over a different panel.
+    const declare = (svg: SVGSVGElement) => {
+        const g = svg.ownerDocument.createElementNS(SVG_NS, "g");
+        g.setAttribute(NO_AXIS_PIN_ATTR, "");
+        svg.appendChild(g);
+    };
+
+    it("is exported under one name from the package", () => {
+        expect(NO_AXIS_PIN_ATTR).toBe("data-lch-no-axis-pin");
+        expect(NO_AXIS_PIN_ATTR_PUBLIC).toBe(NO_AXIS_PIN_ATTR);
+    });
+
+    it("pins nothing, and says why", () => {
+        const { c, svg } = schedule();
+        declare(svg);
+        const r = pinScrolledAxis(c, svg);
+        expect(r.pinned).toBe(false);
+        expect(r.reason).toBe("declared");
+        expect(overlayOf(c)).toBeNull();
+    });
+
+    it("the fit pass honours it too, on a container that scrolls", () => {
+        const { c, svg } = schedule();
+        declare(svg);
+        const r = fitRenderedChart(c);
+        expect(r.overflowY).toBe("auto");
+        expect(r.axisPin.reason).toBe("declared");
+        expect(overlayOf(c)).toBeNull();
+    });
+
+    it("a redraw that declares it takes away the copy an earlier draw pinned", () => {
+        const { c, svg } = schedule();
+        expect(pinScrolledAxis(c, svg).pinned).toBe(true);
+        expect(overlayOf(c)).not.toBeNull();
+        declare(svg);
+        expect(pinScrolledAxis(c, svg).reason).toBe("declared");
+        expect(overlayOf(c)).toBeNull();
+    });
+
+    it("an undeclared chart is pinned exactly as before", () => {
+        const { c, svg } = schedule();
+        expect(pinScrolledAxis(c, svg).reason).toBe("pinned");
     });
 });
