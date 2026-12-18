@@ -1,0 +1,593 @@
+{
+ "about": "Cases for matchComponentRoles. Expectations were written by this package's own matcher; the server's port runs the same file.",
+ "cases": [
+  {
+   "name": "same names map by name",
+   "roles": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "kind": "category",
+     "required": true
+    },
+    {
+     "name": "Sales",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Sales",
+     "dataType": "Decimal",
+     "isMeasure": true
+    },
+    {
+     "name": "Region",
+     "dataType": "String"
+    }
+   ],
+   "expect": {
+    "outcome": "mapped",
+    "mapping": {
+     "Region": "Region",
+     "Sales": "Sales"
+    },
+    "reasons": {
+     "Region": "name",
+     "Sales": "name"
+    }
+   }
+  },
+  {
+   "name": "names match without case or spaces at the ends",
+   "roles": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "kind": "category",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": " region ",
+     "dataType": "String"
+    }
+   ],
+   "expect": {
+    "outcome": "mapped",
+    "mapping": {
+     "Region": " region "
+    },
+    "reasons": {
+     "Region": "name"
+    }
+   }
+  },
+  {
+   "name": "renamed fields map by kind when each kind has one field",
+   "roles": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "kind": "category",
+     "required": true
+    },
+    {
+     "name": "Sales",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    },
+    {
+     "name": "Day",
+     "dataType": "DateTime",
+     "kind": "temporal",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Territory",
+     "dataType": "String"
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true
+    },
+    {
+     "name": "OrderDate",
+     "dataType": "DateTime"
+    }
+   ],
+   "expect": {
+    "outcome": "mapped",
+    "mapping": {
+     "Region": "Territory",
+     "Sales": "Revenue",
+     "Day": "OrderDate"
+    },
+    "reasons": {
+     "Region": "kind",
+     "Sales": "kind",
+     "Day": "kind"
+    }
+   }
+  },
+  {
+   "name": "a temporal role takes an IsTemporal field",
+   "roles": [
+    {
+     "name": "When",
+     "dataType": "DateTime",
+     "kind": "temporal",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Month",
+     "dataType": "String",
+     "isTemporal": true
+    },
+    {
+     "name": "Store",
+     "dataType": "String"
+    }
+   ],
+   "expect": {
+    "outcome": "mapped",
+    "mapping": {
+     "When": "Month"
+    },
+    "reasons": {
+     "When": "kind"
+    }
+   }
+  },
+  {
+   "name": "the value nature settles two candidates",
+   "roles": [
+    {
+     "name": "Country",
+     "dataType": "String",
+     "kind": "category",
+     "required": true,
+     "valueNature": "Geographic"
+    }
+   ],
+   "fields": [
+    {
+     "name": "Product",
+     "dataType": "String",
+     "valueNature": "Categorical"
+    },
+    {
+     "name": "Nation",
+     "dataType": "String",
+     "valueNature": "Geographic"
+    }
+   ],
+   "expect": {
+    "outcome": "mapped",
+    "mapping": {
+     "Country": "Nation"
+    },
+    "reasons": {
+     "Country": "nature"
+    }
+   }
+  },
+  {
+   "name": "two candidates make a choice, nearest distinct count first",
+   "roles": [
+    {
+     "name": "Group",
+     "dataType": "String",
+     "kind": "category",
+     "required": true,
+     "distinctCount": 8
+    }
+   ],
+   "fields": [
+    {
+     "name": "Customer",
+     "dataType": "String",
+     "distinctCount": 900
+    },
+    {
+     "name": "Segment",
+     "dataType": "String",
+     "distinctCount": 6
+    },
+    {
+     "name": "City",
+     "dataType": "String",
+     "distinctCount": 40
+    }
+   ],
+   "expect": {
+    "outcome": "choose",
+    "mapping": {
+     "Group": "Segment"
+    },
+    "reasons": {},
+    "choices": {
+     "Group": [
+      "Segment",
+      "City",
+      "Customer"
+     ]
+    }
+   }
+  },
+  {
+   "name": "a choice with no counts keeps the table order",
+   "roles": [
+    {
+     "name": "Group",
+     "dataType": "String",
+     "kind": "category",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "B",
+     "dataType": "String"
+    },
+    {
+     "name": "A",
+     "dataType": "String"
+    }
+   ],
+   "expect": {
+    "outcome": "choose",
+    "mapping": {
+     "Group": "B"
+    },
+    "reasons": {},
+    "choices": {
+     "Group": [
+      "B",
+      "A"
+     ]
+    }
+   }
+  },
+  {
+   "name": "a required role with no field of its kind is missing",
+   "roles": [
+    {
+     "name": "Sales",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    },
+    {
+     "name": "Region",
+     "dataType": "String",
+     "kind": "category",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String"
+    }
+   ],
+   "expect": {
+    "outcome": "missing",
+    "mapping": {
+     "Region": "Region"
+    },
+    "missing": [
+     "Sales"
+    ]
+   }
+  },
+  {
+   "name": "an optional role with no field is left out",
+   "roles": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "kind": "category",
+     "required": true
+    },
+    {
+     "name": "Note",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": false
+    }
+   ],
+   "fields": [
+    {
+     "name": "Territory",
+     "dataType": "String"
+    }
+   ],
+   "expect": {
+    "outcome": "mapped",
+    "mapping": {
+     "Region": "Territory"
+    },
+    "reasons": {
+     "Region": "kind"
+    }
+   }
+  },
+  {
+   "name": "an optional role with several candidates is left out",
+   "roles": [
+    {
+     "name": "Sales",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    },
+    {
+     "name": "Tag",
+     "dataType": "String",
+     "kind": "category",
+     "required": false
+    }
+   ],
+   "fields": [
+    {
+     "name": "Sales",
+     "dataType": "Decimal",
+     "isMeasure": true
+    },
+    {
+     "name": "A",
+     "dataType": "String"
+    },
+    {
+     "name": "B",
+     "dataType": "String"
+    }
+   ],
+   "expect": {
+    "outcome": "mapped",
+    "mapping": {
+     "Sales": "Sales"
+    },
+    "reasons": {
+     "Sales": "name"
+    }
+   }
+  },
+  {
+   "name": "the clearest role settles first so it is not robbed",
+   "roles": [
+    {
+     "name": "Any",
+     "dataType": "String",
+     "kind": "category",
+     "required": true
+    },
+    {
+     "name": "Geo",
+     "dataType": "String",
+     "kind": "category",
+     "required": true,
+     "valueNature": "Geographic"
+    }
+   ],
+   "fields": [
+    {
+     "name": "P",
+     "dataType": "String"
+    },
+    {
+     "name": "Q",
+     "dataType": "String",
+     "valueNature": "Geographic"
+    }
+   ],
+   "expect": {
+    "outcome": "choose",
+    "mapping": {
+     "Geo": "Q",
+     "Any": "P"
+    },
+    "reasons": {
+     "Geo": "nature"
+    },
+    "choices": {
+     "Any": [
+      "P"
+     ]
+    }
+   }
+  },
+  {
+   "name": "two required roles share the same two candidates",
+   "roles": [
+    {
+     "name": "X",
+     "dataType": "String",
+     "kind": "category",
+     "required": true
+    },
+    {
+     "name": "Y",
+     "dataType": "String",
+     "kind": "category",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "P",
+     "dataType": "String"
+    },
+    {
+     "name": "Q",
+     "dataType": "String"
+    }
+   ],
+   "expect": {
+    "outcome": "choose",
+    "mapping": {
+     "X": "P",
+     "Y": "Q"
+    },
+    "reasons": {},
+    "choices": {
+     "X": [
+      "P",
+      "Q"
+     ],
+     "Y": [
+      "Q"
+     ]
+    }
+   }
+  },
+  {
+   "name": "three roles and two fields of the kind: one is missing",
+   "roles": [
+    {
+     "name": "X",
+     "dataType": "String",
+     "kind": "category",
+     "required": true
+    },
+    {
+     "name": "Y",
+     "dataType": "String",
+     "kind": "category",
+     "required": true
+    },
+    {
+     "name": "Z",
+     "dataType": "String",
+     "kind": "category",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "P",
+     "dataType": "String"
+    },
+    {
+     "name": "Q",
+     "dataType": "String"
+    }
+   ],
+   "expect": {
+    "outcome": "missing",
+    "mapping": {
+     "X": "P",
+     "Y": "Q"
+    },
+    "missing": [
+     "Z"
+    ]
+   }
+  },
+  {
+   "name": "a measure role takes an Integer measure",
+   "roles": [
+    {
+     "name": "Count",
+     "dataType": "Integer",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Orders",
+     "dataType": "Integer",
+     "isMeasure": true
+    },
+    {
+     "name": "Code",
+     "dataType": "Integer"
+    }
+   ],
+   "expect": {
+    "outcome": "mapped",
+    "mapping": {
+     "Count": "Orders"
+    },
+    "reasons": {
+     "Count": "kind"
+    }
+   }
+  },
+  {
+   "name": "a same-named field of another kind is not taken by name",
+   "roles": [
+    {
+     "name": "Year",
+     "dataType": "Integer",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Year",
+     "dataType": "Integer"
+    },
+    {
+     "name": "Total",
+     "dataType": "Decimal",
+     "isMeasure": true
+    }
+   ],
+   "expect": {
+    "outcome": "mapped",
+    "mapping": {
+     "Year": "Total"
+    },
+    "reasons": {
+     "Year": "kind"
+    }
+   }
+  },
+  {
+   "name": "a field plays one role only",
+   "roles": [
+    {
+     "name": "Sales",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    },
+    {
+     "name": "Cost",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Sales",
+     "dataType": "Decimal",
+     "isMeasure": true
+    }
+   ],
+   "expect": {
+    "outcome": "missing",
+    "mapping": {
+     "Sales": "Sales"
+    },
+    "missing": [
+     "Cost"
+    ]
+   }
+  }
+ ]
+}
