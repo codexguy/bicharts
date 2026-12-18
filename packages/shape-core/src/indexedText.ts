@@ -1648,6 +1648,51 @@ export class IndexedText implements IValueCollection {
             }
         }
 
+        // NEAR TASK GRAIN pass (2026-12-18). The same keys, coarsest first, but a key qualifies when each of its values
+        // keeps the date within NEAR_GRAIN_PCT of the date's own range (a voyage loading at three ports over a few days,
+        // in a table that spans a year). Each walk stops as soon as one value's spread passes the limit. A date cell that
+        // does not parse ends the pass for that column: a spread measured on part of the cells would be a guess.
+        const NEAR_GRAIN_PCT = 0.05;
+        const DAY_MS = 86400000;
+        const ms = (v: any): number => v instanceof Date ? v.getTime() : Date.parse(this.STR(v));
+        for (let di = 0; di < this._cols.length; di++) {
+            const d = this._cols[di];
+            if (d.isMeasure || d.isDatePart || !(d.dataType === "DateTime" || d.isTemporal)) continue;
+            if ((d.distinctCount ?? 0) < 2) continue;
+            let lo = Infinity, hi = -Infinity, parses = true;
+            for (const row of this._rows) {
+                const raw = row[di];
+                if (raw === null || raw === undefined || raw === "") continue;
+                const t = ms(raw);
+                if (isNaN(t)) { parses = false; break; }
+                if (t < lo) lo = t;
+                if (t > hi) hi = t;
+            }
+            if (!parses || !(hi > lo)) continue;
+            const limit = (hi - lo) * NEAR_GRAIN_PCT;
+            for (const ki of grainKeys.slice(0, GRAIN_MAX_KEYS)) {
+                const span = new Map<string, [number, number]>();
+                let worst = 0, near = true;
+                for (const row of this._rows) {
+                    const raw = row[di];
+                    if (raw === null || raw === undefined || raw === "") continue;
+                    const t = ms(raw);
+                    const kv = this.STR(row[ki]) + "";
+                    const s = span.get(kv);
+                    if (!s) { span.set(kv, [t, t]); continue; }
+                    if (t < s[0]) s[0] = t;
+                    if (t > s[1]) s[1] = t;
+                    const w = s[1] - s[0];
+                    if (w > limit) { near = false; break; }
+                    if (w > worst) worst = w;
+                }
+                if (!near) continue;
+                d.nearFixedBy = { column: this._cols[ki].name, distinctCount: this._cols[ki].distinctCount ?? 0,
+                    maxSpreadDays: Math.ceil(worst / DAY_MS) };
+                break;
+            }
+        }
+
         // CONSTANT-SUM COMPOSITION pass (2026-08-27). Do three or more numeric columns sum to
         // the SAME total on every row? That makes them parts of a whole rather than independent
         // measures, which is the difference between a composition chart being honest and being

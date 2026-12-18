@@ -408,6 +408,11 @@ export type LLMColumnWithValue =
         // on average is row identity, which fixes every date trivially, and is never named. Absent when
         // no such column exists. Privacy-safe: a column name the server has and a count.
         fixedBy?: { column: string, distinctCount: number }
+        // NEAR TASK GRAIN (2026-12-18), date columns only: the coarsest column of the same kind whose every value keeps
+        // this date within a small spread (5% of the date's own range), and the widest such spread in whole days, rounded
+        // up. A voyage that loads at three ports sails on three days, so fixedBy is absent, but all three fall within a
+        // few days of a table that spans a year: the voyage is still the task. maxSpreadDays 0 is the exact grain.
+        nearFixedBy?: { column: string, distinctCount: number, maxSpreadDays: number }
         // CONSTANT-SUM COMPOSITION (2026-08-27), numeric columns only. When three or more
         // numeric columns sum to the SAME total on every row — 100, or 1.0, or any fixed
         // figure — those columns are PARTS OF A WHOLE rather than independent measures, and

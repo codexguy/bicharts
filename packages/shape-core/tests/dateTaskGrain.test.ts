@@ -74,3 +74,40 @@ describe("date task grain (fixedBy)", () => {
         expect(find(cols, "SailDate").fixedBy).toEqual({ column: "Route", distinctCount: 5 });
     });
 });
+
+// NEAR GRAIN: a voyage loads at several ports on different days, so its sail date is not one value, but every sail
+// date of a voyage falls within a few days, against a table that spans more than a year. The voyage is still the task.
+// nearFixedBy names the coarsest column whose every value keeps the date within a small spread (5% of the date's own
+// range), and that spread in whole days, rounded up.
+describe("date task grain, near (nearFixedBy)", () => {
+    /** 30 voyages over 5 vessels; each loads at 3 ports on 3 days (0, 2, 5) and arrives on one day, 4 rows a port. */
+    function multiPort() {
+        const rows: any[][] = [];
+        let container = 0;
+        for (let v = 0; v < 30; v++) {
+            const sail = v * 12;
+            for (const [p, off] of [[0, 0], [1, 2], [2, 5]] as const)
+                for (let r = 0; r < 4; r++)
+                    rows.push(["C" + (container++), "V" + (100 + v), "Vessel " + (v % 5), "Port " + p, day(sail + off), day(sail + 25), r]);
+        }
+        return build([col("ContainerNumber", "String"), col("VoyageNumber", "String"), col("VesselName", "String"), col("PortOfLoad", "String"),
+            col("SailDate", "DateTime"), col("ArrivalDate", "DateTime"), col("Teu", "Integer", true)], rows);
+    }
+
+    it("names the voyage with the spread of each date when the dates move a little within a voyage", () => {
+        const cols = multiPort();
+        expect(find(cols, "SailDate").fixedBy).toBeUndefined();          // not exact: three sail days a voyage
+        expect(find(cols, "SailDate").nearFixedBy).toEqual({ column: "VoyageNumber", distinctCount: 30, maxSpreadDays: 5 });
+        expect(find(cols, "ArrivalDate").nearFixedBy).toEqual({ column: "VoyageNumber", distinctCount: 30, maxSpreadDays: 0 });
+    });
+
+    it("never names a column whose values spread a date across much of its range", () => {
+        const cols = multiPort();
+        for (const c of cols) if (c.nearFixedBy) expect(["VesselName", "PortOfLoad", "ContainerNumber"]).not.toContain(c.nearFixedBy.column);
+    });
+
+    it("agrees with the exact grain when the dates are exact", () => {
+        const cols = voyages();
+        expect(find(cols, "SailDate").nearFixedBy).toEqual({ column: "VoyageNumber", distinctCount: 20, maxSpreadDays: 0 });
+    });
+});
