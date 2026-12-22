@@ -296,6 +296,7 @@ export type { SampleRows } from "./componentSampleRows";
 // generationColumns.ts.
 export {
     serializeGenerationColumns, parseGenerationColumns, generationColumnsAnswerInLocale, columnsNeverGeneratedOn,
+    columnsChangedSideSinceGeneration, generationSideOf, type GenerationColumnSide,
     GENERATION_COLUMNS_MAX_CHARS, type GenerationColumn, type GenerationColumns,
 } from "./generationColumns";
 // WHICH COLUMNS MUST THIS CHART'S CODE FIND? - the hard name lookups in cached chart code whose
