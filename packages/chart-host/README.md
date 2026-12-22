@@ -17,7 +17,7 @@ generated chart is a plain `render(container, data, options)` function you commi
 and this is the host side — the ~80 lines every integrator would otherwise write, and the
 handful they would get subtly wrong.
 
-It is the same contract the BIC Power BI visual implements, minus Power BI — so a chart looks
+It is the same contract the RegiaBI Power BI visual implements, minus Power BI — so a chart looks
 and behaves the same wherever it runs.
 
 ## What it does for you
@@ -621,13 +621,13 @@ Most well-meaning changes that damage it do so by collapsing two of them.
 | **3 · Host glue** | one host's lifecycle, identity model and settings | a library's internals |
 
 Layer 3 is **not in this package** — it is the integrator's. `createChartHost` is the glue for a
-plain web page; the BIC Power BI visual has its own, because a report host's lifecycle is
+plain web page; the RegiaBI Power BI visual has its own, because a report host's lifecycle is
 genuinely different. That separation is deliberate: merging them would drag host concepts into a
 package whose entire value is not having them.
 
 **Layer 2 is the one that is easy to get wrong**, because today only one adapter exists (D3) and
 its assumptions are easy to mistake for universal truths. They are not. Two examples from charts
-BIC already generates:
+RegiaBI already generates:
 
 - **Marks are not always DOM elements.** D3 tags them in the DOM (`.d3-mark` + `data-row-idx`).
   Other libraries carry the row binding in their *data model* instead, on the trace or point.
