@@ -35,6 +35,84 @@ describe("codeReadsDatesInLocalTime - the never-worse guard", () => {
     });
 });
 
+// A shared helper the server installs ahead of the chart (a top-level `d3.llmX = ...` statement) is not the chart:
+// its own local-time tokens (a language's date names, rewrapping d3.timeFormat) and its own `timeZone` must not decide
+// what the chart body reads. Synthetic preamble, shaped like the installed source: flattened lines, strings and a
+// regex holding braces and semicolons, a member assignment, a statement with no semicolon.
+const PREAMBLE = [
+    "// a helper's words, in the reader's language",
+    "d3.llmWords = function (key, english) {",
+    "var s = '}; d3.timeFormat(' + \"{\" + `;${key}}`; var re = /[{};]/g;",
+    "return (english || '').replace(re, '') + s;",
+    "};",
+    "d3.llmWords._lang = null;",
+    "d3.llmWords.dates = function (lang) {",
+    "try {",
+    "var o = { timeFormat: d3.timeFormat, scaleTime: d3.scaleTime };",
+    "var mk = function (opts) { var x = { timeZone: 'UTC' }; return new Intl.DateTimeFormat(lang, x); };",
+    "var wk = d3.timeSunday; /* ; } */",
+    "d3.timeFormat = d3.timeFormatLocale({}).format; d3.scaleTime = o.scaleTime;",
+    "} catch (e) {}",
+    "}",
+    "d3.llmWords.use = function (lang, catalog) { d3.llmWords._lang = lang; }",
+].join("\n");
+
+describe("codeReadsDatesInLocalTime - the shared-helper preamble is not the chart", () => {
+    it("calls a chart clean when only its helper preamble reads local time", () => {
+        const body = "\nfunction render(c, data, options) { const x = d3.scaleUtc(); return d3.utcFormat('%b')(new Date(data.rows[0][0])) + d3.llmWords('k', 'x'); }";
+        expect(codeReadsDatesInLocalTime(PREAMBLE + body)).toBe(false);
+    });
+
+    it("still calls the chart body's own local read local", () => {
+        for (const body of [
+            "\nfunction render(c, data) { return new Date(data.rows[0][0]).getMonth(); }",
+            "\nvar f = d3.timeFormat('%b');",
+            "\nd3.llmWords('k', d3.scaleTime());",
+        ]) expect(codeReadsDatesInLocalTime(PREAMBLE + body), body).toBe(true);
+    });
+
+    it("does not let the preamble's timeZone excuse the body's formatter that has none", () => {
+        const utcHelper = "d3.llmCells = function (lang) { return new Intl.DateTimeFormat(lang, { timeZone: 'UTC' }); };";
+        expect(codeReadsDatesInLocalTime(utcHelper + "\nvar t = new Date(r).toLocaleDateString('en');")).toBe(true);
+        expect(codeReadsDatesInLocalTime(utcHelper + "\nvar t = d3.llmCells('en').format(new Date(r));")).toBe(false);
+    });
+
+    it("does not read comments, the helper's or the chart's", () => {
+        const commented = "// this helper wraps d3.timeFormat and d3.scaleTime\nd3.llmCells = function () { return 1; };\n";
+        expect(codeReadsDatesInLocalTime(commented + "/* not getMonth() */ var x = d3.utcFormat('%b');")).toBe(false);
+        const tzInComment = "// formats with timeZone: 'UTC'\nd3.llmCells = function () { return 1; };\n";
+        expect(codeReadsDatesInLocalTime(tzInComment + "var f = new Intl.DateTimeFormat('en');")).toBe(true);
+    });
+
+    it("never lets a helper statement swallow the chart", () => {
+        const read = "\nfunction render() { return new Date(0).getHours(); }";
+        for (const helper of [
+            "d3.llmA = function () { return 1; }\n!function () { var t = 0; }();",            // no ';', then a statement that starts with !
+            "d3.llmA = function () { return 1; }\n~function () { var t = 0; }();",
+            "d3.llmA = function (s) { if (s) /\\{/.test(s); return 1; };",                    // a regex after ')' read as division
+            "d3.llmA = function () { if (x) { return 1; ",                                     // never closed
+        ]) expect(codeReadsDatesInLocalTime(helper + read), helper).toBe(true);
+    });
+
+    // A standing guard over the real helper sources, when the caller points at them (they are not part of this repo).
+    it.skipIf(!process.env.BIC_D3_HELPERS_JSON)("keeps a chart's own local read behind every real helper, and reads none from the helpers", async () => {
+        const fs = await import("node:fs");
+        const helpers = JSON.parse(fs.readFileSync(process.env.BIC_D3_HELPERS_JSON!, "utf-8")) as Record<string, unknown>;
+        const sources = Object.entries(helpers).filter(([k, v]) => !k.startsWith("//") && typeof v === "string").map(([, v]) => v as string);
+        const all = sources.join("\n");
+        expect(codeReadsDatesInLocalTime(all + "\nfunction render() { return d3.utcFormat('%b'); }")).toBe(false);
+        for (const src of sources) {
+            expect(codeReadsDatesInLocalTime(src + "\nfunction render() { return new Date(0).getHours(); }")).toBe(true);
+            expect(codeReadsDatesInLocalTime(src.replace(/;\s*$/, "") + "\nfunction render() { return new Date(0).getHours(); }")).toBe(true);
+        }
+    });
+
+    it("keeps an assignment to a helper inside the chart's own function, and a comparison, as chart code", () => {
+        expect(codeReadsDatesInLocalTime("function render() { d3.llmMine = function (d) { return d.getMonth(); }; }")).toBe(true);
+        expect(codeReadsDatesInLocalTime("if (d3.llmWords == null) { new Date(2020, 0, 1); }")).toBe(true);
+    });
+});
+
 describe("vegaSpecReadsDatesInLocalTime", () => {
     it("treats a temporal field without a utc scale, a local timeUnit, a time scale and local functions as local", () => {
         for (const spec of [
