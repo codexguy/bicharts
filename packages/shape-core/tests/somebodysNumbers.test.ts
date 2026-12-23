@@ -505,12 +505,19 @@ describe("of a date of birth, the year alone leaves", () => {
         DAYS.forEach((d, i) => { expect(sample).not.toContain(String(4155520147 + i * 977)); expect(sample).not.toContain(d.replace(/-/g, "")); });
     });
     it("a date of something held for birthdays, and a month of birth, keep their range", () => {
-        for (const name of ["Birthday Campaign Start", "Birthday Party Booking Date", "Born Free Tour Date", "Birth Rate Date Start"])
+        for (const name of ["Birthday Campaign Start", "Birthday Party Booking Date", "BirthdayPartyDate", "Bday Offer Sent"])
             expect(table(name, local).getColumnsWithStats("30", "en-US")[0].boundsRounded, name).toBeUndefined();
         const firsts = DAYS.map(d => `${d.slice(0, 8)}01`);
         for (const name of ["Birth Month", "BirthMonth", "month_of_birth"]) {
             expect(table(name, local, "DateTime", firsts).getColumnsWithStats("30", "en-US")[0]).toMatchObject({ lowValue: "1951-08-01T00:00:00.000Z" });
             expect(table(name, local).getColumnsWithStats("30", "en-US")[0].boundsRounded, name).toBe(true);
+        }
+    });
+    it.each(["Party Date of Birth", "Third Party DOB", "Booking Passenger DOB", "Event Attendee Date of Birth", "Tour Guest Birth Date",
+        "Party Birthday", "Booking Contact Birthday", "Birthday (Party)", "Birthday Party Guest DOB"])("a person who is a party or a guest: %s", async name => {
+        for (const [write, type] of [[local, "DateTime"], [(d: string) => d, "String"]] as [(d: string) => any, string][]) for (const level of ["20", "30"]) {
+            const t = table(name, write, type), c = JSON.stringify(t.getColumnsWithStats(level, "en-US")[0]), sample = await t.getCSVAsync(true);
+            for (const d of DAYS) { expect(c).not.toContain(d); expect(sample).not.toContain(d); }
         }
     });
     it("any other date, and a year of birth, are sent as they were", async () => {

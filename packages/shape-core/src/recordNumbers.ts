@@ -96,13 +96,14 @@ const BIRTH_WORDS: ReadonlySet<string> = new Set([
     "lahir", "рождения", "народження", "γεννησης", "לידה", "الميلاد", "जन्म", "जन्मतिथि", "วันเกิด", "生年月日", "誕生日", "出生日期", "生日", "생년월일", "생일",
 ].map(w => foldName(w).toLowerCase()));
 
-/** Said in the same name, these make it the date of something held for birthdays: `Birthday Campaign Start`, `Birthday Party Booking`. */
-const BIRTHDAY_EVENT_WORDS: ReadonlySet<string> = new Set(["campaign", "party", "booking", "start", "tour", "event", "offer", "promotion"]);
+/** `Birthday Campaign Start`, `Birthday Party Booking`: the date of something held for birthdays. The event has to follow the word, and
+ *  only `birthday` takes one: `Party Birthday`, `Third Party DOB` and `Booking Passenger Date of Birth` are a person's. */
+const BIRTHDAY_EVENT = /(?:birthday|bday)s?[\s_-]*(?:campaign|party|booking|start|tour|event|offer|promotion)/i;
 
 /** Does the name say the column holds dates of birth: `Date of Birth`, `DOB`, `PatientBirthDate`, `Geburtsdatum`? */
 export function namesABirthDate(name: string): boolean {
-    const words = foldedWords(name);
-    return words.some(w => BIRTH_WORDS.has(w)) && !words.some(w => BIRTHDAY_EVENT_WORDS.has(w));
+    const said = foldedWords(name).filter(w => BIRTH_WORDS.has(w));
+    return said.length > 0 && !(BIRTHDAY_EVENT.test(name) && said.every(w => w === "birthday" || w === "bday"));
 }
 
 /** Text with a whole date in it: two or more numbers that are not all years (`1984-03-12`, `12 March 84`), or eight digits that are a
