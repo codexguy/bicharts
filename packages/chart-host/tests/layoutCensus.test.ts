@@ -118,6 +118,22 @@ describe("censusLayout: safety", () => {
         expect(layoutCensusLine(r)).toMatch(/^texts=2 shortened=0 cut=2 overlapping=0 marks=1 used=\d+x\d+ middle=-1 ms=\d+$/);
     });
 
+    it("passes over a table's rows below the frame for one measurement each", () => {
+        const rows = Array.from({ length: 100 }, (_, i) => `<div data-box="0,${i * 20},400,20">${[0, 1, 2, 3].map(j => `<i data-box="${j * 90},${i * 20 + 3},60,14">v${i}${j}</i>`).join("")}</div>`).join("");
+        const c = draw(rows);
+        let measured = 0;
+        const was = (Range.prototype as any).getBoundingClientRect;
+        (Range.prototype as any).getBoundingClientRect = function () { measured++; return was.call(this); };
+        expect(censusLayout(c, NO_LIMIT)).toMatchObject({ texts: 60, cut: 0, overlapping: 0, partial: false });
+        expect(measured, "15 rows of 4 are in the frame").toBe(60);
+    });
+
+    it("reads a drawing, what follows it, and HTML placed inside one, each once", () => {
+        const c = draw(`<p data-box="0,0,80,14">Title</p><div><b data-box="90,0,40,14">Unit</b>` + svg(text("In the chart", [10, 40, 60, 14])
+            + `<foreignObject><div data-box="10,60,60,14">Placed</div></foreignObject>`) + `<b data-box="10,100,40,14">Note</b></div><p data-box="0,120,80,14">Footer</p>`);
+        expect(censusLayout(c, NO_LIMIT)).toMatchObject({ texts: 6, partial: false });
+    });
+
     it("stops at its limits and says so", () => {
         const many = Array.from({ length: 200 }, (_, i) => text("L" + i, [1 + i, 1 + i, 20, 1])).join("");
         const c = draw(svg(many));

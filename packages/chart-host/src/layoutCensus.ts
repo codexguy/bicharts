@@ -231,33 +231,66 @@ export function censusLayout(container: any, options: LayoutCensusOptions = {}):
 
         // TEXTS: one entry per element that holds words of its own; an SVG label counts once however many tspans it has.
         const boxes: TextBox[] = [];
-        const done = new Set<any>();
         const edges = new Edges(container, view);
         const ink = doc.createRange?.();
-        const walker = doc.createTreeWalker(container, 4 /* NodeFilter.SHOW_TEXT */);
-        for (let n = walker.nextNode(), i = 0; n; n = walker.nextNode(), i++) {
-            if ((i & 31) === 31 && outOfTime()) { out.partial = true; break; }
-            const words = (n.nodeValue ?? "").trim();
-            const parent: any = n.parentElement;
-            if (!words || !parent || UNSEEN_TAGS.has(parent.localName)) continue;
-            const label = parent.closest?.("text") ?? null;
-            const el: any = label ?? parent;
-            if (done.has(el)) continue;
-            done.add(el);
-            // In HTML the words are measured, not their box: a cell is wider than what it says.
-            let b: Box | null;
-            if (label || !ink?.getBoundingClientRect) b = boxOf(el);
-            else { ink.selectNodeContents(n); b = boxOf(ink); }
-            // Rows below the frame are neither cut nor overlapping: most are never looked at, so they cost nothing more.
-            if (!b || b.b <= frame.t || b.t >= frame.b || !seen(el, view)) continue;
+        let looked = 0, late = false;
+        const stop = (): boolean => late || (late = (++looked & 31) === 31 && outOfTime());
+        const measure = (el: any, b: Box | null, words: string): void => {
+            // Off the frame is neither cut nor overlapping.
+            if (!b || b.b <= frame.t || b.t >= frame.b || !seen(el, view)) return;
             const how = edges.judge(el, b);
-            if (how === "away") continue;
-            if (boxes.length >= limit) { out.partial = true; break; }
-            const text = label ? String(el.textContent ?? "").trim() : words;
-            if (how === "dots" || (how === "whole" && /(\u2026|\.\.\.)$/.test(text))) out.shortened++;
+            if (how === "away") return;
+            if (boxes.length >= limit) { late = true; return; }
+            if (how === "dots" || (how === "whole" && /(\u2026|\.\.\.)$/.test(words))) out.shortened++;
             // What is cut away or replaced by dots can't cover anything, so only whole texts are compared.
-            boxes.push({ ...b, el, text, whole: how === "whole" });
-        }
+            boxes.push({ ...b, el, text: words, whole: how === "whole" });
+        };
+        // An SVG is asked for its labels, never walked: a scatter can hold twenty thousand dots and twenty words.
+        const labelsOf = (svg: any): void => {
+            for (const t of svg.querySelectorAll("text")) {
+                if (stop()) return;
+                const words = String(t.textContent ?? "").trim();
+                if (words) measure(t, boxOf(t), words);
+            }
+            for (const html of svg.querySelectorAll("foreignObject")) if (!stop()) walk(html);
+        };
+        const ACCEPT = 1, REJECT = 2, SKIP = 3;
+        const walk = (root: any): void => {
+            const done = new Set<any>();
+            const walker = doc.createTreeWalker(root, 5 /* NodeFilter.SHOW_ELEMENT | SHOW_TEXT */, {
+                acceptNode(n: any): number {
+                    if (stop()) return REJECT;
+                    if (n.nodeType === 3) return ACCEPT;
+                    if (UNSEEN_TAGS.has(n.localName)) return REJECT;
+                    if (n.localName === "svg") return ACCEPT;
+                    if (!(n.childElementCount > 1)) return SKIP;
+                    // A table's row off the frame is passed over whole, for one measurement: a long table is mostly rows nobody
+                    // has scrolled to.
+                    const b = boxOf(n);
+                    return b && (b.b <= frame.t || b.t >= frame.b) ? REJECT : SKIP;
+                },
+            });
+            for (let n = walker.nextNode(); n && !late; ) {
+                if (n.nodeType === 1) {
+                    labelsOf(n);
+                    // Past the whole drawing, to whatever follows it.
+                    let next = walker.nextSibling();
+                    while (!next && walker.parentNode()) next = walker.nextSibling();
+                    n = next;
+                    continue;
+                }
+                const el = n.parentElement, words = (n.nodeValue ?? "").trim();
+                if (words && el && !done.has(el)) {
+                    done.add(el);
+                    // In HTML the words are measured, not their box: a cell is wider than what it says.
+                    if (ink?.getBoundingClientRect) { ink.selectNodeContents(n); measure(el, boxOf(ink), words); }
+                    else measure(el, boxOf(el), words);
+                }
+                n = walker.nextNode();
+            }
+        };
+        walk(container);
+        if (late) out.partial = true;
         out.cut = edges.cutCount();
         out.texts = boxes.length;
         const over = overlapCount(boxes, outOfTime);
