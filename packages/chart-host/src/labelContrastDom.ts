@@ -32,6 +32,9 @@ import {
     STRADDLE_PILL_ALPHA, STRADDLE_TARGET_CONTRAST, retonedHalo,
 } from "./labelContrast";
 
+/** The groups the shared helpers draw their own boxes in: every control, and the summary card. */
+const OWN_CONTROL = ".lch-control, .lch-card";
+
 /** The attribute a recoloured (or pill-backed) label carries, so a second pass in the same
  *  render leaves it alone. Generated code that rebuilds its text nodes clears it by construction. */
 export const LABEL_CONTRAST_DONE_ATTR = "data-lch-contrast";
@@ -542,6 +545,33 @@ export function applyLabelContrast(
 
             // True opaque background under the glyph: cell over page, then pill over that.
             // Compositing the real stack (not just the cell) is what a single-fill path cannot do.
+            // OUR OWN CONTROL'S TINT IS A DESIGN, NOT A WEAK BACKDROP. The boost below is for a wash behind a label on
+            // a data mark. The summary card (6%) and the chosen chip (18%) are tints too, and they became solid slabs
+            // only in charts that paint their own page-wide background: one control, two looks. Inside a control the
+            // tint stays as drawn and only the text gives way: first its fade, then its color. By the control's own
+            // class and never by "the backing is the page": a faint box over a bubble, a line or a small country also
+            // has the page as its backing, and it needs the boost.
+            const tint = [pill, cell].find(mk => !!mk && isPillBackdropAlpha(effAlpha(mk)) && !!mk.el.closest(OWN_CONTROL));
+            const tintRGBA = tint ? toRGBA(tint.fill) : null;
+            if (tint && tintRGBA) {
+                const under = tint === cell ? null : toRGBA(cell.fill);
+                const base = under ? compositeOver([under[0], under[1], under[2], under[3] * cell.op], pageRGB) : pageRGB;
+                const drawn = compositeOver([tintRGBA[0], tintRGBA[1], tintRGBA[2], effAlpha(tint)], base);
+                const own = tx.getAttribute("fill")
+                    || (win && typeof win.getComputedStyle === "function" ? win.getComputedStyle(tx).fill : "");
+                const ink = toRGBA(own);
+                const fade = Number(tx.getAttribute("fill-opacity") ?? 1);
+                const seen = (a: number) => ink
+                    ? `rgb(${compositeOver([ink[0], ink[1], ink[2], ink[3] * a], drawn).map(Math.round).join(", ")})` : own;
+                if (minContrastOver(seen(isFinite(fade) ? fade : 1), [drawn]) < STRADDLE_TARGET_CONTRAST) {
+                    if (tx.hasAttribute("fill-opacity")) tx.setAttribute("fill-opacity", "1");
+                    const pick = pickColorOver(seen(1), [drawn]);
+                    if (!pick.keep) { tx.setAttribute("fill", pick.color); report.fixed++; retoneHalo(tx, pick.color, drawn, report); }
+                    tx.setAttribute(LABEL_CONTRAST_DONE_ATTR, "1");
+                }
+                continue;
+            }
+
             const cellRGBA = toRGBA(cell.fill);
             let bgRGB = cellRGBA
                 ? compositeOver([cellRGBA[0], cellRGBA[1], cellRGBA[2], cellRGBA[3] * cell.op], pageRGB)

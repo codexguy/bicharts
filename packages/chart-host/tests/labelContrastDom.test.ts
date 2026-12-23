@@ -113,6 +113,83 @@ describe("applyLabelContrast - the decisions the visual made, now shared", () =>
         expect(t.getAttribute("fill")).toBe(DARK_TEXT);
     });
 
+    describe("our own controls: the tint is the design", () => {
+        const run = (pageBg?: string) => applyLabelContrast(container, { pageBg } as any);
+        const page = (fill = "#ffffff") => root().appendChild(svg("rect", { fill }, box(0, 0, 300, 200)));
+        const inGroup = (cls: string, ...els: Element[]) => { const g = svg("g", { class: cls }, box(0, 0, 300, 200)); els.forEach(e => g.appendChild(e)); root().appendChild(g); };
+
+        it("leaves the summary card's tint and its readable text alone over a page-wide background", () => {
+            page();
+            const card = svg("rect", { fill: "#118DFF", "fill-opacity": "0.06", class: "lch-card-bg" }, box(10, 10, 280, 60));
+            const label = text("Revenue", { fill: "#252423", "fill-opacity": "0.75" }, box(20, 15, 60, 14));
+            inGroup("lch-card", card, label);
+            const r = run();
+            expect(r.pillsBoosted).toBe(0);
+            expect(card.getAttribute("fill")).toBe("#118DFF");
+            expect(card.getAttribute("fill-opacity")).toBe("0.06");
+            expect(label.getAttribute("fill")).toBe("#252423");
+            expect(label.getAttribute("fill-opacity")).toBe("0.75");
+        });
+
+        it("reads the same when the chart paints no background of its own", () => {
+            const card = svg("rect", { fill: "#118DFF", "fill-opacity": "0.06" }, box(10, 10, 280, 60));
+            const label = text("Revenue", { fill: "#252423", "fill-opacity": "0.75" }, box(20, 15, 60, 14));
+            inGroup("lch-card", card, label); run();
+            expect([card.getAttribute("fill-opacity"), label.getAttribute("fill"), label.getAttribute("fill-opacity")]).toEqual(["0.06", "#252423", "0.75"]);
+        });
+
+        it("leaves the chosen chip's tint alone", () => {
+            page("#0B1F3A");
+            const chip = svg("rect", { fill: "#118DFF", "fill-opacity": "0.18" }, box(10, 10, 60, 20));
+            const word = text("All", { fill: "#ffffff" }, box(30, 13, 20, 14));
+            inGroup("lch-slicer lch-control", chip, word);
+            expect(run("#0B1F3A").pillsBoosted).toBe(0);
+            expect(chip.getAttribute("fill-opacity")).toBe("0.18");
+            expect(word.getAttribute("fill")).toBe("#ffffff");
+        });
+
+        it("drops a fade that can't be read on the tint, and keeps the color", () => {
+            page("#A0A0A0");
+            const card = svg("rect", { fill: "#252423", "fill-opacity": "0.06" }, box(10, 10, 280, 60));
+            const label = text("Revenue", { fill: "#252423", "fill-opacity": "0.75" }, box(20, 15, 60, 14));
+            inGroup("lch-card", card, label);
+            run("#A0A0A0");
+            expect(card.getAttribute("fill-opacity")).toBe("0.06");
+            expect(label.getAttribute("fill-opacity")).toBe("1");
+            expect(label.getAttribute("fill")).toBe("#252423");
+        });
+
+        it("changes the text, never the tint, when the color itself can't be read", () => {
+            page();
+            const card = svg("rect", { fill: "#118DFF", "fill-opacity": "0.06" }, box(10, 10, 280, 60));
+            const label = text("Revenue", { fill: "#F2E9A0" }, box(20, 15, 60, 14));
+            inGroup("lch-card", card, label);
+            run();
+            expect(card.getAttribute("fill-opacity")).toBe("0.06");
+            expect(label.getAttribute("fill")).toBe(DARK_TEXT);
+        });
+
+        // The page is the backing in all three (circles and unfilled lines are never collected, and the ocean is under
+        // more of the label than a small country), so "the backing is the page" must not be what spares a box.
+        const labelBox = () => {
+            const pill = svg("rect", { fill: "#ffffff", "fill-opacity": "0.3" }, box(100, 80, 100, 40));
+            root().appendChild(pill); root().appendChild(text("42.0", { fill: "#252423" }, box(130, 90, 40, 20)));
+            return pill;
+        };
+        it("still boosts a label's box over a bubble", () => {
+            page(); root().appendChild(svg("circle", { fill: "#12239e" }, box(90, 60, 120, 120)));
+            const pill = labelBox(); run(); expect(pill.getAttribute("fill-opacity")).toBe("0.9");
+        });
+        it("still boosts a label's box over a line", () => {
+            page(); root().appendChild(svg("path", { fill: "none", stroke: "#12239e", "stroke-width": "12" }, box(0, 90, 300, 20)));
+            const pill = labelBox(); run(); expect(pill.getAttribute("fill-opacity")).toBe("0.9");
+        });
+        it("still boosts a label's box half over a dark country", () => {
+            page("#d6eaf8"); root().appendChild(svg("path", { fill: "#12239e" }, box(150, 60, 60, 80)));
+            const pill = labelBox(); run(); expect(pill.getAttribute("fill-opacity")).toBe("0.9");
+        });
+    });
+
     it("never adopts an alpha-0 hit target as a backdrop - the black-box legend incident", () => {
         root().appendChild(svg("path", { fill: "#1f77b4" }, box(0, 0, 300, 200)));
         const hit = svg("rect", { fill: "transparent" }, box(100, 80, 100, 40));
