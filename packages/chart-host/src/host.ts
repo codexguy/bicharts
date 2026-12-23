@@ -68,6 +68,7 @@ import { censusMarks, isBlankRender, type MarkCensus } from "./blankRender";
 import { censusHitBands, type HitBandCensus } from "./hitBands";
 import { censusColourSpread, type ColourSpreadCensus } from "./colourSpread";
 import type { CategoryColourCensus } from "./categoryColours";
+import type { LogoPlateReport } from "./logoPlate";
 import { censusClippedText, type ClippedTextCensus } from "./clippedText";
 import { censusValuePlacement, type ValuePlacementCensus } from "./valuePlacement";
 import { fitRenderedChart, unpinScrolledAxis, rememberScroll, takeScroll, restoreInnerScroll, clipWindowOf, type FitRenderedChartOptions, type FitRenderedChartResult } from "./fitDom";
@@ -311,6 +312,14 @@ export interface ChartHostConfig {
     labelContrast?: boolean | LabelContrastOptions;
     /** What the label-contrast pass did after each render - counts, so a host can log them. */
     onLabelContrast?: (report: LabelContrastReport) => void;
+    /**
+     * A LOGO THAT DOESN'T STAND OUT FROM ITS BACKGROUND GETS A WHITE PLATE. Default true. The logo itself is never changed; the
+     * plate is drawn only when enough of the logo's own colors are lost on the background it sits on at this render (the page
+     * color is the one `labelContrast.pageBg` names, else the chart's). Loaded only for a chart that carries a picture.
+     */
+    logoPlate?: boolean;
+    /** What the logo pass did after a render of a chart that carries a picture. */
+    onLogoPlate?: (report: LogoPlateReport) => void;
     /**
      * What the selection-marker pass did after each paint of an active selection - counts, so a host can log them.
      * Called only when the chart's marker is "dot", "check" or "outline" (options.selectionGlyph, or on a region map
@@ -1697,6 +1706,15 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
         if (config.onColourSpreadCensus) {
             try { config.onColourSpreadCensus(censusColourSpread(container, doc)); }
             catch { /* a census must never break a render */ }
+        }
+        // CAN THE LOGO BE SEEN? After every pass that moves the layout, and after the census: the plate is not a mark.
+        if (config.logoPlate !== false && container.querySelector('image[href^="data:image/"], image[*|href^="data:image/"]')) {
+            const named = typeof labelContrastOpts === "object" ? labelContrastOpts.pageBg : undefined;
+            const bg = named || (resolved as any).backgroundColor || (resolved as any).themeBg;
+            import("./logoPlate")
+                .then(m => m.applyLogoPlates(container, { pageBg: typeof bg === "string" && bg ? bg : undefined }))
+                .then(r => { try { config.onLogoPlate?.(r); } catch { /* never breaks a render */ } })
+                .catch(() => { /* a plate must never break a render */ });
         }
         // AND CAN THE CATEGORIES BE TOLD APART? Same contract: after every heal, counts only, measured over the page
         // background the chart was handed and at the dim level this host applies to a selection. Loaded on first use

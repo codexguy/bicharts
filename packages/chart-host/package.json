@@ -89,6 +89,11 @@
       "import": "./dist/category-colours.mjs",
       "default": "./dist/category-colours.mjs"
     },
+    "./logo-plate": {
+      "types": "./dist/types/logoPlate.d.ts",
+      "import": "./dist/logo-plate.mjs",
+      "default": "./dist/logo-plate.mjs"
+    },
     "./dax": {
       "types": "./dist/types/dax.d.ts",
       "import": "./dist/dax.mjs",

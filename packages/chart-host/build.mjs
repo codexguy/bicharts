@@ -96,6 +96,9 @@ const result = await build({
         // The category-colour census, for a host that draws outside createChartHost (whose onCategoryColourCensus loads it
         // lazily); off the main entry (its eager budget).
         "category-colours": join(here, "src/categoryColours.ts"),
+        // The plate behind a logo that doesn't stand out, for a host that draws outside createChartHost (which loads it lazily,
+        // only for a chart that has a picture).
+        "logo-plate": join(here, "src/logoPlate.ts"),
     },
     bundle: true,
     splitting: true,
