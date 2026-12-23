@@ -44,6 +44,26 @@ describe("censusLayout: texts", () => {
         expect(censusLayout(draw(svg(labels, "overflow-x:visible;overflow-y:visible")), NO_LIMIT).cut).toBe(0);
     });
 
+    it("a title turned on its side is cut when the tops of its letters are, not when only the room above them is", () => {
+        const side = (left: number, words: string, b: number) => {
+            const c = draw(svg(text(words, [left, 60, 15, 90], 'class="s"')));
+            (c.querySelector(".s") as any).getScreenCTM = () => ({ a: 0, b, c: -b, d: 0 });
+            return censusLayout(c, NO_LIMIT).cut;
+        };
+        // The frame ends at 400. Read downwards, the letters' tops point right: 3 px past is empty, 6 px past takes them.
+        expect([379, 388, 391].map(l => side(l, "Cumulative share", 1))).toEqual([0, 0, 1]);
+        // Read upwards, the tops point left, and the descender of a "y" points right with no room to spare.
+        expect(side(-3, "Complaints", -1)).toBe(0);
+        expect(side(-6, "Complaints", -1)).toBe(1);
+        expect([side(388, "Revenue", -1), side(388, "Quantity", -1)]).toEqual([0, 1]);
+    });
+
+    it("the same room above a level title, and none for an accented capital or along the words", () => {
+        const at = (words: string, r: R) => censusLayout(draw(svg(text(words, r))), NO_LIMIT).cut;
+        expect([at("Sales", [10, -3, 40, 15]), at("Sales", [10, -5, 40, 15]), at("\u00c9tat", [10, -3, 40, 15])]).toEqual([0, 1, 1]);
+        expect([at("Sales", [363, 50, 40, 15]), at("Sales", [-3, 50, 40, 15])]).toEqual([1, 1]);
+    });
+
     it("counts an ellipsis as shortened, whether the chart wrote it or the browser drew it", () => {
         const c = draw(svg(text("A long na…", [10, 10, 60, 12])) + `<div style="overflow-x:hidden;overflow-y:hidden;text-overflow:ellipsis" data-box="0,100,60,14" data-ink="0,100,140,14">a long cell</div>`);
         expect(censusLayout(c, NO_LIMIT)).toMatchObject({ texts: 2, shortened: 2, cut: 0 });

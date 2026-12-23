@@ -53,6 +53,8 @@ const TOLERANCE_PX = 1;
 // letters themselves meet at about four tenths.
 const OVERLAP_HEIGHT_SHARE = 0.38;
 const OVERLAP_MIN_WIDTH_PX = 2;
+// Capitals start about a fifth of the way down their line.
+const LETTER_ROOM_SHARE = 0.22;
 const UNSEEN_TAGS = new Set(["title", "desc", "script", "style", "defs", "option", "select", "textarea"]);
 
 interface Box { l: number; t: number; r: number; b: number; }
@@ -87,6 +89,26 @@ function slanted(el: any): boolean {
     return !flat && !upright;
 }
 
+/**
+ * How far a text's box can pass an edge on each side before a letter does: the empty room above plain capitals and digits, and
+ * below words with no descender. It turns with the text. An accent, or a script that fills its line, gets no such room.
+ */
+function roomAround(el: any, b: Box, words: string): Box {
+    const room: Box = { l: TOLERANCE_PX, t: TOLERANCE_PX, r: TOLERANCE_PX, b: TOLERANCE_PX };
+    if (!/^[\x20-\x7e\u2010-\u2026\u2212]*$/.test(words)) return room;
+    const m = el.ownerSVGElement ? el.getScreenCTM?.() : null;
+    const onSide = !!m && Math.abs(m.a) < 0.02 && Math.abs(m.d) < 0.02;
+    if (m && !onSide && !(m.a > 0 && Math.abs(m.b) < 0.02 && Math.abs(m.c) < 0.02)) return room;
+    const line = onSide ? b.r - b.l : b.b - b.t;
+    const above = Math.max(TOLERANCE_PX, line * LETTER_ROOM_SHARE);
+    const below = /[gjpqy,;()[\]{}|_@$Q]/.test(words) ? TOLERANCE_PX : above;
+    if (!onSide) { room.t = above; room.b = below; }
+    // Turned clockwise, the tops of the letters point right; turned the other way, left.
+    else if (m.b > 0) { room.r = above; room.l = below; }
+    else { room.l = above; room.r = below; }
+    return room;
+}
+
 type Side = "open" | "hides" | "scrolls";
 /** What an element does with content that doesn't fit it, in each direction. */
 interface Edge { el: any; box: Box | null; x: Side; y: Side; dots: boolean; }
@@ -115,16 +137,18 @@ class Edges {
 
     /** "away": out of sight by design (scrolled off, or a line only a screen reader gets), so neither cut nor on top of anything.
      *  "dots": its end is replaced by an ellipsis. Narrows `b` to the part of the text that shows. */
-    judge(el: any, b: Box): "whole" | "dots" | "cut" | "away" {
-        let xOpen = true, yOpen = true;
+    judge(el: any, b: Box, words: string): "whole" | "dots" | "cut" | "away" {
+        let xOpen = true, yOpen = true, room: Box | null = null;
         for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
             const svgPart = n.ownerSVGElement && n.localName !== "svg";
             if (!svgPart) {
                 const e = this.of(n);
                 if (e.box) {
                     if (e.box.r - e.box.l <= 2 || e.box.b - e.box.t <= 2) return "away";
-                    const pastX = b.l < e.box.l - TOLERANCE_PX || b.r > e.box.r + TOLERANCE_PX;
-                    const pastY = b.t < e.box.t - TOLERANCE_PX || b.b > e.box.b + TOLERANCE_PX;
+                    const inside = b.l >= e.box.l && b.r <= e.box.r && b.t >= e.box.t && b.b <= e.box.b;
+                    if (!inside) room ??= roomAround(el, b, words);
+                    const pastX = !!room && (b.l < e.box.l - room.l || b.r > e.box.r + room.r);
+                    const pastY = !!room && (b.t < e.box.t - room.t || b.b > e.box.b + room.b);
                     const outX = b.r <= e.box.l || b.l >= e.box.r, outY = b.b <= e.box.t || b.t >= e.box.b;
                     if ((xOpen && e.x === "scrolls" && outX) || (yOpen && e.y === "scrolls" && outY)) return "away";
                     if ((xOpen && e.x === "hides" && pastX) || (yOpen && e.y === "hides" && pastY)) {
@@ -238,7 +262,7 @@ export function censusLayout(container: any, options: LayoutCensusOptions = {}):
         const measure = (el: any, b: Box | null, words: string): void => {
             // Off the frame is neither cut nor overlapping.
             if (!b || b.b <= frame.t || b.t >= frame.b || !seen(el, view)) return;
-            const how = edges.judge(el, b);
+            const how = edges.judge(el, b, words);
             if (how === "away") return;
             if (boxes.length >= limit) { late = true; return; }
             if (how === "dots" || (how === "whole" && /(\u2026|\.\.\.)$/.test(words))) out.shortened++;
