@@ -27,8 +27,9 @@ import { localizedYearWordIn } from "./vocab/calendarWords";
 import { coordinateAxisOfWords } from "./vocab/coordinates";
 import { readPeriodCode } from "./vocab/periodCodes";
 import { localizedIdentifierWordIn } from "./vocab/identifierWords";
-import { namesARecordNumber, namesAPerson, namesACalendarCode, namesAPlaceCode, everyValueIsADay, isABareLongNumber,
-    isASpacedLongNumber, holdsALongNumber, isACalendarDay, isASpanOfYears, boundsToOneDigit } from "./recordNumbers";
+import { namesARecordNumber, namesAPerson, namesARate, namesANumberOrAChannel, namesACalendarCode, namesAPlaceCode, everyValueIsADay,
+    isABareLongNumber, mostlyLongNumbers, areOfficialNumbers, isAWholeNumber, isASpacedLongNumber, isACalendarDay,
+    aListLabelHoldsANumber, boundsToOneDigit } from "./recordNumbers";
 import { maskSampleText } from "./sampleMask";
 import { collapseRepeatedAggPrefix, tellApartRepeatedNames, codeNeedsLegacyAggNames, englishAggAliasContradicted, englishImplicitAggNames, foldAccents, localizedHostAggHint } from "./aggregation";
 import { codeReadsColumn } from "./codeColumnReads";
@@ -2006,17 +2007,33 @@ export class IndexedText implements IValueCollection {
      *  seven digits or more that is not a calendar day. A postal code is named like an identifier and is a place, and its name
      *  has to say so as well, because any five digits read as a ZIP code. One-character codes identify nobody.
      *
-     *  A MEASURE IS JUDGED BY ITS NAME ALONE. Revenue has seven digits too. A measure that counts identifiers holds counts. */
+     *  A BOUND MEASURE NEEDS THE NAME TO SAY SO. Revenue has seven digits too, so its values never decide. A number nobody gave a
+     *  role is also read by its values, which have to be a run of official numbers (areOfficialNumbers). A measure that counts
+     *  identifiers holds counts, one worked out per identifier holds amounts, and one split by phone or by policy
+     *  (`Sessions Mobile`) is a number of that kind only when its values are as long as one. */
     private isSomebodysNumber(col: LLMColumnWithValue, vals: Map<string, number>, boundAsMeasure: boolean): boolean {
-        const keys = Array.from(vals.keys(), v => String(v).trim());
-        if (!keys.some(v => v.length > 1)) return false;
-        if (col.geoKind && namesAPlaceCode(col.name)) return false;
-        if (this.holdsRecordNumbers(col, keys)) return !col.isMeasure || !countsItsValues(col);
         const numeric = col.dataType === "Integer" || col.dataType === "Decimal";
+        const named = isIdentifierName(col.name) || namesARecordNumber(col.name);
         // `Employee` with no role is inferred to be a measure when its numbers are long; bound as one, it is taken at its word.
-        if (!boundAsMeasure && (numeric || col.numericText) && namesAPerson(col.name) && !everyValueIsADay(keys)
-            && keys.every(v => /^\+?\d+$/.test(v))) return true;
-        return !col.isMeasure && numeric && keys.some(v => isABareLongNumber(v) && !isACalendarDay(v));
+        const person = !boundAsMeasure && (numeric || !!col.numericText) && namesAPerson(col.name);
+        // Everything below reads the values, and a column can hold hundreds of thousands.
+        if (!named && !person && (boundAsMeasure || !numeric)) return false;
+        const some = (test: (v: string) => boolean): boolean => {
+            for (const v of vals.keys()) if (test(String(v).trim())) return true;
+            return false;
+        };
+        if (!some(v => v.length > 1)) return false;
+        if (col.geoKind && namesAPlaceCode(col.name)) return false;
+        if (named && this.holdsRecordNumbers(col, vals.keys())) {
+            if (!col.isMeasure) return true;
+            if (countsItsValues(col) || namesARate(col.name)) return false;
+            return !namesANumberOrAChannel(col.name) || mostlyLongNumbers(vals.keys());
+        }
+        // A -1 or an `n/a` for an unknown person is not a reason to send the others; a percent or a decimal makes it an amount.
+        if (person && !everyValueIsADay(vals.keys()) && !some(v => /\p{Nd}/u.test(v) && !isAWholeNumber(v))) return true;
+        if (!numeric) return false;
+        return col.isMeasure ? !countsItsValues(col) && !namesACalendarCode(col.name) && areOfficialNumbers(vals.keys())
+            : some(v => isABareLongNumber(v) && !isACalendarDay(v));
     }
 
     /** Take a column's own numbers off its profile: its common values, its percentiles (each picked from the column), its
@@ -2166,11 +2183,9 @@ export class IndexedText implements IValueCollection {
                     // and under an identifier's name "1 - Marlow" is a person's number and name. The scales and the calendars
                     // still ship there, because every label of theirs came from a known list.
                     const recordNumbers = this.holdsRecordNumbers(col, allDistinctRaw) || namesAPerson(col.name);
-                    // A phone number in the label ("1 - (555) 010-1234") is somebody's under any name; a day or a school year is not.
-                    const listedNames = recordNumbers || allDistinctRaw.some(v => holdsALongNumber(v
-                        .replace(/^\s*\p{Nd}+\s*[.)-]\s*/u, "")
-                        .replace(/\S+/gu, w => isACalendarDay(w) || isASpanOfYears(w) ? "" : w)));
-                    if (detection !== null && !(listedNames && detection.pattern === "numeric_rank_prefix")) {
+                    // A phone number in a label is somebody's under any name.
+                    if (detection !== null && !(detection.pattern === "numeric_rank_prefix"
+                        && (recordNumbers || allDistinctRaw.some(aListLabelHoldsANumber)))) {
                         col.ordinalPattern = detection.pattern;
                         col.orderedDomain = detection.orderedDomain;
                     } else if (col.dataType === "String") {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { IndexedText } from "../src/indexedText";
-import { boundsToOneDigit, isASpacedLongNumber, namesAPerson } from "../src/recordNumbers";
+import { areOfficialNumbers, boundsToOneDigit, isAWholeNumber, isASpacedLongNumber, namesAPerson, namesARate, namesARecordNumber } from "../src/recordNumbers";
 
 // A CUSTOMER NUMBER IS SOMEBODY'S IN EVERY STATISTIC, NOT ONLY IN THE LIST OF VALUES. The lowest and highest of the column are
 // two people's numbers, the median is a third's, and over one row the average and the sum are that row's. Every value here is
@@ -114,6 +114,40 @@ describe("a column that is nobody's keeps its numbers", () => {
         expect(c).not.toHaveProperty("boundsRounded");
     });
 
+    // `Mobile` and `Phone` are channels, `Policy` is a product, and an amount for each customer is not a customer's number.
+    const small = [2150, 2340, 2875, 3120, 3610, 3985];
+    it.each<[string, number[]]>([
+        ["Mobile", small], ["Sessions Mobile", small], ["Revenue - Mobile", small], ["Bounce Rate Mobile", [31, 47, 52, 64, 88]],
+        ["Calls by Phone", small], ["Sales Phone", small], ["Fax", small], ["Premium per Policy", small],
+        ["Orders per Customer No", [11, 14, 17, 23]], ["Revenue per Account Number", [5550101, 5550204, 5561234]],
+        ["Visits per Patient ID", [11, 14, 17, 23]],
+    ])("the measure %s", (name, values) => {
+        const c = profile({ name, measure: true }, values);
+        expect(c).toMatchObject({ lowValue: values[0], highValue: values[values.length - 1] });
+        expect(c).toHaveProperty("medianValue");
+        expect(c).not.toHaveProperty("boundsRounded");
+    });
+    it.each([6, 12, 24, 60])("a table of devices nobody gave a role, over %d months", months => {
+        const t = new IndexedText();
+        t.dedupRows = false;
+        t.setColumns([{ name: "Month", dataType: "DateTime", isMeasure: false, isGrouping: true } as any,
+            ...["Desktop", "Mobile", "Tablet"].map(name => ({ name, dataType: "Integer", isMeasure: false, isGrouping: true }) as any)]);
+        for (let m = 0; m < months; m++) t.addRow([new Date(Date.UTC(2031, m, 1)), 4011 + m * 53, 2017 + m * 31, 611 + m * 7]);
+        const [, desktop, mobile] = t.getColumnsWithStats("30", "en-US");
+        const shape = (c: any) => ({ measure: c.isMeasure, keys: Object.keys(c).sort() });
+        expect(shape(mobile)).toEqual(shape(desktop));
+        expect(mobile).toMatchObject({ lowValue: 2017, highValue: 2017 + (months - 1) * 31 });
+    });
+    it("how many staff, with no role", () => {
+        const c = profile({ name: "Staff" }, [12, 17, 22, 17, 12]);
+        expect(c).toMatchObject({ lowValue: 12, highValue: 22 });
+        expect(c).not.toHaveProperty("boundsRounded");
+    });
+    it("per is an amount for each, and by can be who did it", () => {
+        expect(["Orders per Customer No", "Cost Per Patient ID"].every(namesARate)).toBe(true);
+        expect(["Per Customer No", "Created by Employee No", "Person No", "Performer ID"].some(namesARate)).toBe(false);
+    });
+
     it("one-character codes under an identifier's name", () => {
         expect(profile({ name: "Status Code" }, [1, 2, 3, 2, 1])).toMatchObject({ lowValue: 1, highValue: 3 });
     });
@@ -133,6 +167,31 @@ describe("a column that is nobody's keeps its numbers", () => {
         expect(t.getColumnsWithStats("20")[0]).toMatchObject({ lowValue: 30000, highValue: 50000 });
         expect(t.getColumnsWithStats("30")[0]).toMatchObject({ lowValue: 30000, highValue: 50000, boundsRounded: true });
         expect(t.getColumnsWithStats("10")[0]).not.toHaveProperty("lowValue");
+    });
+});
+
+describe("a measure under a word that is a channel or a number holds long numbers", () => {
+    it.each(["Phone", "Mobile", "Customer Phone", "Policy", "Passport"])("%s", name => {
+        for (const extra of [[], [0], [-1], [-1, 0]]) {
+            const c = profile({ name, measure: true }, [...extra, 5550101234, 5550104567, 5550109876]);
+            for (const v of ["5550101234", "5550104567", "5550109876"]) expect(said(c).has(v), v).toBe(false);
+            expect(c.boundsRounded).toBe(true);
+        }
+    });
+    it("a number word beside it needs no long value", () => {
+        expect(profile({ name: "Policy No", measure: true }, NUMBERS).boundsRounded).toBe(true);
+        expect(profile({ name: "Created by Employee No", measure: true }, NUMBERS).boundsRounded).toBe(true);
+    });
+});
+
+describe("an unknown person written as -1", () => {
+    it.each(["Employee", "Patient", "Customer No"])("%s: does not send the others' numbers", name => {
+        for (const dataType of ["Integer", "Decimal"]) for (const unknown of [-1, 0]) {
+            const c = profile({ name, dataType }, [unknown, ...NUMBERS]);
+            const sent = said(c);
+            for (const v of NUMBERS) expect(sent.has(String(v)), `${dataType} ${v}`).toBe(false);
+            expect(c).toMatchObject({ lowValue: unknown, highValue: 50000, boundsRounded: true });
+        }
     });
 });
 
@@ -208,6 +267,75 @@ describe("a phone number written as something else", () => {
         if (c.numericText) expect(c).toHaveProperty("numericTextMin");
         expect(isASpacedLongNumber("1 234 567 €")).toBe(false);
         expect(isASpacedLongNumber("12 345")).toBe(false);
+    });
+});
+
+describe("a numbered list whose numbers are somebody's", () => {
+    it.each([
+        [["5550130147 - Ada Marlow", "5550131882 - Ben Ortiz", "5550133019 - Cy Doyle"]],
+        [["30147 - Ada Marlow", "31882 - Ben Ortiz", "33019 - Cy Doyle"]],
+        [["1001 - Ada Marlow", "1002 - Ben Ortiz", "1003 - Cy Doyle"]],
+    ])("%j", values => {
+        for (const level of ["20", "30"]) for (const name of ["Contact", "Line", "Rep"]) {
+            const c = profile({ name, dataType: "String" }, values, level);
+            expect(c).not.toHaveProperty("orderedDomain");
+            for (const v of values) for (const part of v.split(" - ")) expect(JSON.stringify(c), part).not.toContain(part);
+        }
+    });
+    it("a place in a list and a year still ship", () => {
+        for (const v of [["10 - Draft", "20 - Review", "110 - Done"], ["2022 - Budget", "2023 - Plan", "2024 - Forecast"]])
+            expect(profile({ name: "Step", dataType: "String" }, v).orderedDomain).toEqual(v);
+    });
+});
+
+describe("a number in another language, or under no name that says so", () => {
+    const long = NUMBERS.map(v => 5550100000 + v);
+    it.each(["Telefon", "Téléphone", "Teléfono del cliente", "Kunde Telefon", "Телефон", "电话", "N° client", "Número de cliente", "Numero fattura"])(
+        "%s", name => {
+            expect(namesARecordNumber(name)).toBe(true);
+            const c = profile({ name }, long);
+            for (const v of long) expect(said(c).has(String(v)), String(v)).toBe(false);
+            expect(c.boundsRounded).toBe(true);
+        });
+    it("the owner's number in one language, however long", () => {
+        for (const name of ["N° client", "Número de cliente"]) expect(profile({ name }, NUMBERS).boundsRounded).toBe(true);
+    });
+    it("a count is not one", () => {
+        expect(["Número de clientes", "Numero clienti", "N", "Nombre de clients"].some(namesARecordNumber)).toBe(false);
+    });
+    it("with no role, a run of official numbers under a name that says nothing", () => {
+        for (const extra of [[], [-1], [0]]) {
+            const c = profile({ name: "Xyz" }, [...extra, ...long]);
+            for (const v of long) expect(said(c).has(String(v)), String(v)).toBe(false);
+        }
+        expect(profile({ name: "Xyz", measure: true }, long)).toMatchObject({ lowValue: long[0] });
+    });
+    it("amounts are not such a run", () => {
+        for (const v of [[331002651, 1412600000, 83240525], [1200000000, 3400000000, 5100000000], [1234567, 2345678, 3456789], [5550101234.5, 5550104567.5], [5550101234]])
+            expect(areOfficialNumbers(v.map(String)), String(v)).toBe(false);
+    });
+});
+
+describe("a person's number written with decoration", () => {
+    it.each<[string, (v: number) => string]>([
+        ["a decimal nothing", v => `${v}.0`], ["a comma", v => v.toLocaleString("en-US")], ["a point", v => v.toLocaleString("de-DE")],
+        ["Arabic digits", v => String(v).replace(/\d/g, d => String.fromCharCode(0x0660 + Number(d)))],
+    ])("%s", (_what, write) => {
+        for (const name of ["Employee", "Patient", "Member No"]) {
+            const c = profile({ name, dataType: "String" }, [...NUMBERS.map(write), "-1"]);
+            expect(c).not.toHaveProperty("numericTextMin");
+            expect(c).not.toHaveProperty("numericTextMax");
+        }
+    });
+    it("a long one with a decimal nothing, under any name", () => {
+        const c = profile({ name: "Contact", dataType: "String" }, NUMBERS.map(v => `${5550100000 + v}.0`));
+        expect(c).not.toHaveProperty("numericTextMin");
+    });
+    it("a percent and an amount with cents keep their range", () => {
+        expect(profile({ name: "Employee", dataType: "String" }, ["12.5%", "14.5%", "20%"])).toHaveProperty("numericTextMin");
+        expect(profile({ name: "Sales", dataType: "String" }, ["1234567.00", "2345678.00"])).toHaveProperty("numericTextMin");
+        expect(["30147", "-1", "30147.0", "30,147", "1.030.147"].every(isAWholeNumber)).toBe(true);
+        expect(["12.5", "$30,147", "30%", "E1234", ""].some(isAWholeNumber)).toBe(false);
     });
 });
 

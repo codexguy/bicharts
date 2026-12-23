@@ -11,7 +11,7 @@
 // read as a year and month, and "one letter plus digits" is a machine or an employee. So a place or a calendar is let
 // through because its NAME says so, or because every value is a real day.
 
-import { nameWords } from "./nameReader";
+import { nameWords, foldName } from "./nameReader";
 import { ZIP_NAME_TOKENS, COUNTY_NAME_TOKENS } from "./geoDetector";
 import { DATE_LEVEL_NAMES } from "./vocab/dateLevels";
 import { foldNumerals } from "./numberText";
@@ -32,27 +32,64 @@ const RECORD_OWNER_WORDS: ReadonlySet<string> = new Set([
     "reservation", "payment", "transaction", "check", "cheque", "document", "doc", "reference", "ref", "confirmation",
 ]);
 
+/** These are a person's or an account's number with no number word beside them, and also things a measure is split by:
+ *  `Sessions Mobile`, `Calls by Phone`. */
+const NUMBER_OR_CHANNEL_WORDS: ReadonlySet<string> = new Set(["policy", "phone", "telephone", "mobile", "fax"]);
+
 /** These are a person's or an account's number with no number word beside them. */
 const RECORD_NUMBER_WORDS: ReadonlySet<string> = new Set([
     "mrn", "ssn", "nino", "nif", "nie", "dni", "cpf", "cnpj", "pesel", "bsn", "ein", "npi", "iban", "passport", "matricule",
-    "policy", "phone", "telephone", "mobile", "fax",
+    ...NUMBER_OR_CHANNEL_WORDS,
 ]);
+
+/** Phone in other languages, folded. Its own word comes last in some (`Kunde Telefon`) and first in others (`Teléfono del
+ *  cliente`), so both ends of a name are read. */
+const PHONE_WORDS: ReadonlySet<string> = new Set([
+    "telefon", "telefoon", "telefono", "telefone", "telephone", "telepon", "puhelin", "movil", "celular", "cellulare", "handy",
+    "телефон", "τηλεφωνο", "هاتف", "الهاتف", "טלפון", "फोन", "โทรศัพท์", "전화", "电话", "電話", "手机", "携帯電話",
+].map(w => foldName(w)));
+
+/** `N° client`, `Número de cliente`, `Numero fattura`: the number word first and the owner after it, in one. The owner in the
+ *  plural is a count (`Número de clientes`), and vocab/identifierWords.ts reads the languages whose number word is never one. */
+const NUMBER_FIRST = new RegExp("^(?:n|no|nº|nr|num|numero) (?:(?:de|du|da|do|del|della|dell|di|d|la|le|l) )*(?:" + [
+    "client", "cliente", "compte", "cuenta", "conta", "conto", "patient", "paciente", "paziente", "employe", "empleado", "empregado",
+    "dipendente", "facture", "factura", "fatura", "fattura", "commande", "pedido", "ordine", "contrat", "contrato", "contratto",
+    "police", "poliza", "apolice", "polizza", "carte", "tarjeta", "cartao", "dossier", "expediente", "telephone", "telefono",
+    "telefone",
+].join("|") + ")$");
+
+/** A name's words, with the marks folded away: `Téléphone` is `telephone`. */
+const foldedWords = (name: string): string[] => nameWords(foldName(name ?? ""));
 
 /** Does the column's name say its values are the numbers of particular people, accounts or documents? */
 export function namesARecordNumber(name: string): boolean {
     // `Order #` and `Order#` say number with the sign, which the name reader keeps as a letter of the word.
-    const words = nameWords((name ?? "").replace(/#/g, " no "));
+    const words = foldedWords((name ?? "").replace(/#/g, " no "));
     if (words.length === 0) return false;
     const last = words[words.length - 1];
-    if (RECORD_NUMBER_WORDS.has(last)) return true;
-    return NUMBER_WORDS.has(last) && words.length > 1 && RECORD_OWNER_WORDS.has(words[words.length - 2]);
+    if (RECORD_NUMBER_WORDS.has(last) || PHONE_WORDS.has(last) || PHONE_WORDS.has(words[0])) return true;
+    if (NUMBER_WORDS.has(last) && words.length > 1 && RECORD_OWNER_WORDS.has(words[words.length - 2])) return true;
+    return NUMBER_FIRST.test(words.join(" ").replace(/['\u2019]/g, " "));
+}
+
+/** Does a measure's name end in a bare word that is as often a channel or a product as it is a number: `Mobile`, `Sales
+ *  Phone`, `Premium Policy`? Its values then have to be long numbers before it is read as one (mostlyLongNumbers). */
+export function namesANumberOrAChannel(name: string): boolean {
+    const words = foldedWords(name);
+    return words.length > 0 && (NUMBER_OR_CHANNEL_WORDS.has(words[words.length - 1]) || PHONE_WORDS.has(words[words.length - 1])
+        || PHONE_WORDS.has(words[0]));
+}
+
+/** An amount for each of something: `Orders per Customer No`. Not `by`, which also says who did it: `Created by Employee No`. */
+export function namesARate(name: string): boolean {
+    return nameWords(name ?? "").indexOf("per") > 0;
 }
 
 /** One person, said with no number word beside it. A column called `Employee` holds a name, a code or a number, and each is
- *  that person's. One person only: `Employees` is how many. A customer or a client is as often a company, whose short code
- *  names a series in a chart, so those two need a number word beside them. */
+ *  that person's. One person only: `Employees` and `Staff` are how many. A customer or a client is as often a company, whose
+ *  short code names a series in a chart, so those two need a number word beside them. */
 const PERSON_WORDS: ReadonlySet<string> = new Set([
-    "patient", "employee", "staff", "worker", "member", "person", "student", "guest", "tenant", "donor", "applicant",
+    "patient", "employee", "worker", "member", "person", "student", "guest", "tenant", "donor", "applicant",
     "candidate", "participant", "beneficiary",
 ]);
 
@@ -120,9 +157,53 @@ export function holdsALongNumber(value: string): boolean {
     return (value.match(/\p{Nd}/gu) ?? []).length >= LONG_NUMBER_DIGITS;
 }
 
-/** Nothing but seven digits or more, a leading plus allowed. `1,234,567` and `$1234567` are written as amounts and are not. */
+/** Nothing but seven digits or more, a leading plus allowed, and the `.0` that an export adds to a whole number. `1,234,567`,
+ *  `$1234567` and `1234567.00` are written as amounts and are not. */
 export function isABareLongNumber(value: string): boolean {
-    return /^\+?\d{7,}$/.test(foldNumerals(value.trim()));
+    return /^\+?\d{7,}(?:[.,]0)?$/.test(foldNumerals(value.trim()));
+}
+
+/** A whole number however it is written: `30147`, `-1`, `30147.0`, `30,147`, `30.147`. */
+export function isAWholeNumber(value: string): boolean {
+    return /^[-+]?(?:\d+(?:[.,]0)?|\d{1,3}(?:[.,'\u2019\s]\d{3})+)$/.test(foldNumerals(value.trim()));
+}
+
+// Nine digits, because most phone numbers with an area code and most tax numbers have at least that many.
+const OFFICIAL_NUMBER_DIGITS = 9;
+
+/** Are these a run of official numbers, whatever the column is called and in any language? Whole, nine digits or more, and all
+ *  the same length, where amounts of that size differ in length or are round. A 0 or a -1 for an unknown row is passed over. */
+export function areOfficialNumbers(values: Iterable<string>): boolean {
+    let length = 0, n = 0, round = true;
+    for (const raw of values) {
+        const v = foldNumerals(String(raw).trim());
+        if (/^-?\d$/.test(v)) continue;
+        if (!/^\d+$/.test(v) || v.length < OFFICIAL_NUMBER_DIGITS || (length !== 0 && v.length !== length)) return false;
+        length = v.length;
+        if (!v.endsWith("00")) round = false;
+        n++;
+    }
+    return n >= 2 && !round;
+}
+
+/** Does a numbered list's label ("1 - Draft") carry a number that is somebody's? Either the list number itself, which past
+ *  three digits is not a place in a list unless it is a year (`30147 - Ada Marlow`), or a long one after it (`1 - (555) 010-1234`).
+ *  A day or a school year after it is not one. */
+export function aListLabelHoldsANumber(label: string): boolean {
+    const m = /^\s*(\p{Nd}+)\s*[.)-]\s*(.*)$/su.exec(label);
+    if (!m) return holdsALongNumber(label);
+    if (m[1].length > 3 && !/^(?:19|20)\d{2}$/.test(foldNumerals(m[1]))) return true;
+    return holdsALongNumber(m[2].replace(/\S+/gu, w => isACalendarDay(w) || isASpanOfYears(w) ? "" : w));
+}
+
+/** Are at least half of the values bare long numbers? Half, so that a 0 or a -1 for an unknown row does not decide it. */
+export function mostlyLongNumbers(values: Iterable<string>): boolean {
+    let n = 0, long = 0;
+    for (const v of values) {
+        n++;
+        if (isABareLongNumber(String(v))) long++;
+    }
+    return n > 0 && long * 2 >= n;
 }
 
 /** Seven digits or more with nothing but spaces between them: `555 010 1234`. In a language that groups thousands with a space
