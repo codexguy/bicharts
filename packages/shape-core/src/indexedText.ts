@@ -28,7 +28,7 @@ import { coordinateAxisOfWords } from "./vocab/coordinates";
 import { readPeriodCode } from "./vocab/periodCodes";
 import { localizedIdentifierWordIn } from "./vocab/identifierWords";
 import { namesARecordNumber, namesAPerson, namesARate, namesANumberOrAChannel, namesAnotherChannel, namesASplitByChannel,
-    namesABirthDate, namesACalendarCode, namesAPlaceCode, everyValueIsADay,
+    namesABirthDate, textHoldsADate, namesACalendarCode, namesAPlaceCode, everyValueIsADay,
     isABareLongNumber, mostlyLongNumbers, areOfficialNumbers, isAWholeNumber, isASpacedLongNumber, isACalendarDay,
     aListLabelHoldsANumber, boundsToOneDigit } from "./recordNumbers";
 import { maskSampleText } from "./sampleMask";
@@ -1205,7 +1205,7 @@ export class IndexedText implements IValueCollection {
 
             // Read after the promotion above, because a number nobody gave a role is judged as what it became, and applied
             // after every pass below, because those measure the real values.
-            if (this.isSomebodysNumber(col, vals, declaredMeasure) || this.isABirthDate(col, vals)) somebodys.push({ col, distinct: vals.size, nonblank });
+            if (this.isSomebodysNumber(col, vals, declaredMeasure) || this.isABirthDate(col, cidx, vals)) somebodys.push({ col, distinct: vals.size, nonblank });
 
             // Capture distinct value-set for the overlap pass (skip measures and
             // very high-cardinality / id-like columns — those never share usefully
@@ -2044,15 +2044,24 @@ export class IndexedText implements IValueCollection {
             : some(v => isABareLongNumber(v) && !isACalendarDay(v));
     }
 
-    /** A column of dates of birth, as dates or as whole numbers written year first (19840312). */
-    private isABirthDate(col: LLMColumnWithValue, vals: Map<string, number>): boolean {
+    /** A column of dates of birth: dates, whole numbers written year first (19840312), or dates kept as text. A `Birth Month` whose
+     *  dates are all the first of a month holds months. */
+    private isABirthDate(col: LLMColumnWithValue, cidx: number, vals: Map<string, number>): boolean {
         if (!namesABirthDate(col.name)) return false;
-        return col.dataType === "DateTime" || (col.dataType === "Integer" && everyValueIsADay(vals.keys()));
+        if (col.dataType === "Integer") return everyValueIsADay(vals.keys());
+        if (col.dataType === "String") { for (const v of vals.keys()) if (textHoldsADate(v)) return true; return false; }
+        if (col.dataType !== "DateTime") return false;
+        return !/\bmonth\b/i.test(col.name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " "))
+            || this._rows.some(r => this.STR(r[cidx]) !== "" && !/^\d+-\d\d-01$/.test(this.wholeDayIso(this.asDate(r[cidx])) ?? ""));
+    }
+
+    private asDate(v: unknown): Date {
+        return v instanceof Date ? v : (typeof v === "string" ? (parseDateStable(v) ?? new Date(v)) : new Date(v as any));
     }
 
     /** The year of a date, read from the day the host meant (wholeDayIso). */
     private yearOf(v: unknown): number | null {
-        const d = v instanceof Date ? v : (typeof v === "string" ? (parseDateStable(v) ?? new Date(v)) : new Date(v as any));
+        const d = this.asDate(v);
         return isNaN(d.getTime()) ? null : Number((this.wholeDayIso(d) ?? d.toISOString()).split("-", 1)[0]);
     }
 
@@ -2063,6 +2072,7 @@ export class IndexedText implements IValueCollection {
      *  The counts still ship. A plain 1 to N is left its range: it is the row count said twice, and the answer is then false. */
     private withholdNumbers(col: LLMColumnWithValue, distinct: number, nonblank: number): boolean {
         delete col.topCategoryValues;
+        if (namesABirthDate(col.name)) delete col.safeDistinctValues;   // the dates; a short code under a number's name (`S`, `XL`) is no number
         delete col.quantiles;
         const low = col.lowValue, high = col.highValue;
         const measured = typeof low === "number" && typeof high === "number";
@@ -2462,6 +2472,20 @@ export class IndexedText implements IValueCollection {
         return maskSampleText(input, GET_RANDOM);
     }
 
+    /** A sample row's cell of a column whose values stay with the data, whatever type it arrived as: a date of birth becomes the first
+     *  day of its year, and a number is masked, the same way each time it comes. */
+    private sampleOfWithheld(col: LLMColumnWithValue, v: unknown, masks: Map<string, string>): string | null {
+        const text = this.STR(v).trim();
+        if (col.dataType == "DateTime") {
+            const year = this.yearOf(v);
+            return year ? `${year}-01-01T00:00:00.000Z` : null;
+        }
+        if (namesABirthDate(col.name) && isACalendarDay(text)) return `${text.slice(0, 4)}0101`;
+        const key = `#${text}`;
+        if (!masks.has(key)) masks.set(key, this.obfuscateNumber(text));
+        return masks.get(key)!;
+    }
+
     /** One of somebody's numbers for a sample row: other digits, as many of them. A leading zero would make it shorter. */
     private obfuscateNumber(input: string): string {
         return maskSampleText(input, GET_RANDOM, { keepLength: true }).replace(/^(-?)0(?=\d)/, (_m, sign) => sign + (/^-?1/.test(input) ? "2" : "1"));
@@ -2509,15 +2533,8 @@ export class IndexedText implements IValueCollection {
                 const col = this._cols[c];
                 let v = r[c];
                 if (this.STR(v) != "") {
-                    if (forSample && this._withheldCols.has(col) && col.dataType == "DateTime") {
-                        const year = this.yearOf(v);
-                        v = year ? `${year}-01-01T00:00:00.000Z` : null;
-                    } else if (forSample && this._withheldCols.has(col) && typeof v === "number" && namesABirthDate(col.name)) {
-                        v = Math.floor(v / 10000) * 10000 + 101;
-                    } else if (forSample && this._withheldCols.has(col) && typeof v === "number") {
-                        const key = `#${v}`;
-                        if (!strMap.has(key)) strMap.set(key, this.obfuscateNumber(String(v)));
-                        v = strMap.get(key);
+                    if (forSample && col.dataType != "String" && this._withheldCols.has(col)) {
+                        v = this.sampleOfWithheld(col, v, strMap);
                     } else if (forSample && col.dataType == "String") {
                         if (strMap.has(v)) {
                             v = strMap.get(v);

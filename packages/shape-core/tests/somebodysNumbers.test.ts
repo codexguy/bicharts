@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { IndexedText } from "../src/indexedText";
-import { areOfficialNumbers, boundsToOneDigit, isAWholeNumber, isASpacedLongNumber, namesAPerson, namesARate, namesARecordNumber } from "../src/recordNumbers";
+import { areOfficialNumbers, boundsToOneDigit, isAWholeNumber, isASpacedLongNumber, namesAPerson, namesARate, namesARecordNumber, textHoldsADate } from "../src/recordNumbers";
 
 // A CUSTOMER NUMBER IS SOMEBODY'S IN EVERY STATISTIC, NOT ONLY IN THE LIST OF VALUES. The lowest and highest of the column are
 // two people's numbers, the median is a third's, and over one row the average and the sum are that row's. Every value here is
@@ -475,6 +475,43 @@ describe("of a date of birth, the year alone leaves", () => {
         for (const d of DAYS) expect(JSON.stringify(c)).not.toContain(d);
         const one = table("Date of Birth", local, "DateTime", ["1962-03-14", "1962-03-14"]).getColumnsWithStats("30", "en-US")[0];
         expect(JSON.stringify(one)).not.toContain("1962");
+    });
+    it.each<[string, (d: string) => string]>([
+        ["year first", d => d], ["month first", d => { const [y, m, n] = d.split("-").map(Number); return `${m}/${n}/${y}`; }],
+        ["in words", d => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })],
+        ["eight digits", d => d.replace(/-/g, "")],
+    ])("kept as text, %s", async (_what, write) => {
+        const many = Array.from({ length: 30 }, (_, i) => `19${50 + i}-03-${10 + (i % 18)}`);
+        for (const days of [DAYS, many]) for (const level of ["20", "30"]) for (const name of ["Date of Birth", "PatientDOB", "Geburtsdatum"]) {
+            const t = table(name, write, "String", days), c = JSON.stringify(t.getColumnsWithStats(level, "en-US")[0]), sample = await t.getCSVAsync(true);
+            for (const d of days) for (const form of [write(d), d]) {
+                expect(c).not.toContain(form);
+                expect(sample).not.toContain(form);
+            }
+        }
+    });
+    it("text that is no whole date keeps its labels", () => {
+        const labels = (name: string, values: string[]) => { const t = table(name, (d: string) => d, "String", values); return t.getColumnsWithStats("30", "en-US")[0]; };
+        expect(["1984", "Mar 1984", "1980-1989", "1950s", "March", ""].some(textHoldsADate)).toBe(false);
+        expect(["1984-03-12", "3/12/1984", "12 March 84", "19840312", "١٩٨٤-٠٣-١٢"].every(textHoldsADate)).toBe(true);
+        expect(labels("Birth Decade", ["1950", "1960", "1970"]).safeDistinctValues ?? labels("Birth Decade", ["1950", "1960", "1970"]).orderedDomain).toBeTruthy();
+    });
+    it("a number that arrives as a string is masked too", async () => {
+        const t = new IndexedText();
+        t.dedupRows = false;
+        t.setColumns([{ name: "Customer Phone", dataType: "Integer", isMeasure: false, isGrouping: true } as any, { name: "Date of Birth", dataType: "Integer", isMeasure: false, isGrouping: true } as any]);
+        DAYS.forEach((d, i) => t.addRow([String(4155520147 + i * 977), d.replace(/-/g, "")]));
+        const sample = await t.getCSVAsync(true);
+        DAYS.forEach((d, i) => { expect(sample).not.toContain(String(4155520147 + i * 977)); expect(sample).not.toContain(d.replace(/-/g, "")); });
+    });
+    it("a date of something held for birthdays, and a month of birth, keep their range", () => {
+        for (const name of ["Birthday Campaign Start", "Birthday Party Booking Date", "Born Free Tour Date", "Birth Rate Date Start"])
+            expect(table(name, local).getColumnsWithStats("30", "en-US")[0].boundsRounded, name).toBeUndefined();
+        const firsts = DAYS.map(d => `${d.slice(0, 8)}01`);
+        for (const name of ["Birth Month", "BirthMonth", "month_of_birth"]) {
+            expect(table(name, local, "DateTime", firsts).getColumnsWithStats("30", "en-US")[0]).toMatchObject({ lowValue: "1951-08-01T00:00:00.000Z" });
+            expect(table(name, local).getColumnsWithStats("30", "en-US")[0].boundsRounded, name).toBe(true);
+        }
     });
     it("any other date, and a year of birth, are sent as they were", async () => {
         const t = table("Order Date", local);

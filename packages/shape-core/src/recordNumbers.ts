@@ -96,9 +96,20 @@ const BIRTH_WORDS: ReadonlySet<string> = new Set([
     "lahir", "рождения", "народження", "γεννησης", "לידה", "الميلاد", "जन्म", "जन्मतिथि", "วันเกิด", "生年月日", "誕生日", "出生日期", "生日", "생년월일", "생일",
 ].map(w => foldName(w).toLowerCase()));
 
+/** Said in the same name, these make it the date of something held for birthdays: `Birthday Campaign Start`, `Birthday Party Booking`. */
+const BIRTHDAY_EVENT_WORDS: ReadonlySet<string> = new Set(["campaign", "party", "booking", "start", "tour", "event", "offer", "promotion"]);
+
 /** Does the name say the column holds dates of birth: `Date of Birth`, `DOB`, `PatientBirthDate`, `Geburtsdatum`? */
 export function namesABirthDate(name: string): boolean {
-    return foldedWords(name).some(w => BIRTH_WORDS.has(w));
+    const words = foldedWords(name);
+    return words.some(w => BIRTH_WORDS.has(w)) && !words.some(w => BIRTHDAY_EVENT_WORDS.has(w));
+}
+
+/** Text with a whole date in it: two or more numbers that are not all years (`1984-03-12`, `12 March 84`), or eight digits that are a
+ *  day. A year, a month of a year in words, and a range of years (`1980-1989`) are not one person's date. */
+export function textHoldsADate(value: string): boolean {
+    const numbers = foldNumerals(String(value ?? "")).match(/\d+/g) ?? [];
+    return numbers.length > 1 ? numbers.some(n => n.length !== 4) : numbers.length === 1 && isACalendarDay(numbers[0]);
 }
 
 /** Channels that are nobody's number: a numeric column named for one says the table is split by channel, so the `Mobile` beside a
