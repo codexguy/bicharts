@@ -79,6 +79,7 @@ import { countryFlagColumns } from "@bicharts/shape-core";
 import { countryFlagsOption, loadFlags, type CountryFlagColumns } from "./flagsLazy";
 import { createAnnotationLayer, ANNOTATION_LAYER_CLASS, type MarkAnnotation, type AnnotationReport } from "./annotations";
 import { rememberFocus, restoreFocus, trackFocus, type FocusMemory, type FocusTracker } from "./focusKeep";
+import { readStylePage, stylePageInForce, stylePagePainter } from "./stylePage";
 import { codeHasKeyboardStamp, installKeyboard, rowNameOf, KEYBOARD_CLASS, WIRED_ATTR, type KeyboardHandle } from "./keyboardMarks";
 import { installLasso, lassoEffect, claimParkedLasso, LASSO_OUTLINE_CLASS, type LassoHandle } from "./lasso";
 // TYPES ONLY: the zoom memory is its own entry ("@bicharts/chart-host/zoom-memory"), off the main entry's eager closure.
@@ -813,8 +814,16 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
     // each from the other when one is unset (absent or blank); a page that names both keeps both. Applied here, not in
     // resolveOptions, for the reason above: the visual names both on purpose (its own card colour and the report
     // canvas), and that assembly passes host fields through untouched.
+    //
+    // A STYLE'S OWN BACKGROUND AND TEXT COLOR, named in the code's header, go in first, so the shared defaults that
+    // follow the background (a map's land) follow the style's, and they are painted on the container here: what the chart
+    // is told it is drawn on and what is there can't differ.
+    const stylePage = readStylePage(config.code);
+    const pagePainter = stylePagePainter(container);
     const resolveForHost = (input: ResolveOptionsInput): RenderOptions => {
-        const out = resolveOptions(input);
+        const page = stylePageInForce(stylePage, input);
+        if (stylePage) pagePainter.paint(page?.paint ?? null);
+        const out = resolveOptions(page ? { ...input, ...page.options } : input);
         const named = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
         const bg = named(out.backgroundColor) ? out.backgroundColor : undefined;
         const themeBg = named(out.themeBg) ? out.themeBg : undefined;
@@ -2085,6 +2094,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
             releaseZoom();
             followGlyphs(false);
             container.innerHTML = "";
+            pagePainter.paint(null);
             // The position the glyph layer needed goes back to what the page left, unless the page has changed it since.
             if (glyphPositionWas !== null) {
                 try { if (container.style.position === "relative") container.style.position = glyphPositionWas; } catch { /* frozen element */ }

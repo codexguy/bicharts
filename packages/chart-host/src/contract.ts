@@ -38,7 +38,12 @@ export interface GeoPointRoleFact {
 // 1.1.0 (2026-08-02): GeoPointPrecision gained "country" for the World point map. Additive,
 // but a host that switches exhaustively on the tier or holds its own Record<Precision, …>
 // has a new case to handle — which is exactly what this version exists to announce.
-export const HOST_CONTRACT_VERSION = "1.31.0";
+export const HOST_CONTRACT_VERSION = "1.32.0";
+// 1.32.0 (2026-12-23): A STYLE'S BACKGROUND AND TEXT COLOR. A chart's code can carry them on a header line (STYLE_PAGE_STAMP);
+// createChartHost paints its container with the background and passes both as backgroundColor / themeBg and themeFg. High contrast
+// turns the line off, and a host whose reader set this chart's background says so with backgroundPinned (new, optional), which
+// keeps that background. A host that draws without createChartHost uses readStylePage, stylePageInForce and stylePagePainter.
+// Additive: code without the line, and a host that ignores it, draw as before.
 // 1.31.0 (2026-12-18): NO AXIS PIN, DECLARED. NO_AXIS_PIN_ATTR on an element the chart draws says the chart needs no copy of
 // its x axis pinned to the frame's edge while the page scrolls: a chart that stacks several panels and lets the page scroll
 // (a one-column phone layout) has that axis in one panel only, and the copy lands over another. The host's pin pass then
@@ -791,6 +796,8 @@ export interface RenderOptions {
     uiState?: unknown;
     setUiState?: (s: unknown) => void;
     backgroundColor?: string;
+    /** The reader chose backgroundColor for this chart themselves, so a style's own background doesn't replace it. */
+    backgroundPinned?: boolean;
     // Host theme (report theme canvas/text + high-contrast-safe accent).
     themeBg?: string;
     themeFg?: string;

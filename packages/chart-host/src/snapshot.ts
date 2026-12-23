@@ -33,6 +33,7 @@
 //      svg that is its picture (SNAPSHOT_SVG_ATTR) and chartSvgOf takes that one first.
 
 import { SNAPSHOT_SVG_ATTR } from "./contract";
+import { stylePageBackgroundOf } from "./stylePage";
 
 export interface SnapshotOptions {
     /**
@@ -42,6 +43,8 @@ export interface SnapshotOptions {
     maxSide?: number;
     /** Deadline for the SVG decode, in ms. Past it the raster resolves null. */
     timeoutMs?: number;
+    /** What the picture is drawn on. Default: the style's background the chart is painted on, else white. */
+    background?: string;
     /** Diagnostic sink for the silent-failure paths. */
     onWarn?: (event: string, detail?: unknown) => void;
 }
@@ -265,8 +268,9 @@ export function rasterizeSvgToPngDataUrl(
                 const c2d = canvas.getContext("2d");
                 if (!c2d) { resolve(null); return; }
                 // Fill white so a transparent-background SVG does not read as black in viewers
-                // (and vision models) that treat missing alpha as darkness.
-                c2d.fillStyle = "white";
+                // (and vision models) that treat missing alpha as darkness. A chart painted on a style's own background
+                // is drawn on that: its light text on white would be a blank picture.
+                c2d.fillStyle = opts.background || "white";
                 c2d.fillRect(0, 0, cw, ch);
                 c2d.drawImage(img, 0, 0, cw, ch);
                 resolve(canvas.toDataURL("image/png"));
@@ -316,7 +320,8 @@ export async function captureSvgSnapshot(
         return null;
     }
     try {
-        const png = await rasterizeSvgToPngDataUrl(svgUrl, width, height, opts);
+        const background = opts.background || stylePageBackgroundOf(root) || undefined;
+        const png = await rasterizeSvgToPngDataUrl(svgUrl, width, height, { ...opts, background });
         return png || svgUrl;
     } catch (e) {
         // rasterize is written not to reject; this belt catches environment exotica.

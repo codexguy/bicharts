@@ -222,6 +222,7 @@ export function resolveOptions(p: ResolveOptionsInput): RenderOptions {
         uiState: p.uiState,
         setUiState: p.setUiState,
         backgroundColor: p.backgroundColor,
+        backgroundPinned: p.backgroundPinned,
         themeBg: p.themeBg,
         themeFg: p.themeFg,
         isHighContrast: p.isHighContrast,

@@ -132,6 +132,11 @@ export { ANNOTATION_CLASS, ANNOTATION_LAYER_CLASS, type MarkAnnotation, type Ann
 // without createChartHost (the Power BI visual) installs itself; createChartHost installs it for a stamped chart.
 export { KEYBOARD_STAMP, KEYBOARD_CLASS, WIRED_ATTR as KEYBOARD_WIRED_ATTR, codeHasKeyboardStamp, installKeyboard, rowNameOf,
     type KeyboardEnv, type KeyboardHandle } from "./keyboardMarks";
+// A STYLE'S BACKGROUND AND TEXT COLOR (contract 1.32.0): the header line a server writes into a chart's code, and what it comes
+// to in a host that draws charts without createChartHost (the Power BI visual); createChartHost applies it itself.
+export { STYLE_PAGE_STAMP, STYLE_INK_MIN_CONTRAST, STYLE_PAGE_ATTR, readStylePage, stylePageInForce,
+    stylePageBackgroundOf, stylePagePainter,
+    type StylePage, type StylePageHost, type StylePageInForce, type StylePagePainter } from "./stylePage";
 // What the reader was typing in, kept across a redraw that clears the container (createChartHost does this itself).
 export { rememberFocus, restoreFocus, trackFocus, type FocusMemory, type FocusTracker } from "./focusKeep";
 // One painted frame between raising a busy indicator and a synchronous render, so the indicator is on screen while it runs.
