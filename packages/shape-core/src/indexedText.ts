@@ -1971,6 +1971,12 @@ export class IndexedText implements IValueCollection {
         }
     }
 
+    /** Is this column named for an identifier, and so holding the numbers of particular people, accounts or records? A date
+     *  key (`DateKey` 20240131, `Period Code` 2024-01) carries an identifier's word and is a calendar, so it is not one. */
+    private holdsRecordNumbers(col: LLMColumnWithValue): boolean {
+        return !col.isTemporal && isIdentifierName(col.name);
+    }
+
     private updateColumnStats20(pl: number, arr: any[], nonblank: number, sumval: number, col: LLMColumnWithValue, datalen: number, hastime: boolean, minval: any, maxval: any, prec: number, vals: Map<string, number>, locale?: string) {
         if (pl >= 20) {
             const sorted = [...arr].sort((a, b) => a - b);
@@ -2063,7 +2069,8 @@ export class IndexedText implements IValueCollection {
                 // set for Strings.
                 //
                 // Non-String dataTypes (Boolean / Integer / Decimal /
-                // DateTime) ship raw top values — those carry true
+                // DateTime) ship raw top values (an identifier's are taken back
+                // at the end of this method) — those carry true
                 // semantic value (true/false, 0/1, ISO dates) that the
                 // LLM needs verbatim and that aren't private.
                 if (col.dataType !== "String") {
@@ -2099,7 +2106,7 @@ export class IndexedText implements IValueCollection {
                         // guessing labels it can't see (the freemium empty-filter
                         // bug, a production incident). Only for String columns — other
                         // dtypes already ship raw topCategoryValues above.
-                        const safe = safeDistinctValuesToShip(allDistinctRaw);
+                        const safe = safeDistinctValuesToShip(allDistinctRaw, this.holdsRecordNumbers(col));
                         if (safe !== null) {
                             col.safeDistinctValues = safe;
                         }
@@ -2181,6 +2188,16 @@ export class IndexedText implements IValueCollection {
                     }
                 }
             }
+        }
+
+        // AN IDENTIFIER'S OWN VALUES STAY WITH THE DATA. The top values of a number are shipped as they are because a flag,
+        // a year or a rating means something to the reader of the chart; a customer or patient number means one person. The
+        // text path makes the same choice in safeDistinctValuesToShip. The counts beside them (topCategories) still ship.
+        // Read here, after the place test, because a postal code is named like an identifier and is a place; one-character
+        // codes identify nobody.
+        if (col.topCategoryValues && !col.geoKind && this.holdsRecordNumbers(col)
+            && col.topCategoryValues.some(v => String(v).trim().length > 1)) {
+            delete col.topCategoryValues;
         }
     }
 

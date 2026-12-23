@@ -256,7 +256,9 @@ export type LLMColumnWithValue =
         // for IATA codes, "TITLE_CASE_WORDS" for proper names, "EMAIL_LIKE",
         // "OPAQUE_ID_ALPHANUMERIC", etc.). Non-String dataTypes still
         // ship raw topCategoryValues — their values aren't private and
-        // the LLM needs them verbatim (Boolean true/false, etc.).
+        // the LLM needs them verbatim (Boolean true/false, etc.). The exception is a
+        // column named for an identifier: its numbers belong to particular people or
+        // accounts, so it ships none (a place's codes and a date key still do).
         formatSignature?: string,
         // Client-side ordinal-scale detection (2026-05-26). Set when this
         // categorical column's distinct values match a known ordinal catalog

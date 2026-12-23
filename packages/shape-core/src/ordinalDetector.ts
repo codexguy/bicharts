@@ -512,6 +512,8 @@ export type OrdinalDetectionResult = {
 //       (J-01, Q1, '2024-3', pure-numeric '01'). The digit requirement is what
 //       excludes 2-letter INITIALS (JC, MB) — the residual PII risk we
 //       flagged — since alpha-only tokens must instead come from the allowlist.
+//       Not accepted in a column NAMED for an identifier (ID, EmployeeId,
+//       Kundennummer), where the same shape is a person's or an account's number.
 const MAX_SAFE_DISTINCT = 15;
 const MAX_CODE_LEN = 10;
 
@@ -565,7 +567,10 @@ function isSingleCharacterToken(raw: string): boolean {
     return s.length === 1 && /[\p{L}\p{Nd}]/u.test(s);
 }
 
-export function safeDistinctValuesToShip(rawDistinct: string[]): string[] | null {
+// THE VALUES CANNOT SAY WHETHER A CODE IS A PERSON'S. "At most one letter plus a digit" fits a machine (J-01), a
+// quarter (Q1) and an employee number (K317) alike, so the caller says what the column's NAME says. For a column named
+// for an identifier the code test does not count; generic words and single characters, which identify nobody, still do.
+export function safeDistinctValuesToShip(rawDistinct: string[], identifierNamed = false): string[] | null {
     if (!rawDistinct || rawDistinct.length === 0) return null;
     const seen = new Set<string>();
     const out: string[] = [];
@@ -575,7 +580,7 @@ export function safeDistinctValuesToShip(rawDistinct: string[]): string[] | null
         if (seen.has(s)) continue;
         const norm = normalize(s);
         const safe = norm === "" || ALWAYS_SAFE_TOKENS.has(norm)
-                     || isCodeStructured(s) || isSingleCharacterToken(s);
+                     || (!identifierNamed && isCodeStructured(s)) || isSingleCharacterToken(s);
         if (!safe) return null;                     // one unsafe value disqualifies the whole column
         seen.add(s);
         out.push(s);
