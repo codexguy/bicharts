@@ -23,6 +23,7 @@ export interface Admin1LookupDoc {
     cities: string;   // "key|cc|admin1|popK|lat|lon|alt;alt|provinceId" per line
     admin1: string;   // "cc.admin1|key|alt;alt" per line; a key written "~key" counts only beside its country
     crosswalk?: string; // "cc.admin1|provinceId" per line: the province most of that code's cities sit in
+    isoCodes?: string;  // "ISO 3166-2 code|provinceId" per line, only where the code's own shape has another id; no id = not drawn
     centers?: string;   // "provinceId|lon|lat" per line: where a bubble map places a province with no city
 }
 
@@ -41,6 +42,11 @@ interface Parsed {
     // geometry's features carry, so a choropleth still joins. Before it, a fallback id's center was stored as written and
     // looked up upper-cased: 258 of 3,699 provinces never placed on a point map.
     idByUpper: Map<string, string>;
+    // A CODE IS NOT A SHAPE'S ID, though most are spelled alike. ISO reissues codes (IR-03 was Ardabil, and is East
+    // Azerbaijan since 2020) and the shapes keep the ids they were built with, so a code a reader's data carries goes
+    // through this table first. An empty id is a code whose area the map doesn't draw: it matches nothing, and never the
+    // other province that has the code as its id.
+    shapeOfIso: Map<string, string>;
     centers: Map<string, [number, number]>;  // province id (as written) -> its center [lon, lat], where a bubble map places it
     cityCount: number;
     admin1Count: number;
@@ -113,7 +119,12 @@ export function registerAdmin1Lookup(doc: Admin1LookupDoc): { cities: number; ad
     }
     const idByUpper = new Map<string, string>();
     provinceIds.forEach(pid => { const u = pid.toUpperCase(); if (!idByUpper.has(u)) idByUpper.set(u, pid); });
-    state.lookup = { version: doc.version, cityByKey, admin1ByCode, admin1ByKey, provinceOfCode, provinceIds, idByUpper, centers, cityCount, admin1Count };
+    const shapeOfIso = new Map<string, string>();
+    for (const line of (doc.isoCodes || "").split("\n")) {
+        const [code, pid] = line.split("|");
+        if (code && pid !== undefined) shapeOfIso.set(code.toUpperCase(), pid);
+    }
+    state.lookup = { version: doc.version, shapeOfIso, cityByKey, admin1ByCode, admin1ByKey, provinceOfCode, provinceIds, idByUpper, centers, cityCount, admin1Count };
     return { cities: cityCount, admin1: admin1Count };
 }
 
@@ -196,10 +207,17 @@ export function provinceIdForAdmin1Code(code: string | null | undefined): string
     return state.lookup.provinceOfCode.get(code) ?? null;
 }
 
-/** True when a value is a province id the lookup knows (an ISO 3166-2 code such as "FR-IDF", or a fallback id). */
+/** The shape a CODE in the data means, in any case: an ISO 3166-2 code as ISO assigns it today, or a province id. Null for
+ *  a code the lookup doesn't know, and for one whose area the map doesn't draw. */
+export function provinceIdForIsoCode(value: string | null | undefined): string | null {
+    if (!state.lookup || !value) return null;
+    const pid = state.lookup.shapeOfIso?.get(String(value).trim().toUpperCase());
+    return pid !== undefined ? pid || null : knownId(value);
+}
+
+/** True when a value is a code the map can draw (an ISO 3166-2 code such as "FR-IDF", or a fallback id). */
 export function isKnownProvinceId(value: string | null | undefined): boolean {
-    if (!state.lookup || !value) return false;
-    return knownId(value) !== null;
+    return provinceIdForIsoCode(value) !== null;
 }
 
 /** The lookup's own spelling of a province id given in any case, or null when it knows no such id. */
@@ -230,7 +248,7 @@ export function resolveProvinceValue(value: string | null | undefined, opts: { c
     if (!state.lookup || !value) return { status: "unmatched" };
     const raw = String(value).trim();
     if (!raw) return { status: "unmatched" };
-    const asId = knownId(raw);
+    const asId = provinceIdForIsoCode(raw);
     if (asId) return { status: "resolved", provinceId: asId };
     const byCode = state.lookup.provinceOfCode.get(raw.toUpperCase());
     if (byCode) return { status: "resolved", provinceId: byCode };

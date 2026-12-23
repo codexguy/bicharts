@@ -60,7 +60,7 @@ describe.skipIf(!HOSTED || !fs.existsSync(HOSTED))("every hosted province center
         for (const line of lines) {
             const [pid, lon, lat] = line.split("|");
             const c = provinceCenter(pid);
-            if (!c || c[0] !== +lon || c[1] !== +lat || !isKnownProvinceId(pid)) missed.push(pid);
+            if (!c || c[0] !== +lon || c[1] !== +lat) missed.push(pid);
         }
         expect(lines.length).toBeGreaterThan(3000);
         expect(missed.slice(0, 20), `${missed.length} of ${lines.length} centers unreachable`).toEqual([]);

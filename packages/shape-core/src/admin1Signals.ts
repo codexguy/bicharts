@@ -8,7 +8,7 @@
 //     gains the rollup measurements, since the same column can still place bubbles.
 // Every figure is opaque to the source values: an enum, percentages and small counts.
 
-import { resolveCityAdmin1, admin1CodesForName, provinceIdForAdmin1Code, isKnownProvinceId, admin1LookupRegistered } from "./admin1Lookup";
+import { resolveCityAdmin1, admin1CodesForName, provinceIdForAdmin1Code, provinceIdForIsoCode, admin1LookupRegistered } from "./admin1Lookup";
 import { countryRegion } from "./geoExtent";
 import { toGeoIso, hasAnyToken, CITY_NAME_TOKENS, NAME_KIND_MIN_DISTINCT } from "./geoDetector";
 import { CITY_ROLE_MATCH_PCT } from "./matchQuality";
@@ -69,7 +69,7 @@ function provinceIdForValue(pv: string, kind: string | null | undefined, country
         return usps ? "US-" + usps : null;
     }
     if (!admin1LookupRegistered()) return null;
-    if (kind === "admin1-code") return isKnownProvinceId(pv) ? pv.toUpperCase() : null;
+    if (kind === "admin1-code") return provinceIdForIsoCode(pv);
     const cc = country === null || country === undefined ? null : String(country);
     const pids = new Set(admin1CodesForName(pv, cc).map(provinceIdForAdmin1Code).filter((x): x is string => !!x));
     return pids.size === 1 ? [...pids][0] : null;
@@ -219,8 +219,9 @@ export function measureAdmin1Columns(
         let codeHits = 0, nameHits = 0, nameAmbiguous = 0;
         const pids = new Set<string>(), ccs = new Map<string, number>();
         distinct.forEach((n, v) => {
-            if (isKnownProvinceId(v)) {
-                codeHits++; const pid = v.toUpperCase(); pids.add(pid);
+            const coded = provinceIdForIsoCode(v);
+            if (coded) {
+                codeHits++; const pid = coded; pids.add(pid);
                 ccs.set(ccOfProvince(pid), (ccs.get(ccOfProvince(pid)) || 0) + n);
                 return;
             }
