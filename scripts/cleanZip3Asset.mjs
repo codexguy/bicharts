@@ -2,13 +2,12 @@
 // rings.
 //
 // THE GEOMETRY-LESS ENTRIES FIRST, because that half changes an answer rather than a look.
-// The source asset ships at least one feature with `"coordinates": []` — ZIP-3 111, Long
-// Island City NY, very much populated. A row binding to it joins a feature id that EXISTS,
-// so the unmatched counter stays quiet, and then nothing draws: that revenue is simply gone
-// from the map with nothing admitting it. Dropping the empty shell turns the silence into
-// the "N regions unmatched" annotation the choropleth archetype already renders. A stated
-// gap beats a hidden one. (The real repair is geometry for 111 in the upstream ZCTA3
-// source; until then this is the honest handling.)
+// A feature with `"coordinates": []` still has an id, so a row binding to it joins, the
+// unmatched counter stays quiet, and nothing draws: that revenue is gone from the map with
+// nothing admitting it. Dropping the empty shell turns the silence into the "N regions
+// unmatched" annotation the choropleth archetype already renders. A stated gap beats a
+// hidden one. The Census build (buildZip3Asset.mjs) produces none today; an earlier source
+// shipped 111, Long Island City NY, this way, so the check stays.
 //
 // THE HOLES. ZCTA3 boundaries are drawn around populated areas, so a region with an
 // unpopulated interior (the Big Island's volcanic centre is the clearest case) comes out as
@@ -16,11 +15,11 @@
 // rendering fault; it is neither. Nobody asking "revenue by ZIP-3" cares that the caldera
 // has no postal route, so the honest outline is the region's outer extent.
 //
-// THE PART THAT IS NOT COSMETIC: 14 of the 364 holes are real ENCLAVES — a hole in one
-// ZIP-3 that another ZIP-3 sits inside (175/176, 200/203, 290/292, 310/312, 467/468,
-// 484/485, 488/489, 506/507 …). Fill one of those and the enclave gets painted with its
-// neighbour's colour, which is a WRONG VALUE wearing the costume of a styling choice. So
-// this keeps any ring that contains another feature's geometry and drops only the rest.
+// THE PART THAT IS NOT COSMETIC: some holes are real ENCLAVES, a hole in one ZIP-3 that
+// another ZIP-3 sits inside (176 in 175, 203 in 200, 485 in 484 and others). Fill one of
+// those and the enclave gets painted with its neighbour's colour, which is a WRONG VALUE
+// wearing the costume of a styling choice. So this keeps any ring that contains another
+// feature's geometry and drops only the rest. geoZip3Holes.test.ts pins the result.
 //
 // Idempotent: re-running finds nothing left to remove. Run with `node scripts/cleanZip3Asset.mjs`
 // after regenerating the asset, then rebuild the package.
