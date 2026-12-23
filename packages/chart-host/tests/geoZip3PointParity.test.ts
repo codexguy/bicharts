@@ -10,7 +10,7 @@ import { ZIP3_PACKED } from "../../shape-core/src/geoPointTables.generated";
 //   • the POINT CENTROIDS in shape-core, which the geoPoint cascade
 //     (City+State -> ZIP5/ZIP3 -> State) uses to place a bubble.
 //
-// The second is DERIVED from the first — area centroids of these very polygons — so they
+// The second is DERIVED from the first — a point inside each of these very polygons — so they
 // can only ever disagree by someone regenerating one and not the other. That is exactly
 // what happened: recovering the five regions the simplifier destroyed (111 Long Island
 // City, 202/204/205 Washington DC, 753 Dallas) fixed the choropleth and left the point
@@ -42,6 +42,33 @@ describe("the ZIP-3 polygon and point tables cover the same regions", () => {
     it("both are the full 896 the Census file carries", () => {
         expect(polyIds.size).toBe(896);
         expect(pointIds.size).toBe(896);
+    });
+});
+
+describe("a ZIP-3's point sits on its own area", () => {
+    // An area centroid can miss its area: a ring round a city, a crescent, two parts either side of a river. Then the bubble
+    // is drawn on a neighbour and reads as the neighbour's number.
+    const inRing = (x: number, y: number, r: number[][]) => {
+        let hit = false;
+        for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+            const [xi, yi] = r[i], [xj, yj] = r[j];
+            if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+        }
+        return hit;
+    };
+    const holds = (f: any, x: number, y: number) =>
+        (f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates)
+            .some((rings: number[][][]) => rings.filter(r => inRing(x, y, r)).length === 1 && inRing(x, y, rings[0]));
+    const at = new Map(ZIP3_PACKED.split(",").map(r => { const [id, lon, lat] = r.split("|"); return [id, [+lon, +lat]] as const; }));
+
+    it("every one of the 896 points is inside the area it stands for", () => {
+        const outside = (US_ZIP3.features as any[]).filter(f => !holds(f, at.get(f.id)![0], at.get(f.id)![1])).map(f => f.id);
+        expect(outside, "run node scripts/buildZip3Asset.mjs --centres").toEqual([]);
+    });
+
+    it("so no point falls on another area", () => {
+        const wrong = [...at].filter(([id, [x, y]]) => (US_ZIP3.features as any[]).some(f => f.id !== id && holds(f, x, y))).map(([id]) => id);
+        expect(wrong).toEqual([]);
     });
 });
 

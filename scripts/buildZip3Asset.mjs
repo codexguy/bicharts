@@ -7,6 +7,7 @@
 //
 //   npm i --no-save mapshaper@0.8.26
 //   node scripts/buildZip3Asset.mjs <folder with the unzipped .shp>
+//   node scripts/buildZip3Asset.mjs --centres      the centres alone, from the shapes already in the repo
 //
 // It writes, in order:
 //   packages/chart-host/src/geoUsZip3.generated.ts          the shapes (then cleanZip3Asset.mjs drops the empty holes)
@@ -36,22 +37,74 @@ const EXPECTED = 896;
 const DETAIL = "this.area < 1e7 ? 1 : this.area < 3e8 ? 0.2 : this.area < 2e9 ? 0.05 : 0.01";
 const MARK = "export const US_ZIP3: any = ";
 
-/** The ZIP3 table's rows: "id|lon|lat", the area centroid of each shape's largest part, to 2 decimals. */
+const partsOf = (f) => (f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates);
+
+function inRing([x, y], ring) {
+    let hit = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i], [xj, yj] = ring[j];
+        if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+    }
+    return hit;
+}
+const inPart = (pt, rings) => inRing(pt, rings[0]) && !rings.slice(1).some((r) => inRing(pt, r));
+
+/** Whether a [lon, lat] point falls on the area itself: inside one of its parts and in none of that part's holes. */
+export const inArea = (pt, f) => partsOf(f).some((rings) => inPart(pt, rings));
+
+/** The point of one part that is furthest from its border: a grid over the part, then two finer grids around the best so far. */
+function deepest(rings) {
+    const xs = rings[0].map((p) => p[0]), ys = rings[0].map((p) => p[1]);
+    let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const k = Math.cos(((y0 + y1) / 2) * (Math.PI / 180));
+    const depth = ([x, y]) => {
+        let d = Infinity;
+        for (const r of rings) for (let i = 0; i + 1 < r.length; i++) {
+            const ax = (r[i][0] - x) * k, ay = r[i][1] - y, bx = (r[i + 1][0] - x) * k, by = r[i + 1][1] - y;
+            const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+            d = Math.min(d, Math.hypot(ax + t * dx, ay + t * dy));
+        }
+        return d;
+    };
+    const N = 48;
+    let best = null, bestDepth = -1;
+    for (let pass = 0; pass < 3; pass++) {
+        const w = (x1 - x0) / N, h = (y1 - y0) / N;
+        for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+            const pt = [x0 + (i + 0.5) * w, y0 + (j + 0.5) * h];
+            if (!inPart(pt, rings)) continue;
+            const d = depth(pt);
+            if (d > bestDepth) { best = pt; bestDepth = d; }
+        }
+        if (!best) return null;
+        [x0, x1, y0, y1] = [best[0] - 2 * w, best[0] + 2 * w, best[1] - 2 * h, best[1] + 2 * h];
+    }
+    return best;
+}
+
+/**
+ * The ZIP3 table's rows: "id|lon|lat". The centre is the area centroid of the shape's largest part when that lands on the
+ * area, else (a crescent, a ring round a city) the point of that part furthest from its border, so a bubble never sits on a
+ * neighbour. Two decimals, about 1 km; an area too small for that gets the decimals it needs to stay inside.
+ */
 export function packCentres(features) {
-    const f2 = (x) => x.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
-    const centre = (ring) => {
+    const centre = (rings) => {
         let a = 0, cx = 0, cy = 0;
+        const ring = rings[0];
         for (let i = 0; i + 1 < ring.length; i++) {
             const [x0, y0] = ring[i], [x1, y1] = ring[i + 1], c = x0 * y1 - x1 * y0;
             a += c; cx += (x0 + x1) * c; cy += (y0 + y1) * c;
         }
-        return Math.abs(a) < 1e-12 ? null : { lon: cx / (3 * a), lat: cy / (3 * a), size: Math.abs(a) };
+        return Math.abs(a) < 1e-12 ? null : { at: [cx / (3 * a), cy / (3 * a)], size: Math.abs(a), rings };
     };
     return features.map((f) => {
-        const polys = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates;
-        const best = polys.map((p) => centre(p[0])).filter(Boolean).reduce((m, c) => (!m || c.size > m.size ? c : m), null);
+        const best = partsOf(f).map(centre).filter(Boolean).reduce((m, c) => (!m || c.size > m.size ? c : m), null);
         if (!best) throw new Error(`${f.id}: no part with an area, so no centre`);
-        return `${f.id}|${f2(best.lon)}|${f2(best.lat)}`;
+        for (const at of [best.at, deepest(best.rings)]) for (const digits of [2, 3, 4]) {
+            const pt = at && at.map((v) => +v.toFixed(digits));
+            if (pt && inArea(pt, f)) return `${f.id}|${pt[0]}|${pt[1]}`;
+        }
+        throw new Error(`${f.id}: no centre inside the area`);
     }).join(",");
 }
 
@@ -59,8 +112,16 @@ export function readShapes(text = readFileSync(SHAPES, "utf8")) {
     return JSON.parse(text.slice(text.indexOf(MARK) + MARK.length, text.lastIndexOf(";")));
 }
 
+function writeCentres() {
+    const table = readFileSync(POINTS, "utf8");
+    const next = table.replace(/export const ZIP3_PACKED = "[^"]*";/, () => `export const ZIP3_PACKED = "${packCentres(readShapes().features)}";`);
+    if (!next.includes("ZIP3_PACKED")) throw new Error("ZIP3_PACKED not found in geoPointTables.generated.ts");
+    writeFileSync(POINTS, next);
+}
+
 async function main() {
     const args = process.argv.slice(2);
+    if (args[0] === "--centres") return writeCentres();
     if (args.length !== 1) throw new Error("usage: node scripts/buildZip3Asset.mjs <folder with the unzipped .shp>");
     const shp = join(args[0], NAME + ".shp");
     const sha = createHash("sha256").update(readFileSync(shp)).digest("hex");
@@ -89,11 +150,7 @@ async function main() {
     } finally { rmSync(tmp, { recursive: true, force: true }); }
 
     for (const s of ["cleanZip3Asset.mjs", "buildZip3PrefixSet.mjs"]) execFileSync(process.execPath, [join(here, s)], { stdio: "inherit" });
-
-    const table = readFileSync(POINTS, "utf8");
-    const next = table.replace(/export const ZIP3_PACKED = "[^"]*";/, () => `export const ZIP3_PACKED = "${packCentres(readShapes().features)}";`);
-    if (!next.includes("ZIP3_PACKED")) throw new Error("ZIP3_PACKED not found in geoPointTables.generated.ts");
-    writeFileSync(POINTS, next);
+    writeCentres();
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();
