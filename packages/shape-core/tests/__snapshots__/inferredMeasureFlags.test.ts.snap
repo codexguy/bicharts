@@ -246,15 +246,12 @@ exports[`the stats pass shape is unchanged by sharing the verdict > getColumnsWi
   "blankCount": 0,
   "distinctCount": 173,
   "valueNature": "Categorical",
-  "avgValue": 10086,
   "avgLength": 5,
   "lowValue": 10000,
-  "highValue": 10172,
-  "medianValue": 10086,
+  "highValue": 20000,
   "numericPrecision": 0,
   "skewness": 0,
   "stdDev": 49.93996395673509,
-  "sum": 1744878,
   "topCategories": [
    1,
    1,
@@ -276,7 +273,8 @@ exports[`the stats pass shape is unchanged by sharing the verdict > getColumnsWi
     "otherColumn": "Zip",
     "percentShared": 14
    }
-  ]
+  ],
+  "boundsRounded": true
  },
  {
   "name": "Rating",
