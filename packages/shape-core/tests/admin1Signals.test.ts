@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { registerAdmin1Lookup, clearAdmin1LookupForTests, type Admin1LookupDoc } from "../src/admin1Lookup";
-import { measureAdmin1Columns, provinceIdForRow, buildProvinceIsoColumn } from "../src/admin1Signals";
+import { measureAdmin1Columns, countryColumnIndex, provinceIdForRow, buildProvinceIsoColumn } from "../src/admin1Signals";
 import { IndexedText } from "../src/indexedText";
 import type { LLMColumnWithValue } from "../src/models";
 
@@ -70,6 +70,32 @@ describe("province signals", () => {
         const withCountry = measureAdmin1Columns([col("City", "city-name"), col("Country", "country-iso2")],
             [["Springfield", "US"], ["Paris", "US"], ["Paris", "FR"]]).get(0)!;
         expect(withCountry.rollupPct).toBe(66.7);   // Springfield, US is still two states; both Parises place (2 of 3)
+    });
+
+    // The reader whose place name two countries share is told to add a Country column. With one country in it, it was ignored.
+    it("a country column with one country in it settles a shared name, for the measure and the join alike", () => {
+        registerAdmin1Lookup(DOC);
+        const rows = [["Georgia", "United States"], ["Georgia", "United States"]];
+        const cols = [col("State"), col("Country")];
+        expect(countryColumnIndex(cols)).toBe(1);
+        const states = (country: string) => measureAdmin1Columns(cols, [["Bavaria", country], ["Berlin", country], ["Georgia", country]]).get(0);
+        expect(states("")).toMatchObject({ kind: "admin1-name", matchPct: 66.7 });       // Georgia is two places
+        expect(measureAdmin1Columns(cols, [["Bavaria", "Germany"], ["Berlin", "Germany"], ["Georgia", "United States"]]).get(0)).toMatchObject({ matchPct: 100, countryCount: 2 });
+        expect(measureAdmin1Columns(cols, [["Ile de France", "France"], ["Auvergne Rhone Alpes", "France"], ["Paris", "France"]]).get(0)).toMatchObject({ kind: "admin1-name", countryCount: 1 });
+        expect(buildProvinceIsoColumn(rows.map(([province, country]) => ({ province, country })), { provinceKind: "admin1-name" }).iso).toEqual(["US-GA", "US-GA"]);
+        expect(buildProvinceIsoColumn([{ province: "Georgia", country: "Not a country" }], { provinceKind: "admin1-name" }).iso).toEqual([null]);
+        // The city half: Springfield is still two American states, Paris is one of them.
+        expect(measureAdmin1Columns([col("City", "city-name"), col("Country")], [["Springfield", "US"], ["Paris", "US"]]).get(0)!.rollupPct).toBe(50);
+    });
+
+    it("finds the country column by its kind, then by its header, and never the places' own", () => {
+        expect(countryColumnIndex([col("Country"), col("Land", "country-name")])).toBe(1);
+        expect(["País", "Pays", "HomeCountry", "country_name"].map(n => countryColumnIndex([col("State"), col(n)]))).toEqual([1, 1, 1, 1]);
+        expect(countryColumnIndex([col("State"), col("Market"), col("Country Sales", undefined, true)])).toBe(-1);
+        expect(countryColumnIndex([col("Country Area"), col("Sales", undefined, true)], 0)).toBe(-1);
+        // A column of provinces headed "Country Area" is measured as provinces.
+        registerAdmin1Lookup(DOC);
+        expect(measureAdmin1Columns([col("Country Area")], [["Bavaria"], ["Berlin"], ["Ile de France"]]).get(0)?.kind).toBe("admin1-name");
     });
 
     it("gives each row its province: the province value first, then the city", () => {

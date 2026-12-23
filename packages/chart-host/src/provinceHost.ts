@@ -2,7 +2,7 @@
 // Provinces setting, and the hosted admin-1 lookup for a table that could use it), and build the province binding a
 // render hands buildRenderPayload. Lives on the provinces entry, off the main entry's eager closure.
 
-import { buildProvinceIsoColumn, admin1LookupRegistered, coordinateAxisOfWords } from "@bicharts/shape-core";
+import { buildProvinceIsoColumn, countryColumnIndex, admin1LookupRegistered, coordinateAxisOfWords } from "@bicharts/shape-core";
 import { loadAdmin1Lookup, needsAdmin1Lookup, ADMIN1_LOOKUP_PATH } from "./admin1LookupLoader";
 import { geoKeyFor, provinceLocator } from "./provinceGeo";
 import { setProvinceFrame } from "./geoLazy";
@@ -74,7 +74,7 @@ export function provinceBinding(
         column: res.geoColumn, kind: res.geoKind, grain: "admin1", region: res.geoRegion || null,
         fallback: {
             city: dims.find(c => kindOf(c).startsWith("city"))?.name ?? null,
-            country: dims.find(c => kindOf(c).startsWith("country"))?.name ?? null,
+            country: dims[countryColumnIndex(dims)]?.name ?? null,
             lat: lat ?? (usePair ? localLat : null), lon: lon ?? (usePair ? localLon : null),
         },
         deriveProvinces: opts.deriveProvinces,

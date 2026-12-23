@@ -8,7 +8,7 @@
 //     gains the rollup measurements, since the same column can still place bubbles.
 // Every figure is opaque to the source values: an enum, percentages and small counts.
 
-import { resolveCityAdmin1, admin1CodesForName, provinceIdForAdmin1Code, provinceIdForIsoCode, provinceGroup, type ProvinceGroup, admin1LookupRegistered } from "./admin1Lookup";
+import { resolveCityAdmin1, countryIso2, admin1CodesForName, provinceIdForAdmin1Code, provinceIdForIsoCode, provinceGroup, type ProvinceGroup, admin1LookupRegistered } from "./admin1Lookup";
 import { countryRegion } from "./geoExtent";
 import { normalizePlaceName } from "./geoCountryNames";
 import { toGeoIso, hasAnyToken, CITY_NAME_TOKENS, NAME_KIND_MIN_DISTINCT } from "./geoDetector";
@@ -100,6 +100,24 @@ export interface ProvinceIsoColumn {
     shared?: Record<string, string[]>;
 }
 
+/** Headers that say a column holds countries, in the languages whose word is common in Latin script. */
+const COUNTRY_HEADER = new Set("country countries nation pays pais land paese landen kraj zeme krajina drzava ulke negara orszag tara maa".split(" "));
+
+/**
+ * The column that says which country a row's place is in, or -1: the one profiled as a country, else the first one HEADED as one.
+ *
+ * Detection wants two matching values before it calls a column countries, so "India" on every row gets no geo kind - and the reader who added
+ * the column because Punjab lies in two countries was ignored. Used only to narrow a place's name. A value that isn't a country narrows
+ * nothing, so a header alone is enough for the join. `skip` is the column holding the places themselves.
+ */
+export function countryColumnIndex(cols: ReadonlyArray<{ name: string; geoKind?: string | null; isMeasure?: boolean | null }>, skip = -1): number {
+    const free = (i: number) => i !== skip && !cols[i].isMeasure;
+    const kind = cols.findIndex((c, i) => free(i) && String(c.geoKind ?? "").startsWith("country"));
+    if (kind >= 0) return kind;
+    const words = (n: string) => n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/);
+    return cols.findIndex((c, i) => free(i) && !c.geoKind && words(c.name).some(w => COUNTRY_HEADER.has(w)));
+}
+
 /**
  * THE PROVINCE JOIN COLUMN for a province map, per row in a fixed precedence: the province value, then the coordinates,
  * then the city. A province cell that is FILLED is the reader's own value and is never overridden: when it names no
@@ -186,8 +204,11 @@ export function measureAdmin1Columns(
 ): Map<number, Admin1ColumnSignals> {
     const out = new Map<number, Admin1ColumnSignals>();
     if (!admin1LookupRegistered() || rows.length === 0) return out;
-    const countryIdx = cols.findIndex(c => !c.isMeasure && (c.geoKind || "").startsWith("country"));
     const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
+    const countryIdx = countryColumnIndex(cols);
+    // A column only HEADED as countries is still measured when its values aren't all countries (a "Country Area" of provinces).
+    const isCountries = countryIdx >= 0 && ((cols[countryIdx].geoKind || "").startsWith("country") || rows.every(r => !str(r[countryIdx]) || countryIso2(str(r[countryIdx])) !== null));
+    const countryFor = (row: ReadonlyArray<unknown>, i: number) => (countryIdx >= 0 && countryIdx !== i ? str(row[countryIdx]) || null : null);
 
     // How a column's values roll up as cities, by distinct (city, country) pair: the share that resolves to one province
     // (rollupPct) and the share that is a known city at all, resolved or ambiguous (cityPct).
@@ -195,7 +216,7 @@ export function measureAdmin1Columns(
         const pairs = new Map<string, { city: string; country: string | null; rows: number }>();
         for (const row of rows) {
             const city = str(row[i]); if (!city) continue;
-            const country = countryIdx >= 0 ? str(row[countryIdx]) || null : null;
+            const country = countryFor(row, i);
             const k = city + "\u0001" + (country ?? "");
             const p = pairs.get(k); if (p) p.rows++; else pairs.set(k, { city, country, rows: 1 });
         }
@@ -216,7 +237,7 @@ export function measureAdmin1Columns(
     };
 
     cols.forEach((c, i) => {
-        if (c.isMeasure || i === countryIdx) return;
+        if (c.isMeasure || (isCountries && i === countryIdx)) return;
         const kind = c.geoKind || "";
 
         // ---- a CITY column: how well do its cities roll up to provinces? Not measured when the reader does not derive
@@ -235,7 +256,7 @@ export function measureAdmin1Columns(
         for (const row of rows) {
             const v = str(row[i]); if (!v) continue;
             distinct.set(v, (distinct.get(v) || 0) + 1);
-            if (!countryOf.has(v)) countryOf.set(v, countryIdx >= 0 ? str(row[countryIdx]) || null : null);
+            if (!countryOf.has(v)) countryOf.set(v, countryFor(row, i));
         }
         if (distinct.size < 3) return;
         let codeHits = 0, nameHits = 0, nameAmbiguous = 0;
