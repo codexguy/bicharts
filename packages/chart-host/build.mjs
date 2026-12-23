@@ -99,6 +99,9 @@ const result = await build({
         // The plate behind a logo that doesn't stand out, for a host that draws outside createChartHost (which loads it lazily,
         // only for a chart that has a picture).
         "logo-plate": join(here, "src/logoPlate.ts"),
+        // The layout census (cut and overlapping text, used share of the frame), for a host that draws outside createChartHost,
+        // whose onLayoutCensus loads it lazily; off the main entry (its eager budget).
+        "layout-census": join(here, "src/layoutCensus.ts"),
     },
     bundle: true,
     splitting: true,

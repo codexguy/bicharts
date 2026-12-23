@@ -94,6 +94,11 @@
       "import": "./dist/logo-plate.mjs",
       "default": "./dist/logo-plate.mjs"
     },
+    "./layout-census": {
+      "types": "./dist/types/layoutCensus.d.ts",
+      "import": "./dist/layout-census.mjs",
+      "default": "./dist/layout-census.mjs"
+    },
     "./dax": {
       "types": "./dist/types/dax.d.ts",
       "import": "./dist/dax.mjs",

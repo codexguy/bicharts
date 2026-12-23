@@ -70,6 +70,7 @@ import { censusColourSpread, type ColourSpreadCensus } from "./colourSpread";
 import type { CategoryColourCensus } from "./categoryColours";
 import type { LogoPlateReport } from "./logoPlate";
 import { censusClippedText, type ClippedTextCensus } from "./clippedText";
+import type { LayoutCensus } from "./layoutCensus";
 import { censusValuePlacement, type ValuePlacementCensus } from "./valuePlacement";
 import { fitRenderedChart, unpinScrolledAxis, rememberScroll, takeScroll, restoreInnerScroll, clipWindowOf, type FitRenderedChartOptions, type FitRenderedChartResult } from "./fitDom";
 import { applyLabelContrast, type LabelContrastOptions, type LabelContrastReport } from "./labelContrastDom";
@@ -242,6 +243,12 @@ export interface ChartHostConfig {
      * sees it. A host without layout reports `laidOut: false`, which is not a pass.
      */
     onClippedTextCensus?: (census: ClippedTextCensus) => void;
+    /**
+     * HOW DID THE DRAWING COME OUT? Cut and overlapping text (table cells included), how much of the frame the marks use, and
+     * whether a few extreme marks squeeze the rest: numbers only, never a label or a value, so the result can be logged as it is.
+     * Reported once per render, after it, from a file loaded on first use; it stops itself on a very large chart (`partial`).
+     */
+    onLayoutCensus?: (census: LayoutCensus) => void;
     /**
      * IS EACH DOT DRAWN AT ITS VALUE? Runs after every render, counts only.
      *
@@ -1719,6 +1726,12 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
         if (config.onClippedTextCensus) {
             try { config.onClippedTextCensus(censusClippedText(container)); }
             catch { /* a census must never break a render */ }
+        }
+        if (config.onLayoutCensus) {
+            const report = config.onLayoutCensus;
+            import("./layoutCensus")
+                .then(m => { try { report(m.censusLayout(container)); } catch { /* never breaks a render */ } })
+                .catch(() => { /* a census must never break a render */ });
         }
         // AND IS EACH DOT AT ITS VALUE? Same contract again; it needs the rows, because the
         // only way to know a dot's value is to read it back through data-row-idx.

@@ -425,6 +425,10 @@ export type { CategoryColourCensus, CategoryColourCensusOptions } from "./catego
 // A logo that doesn't stand out from what is behind it gets a white plate (createChartHost's logoPlate, on by default). A host
 // that draws its own container calls it from "@bicharts/chart-host/logo-plate"; only the types are here, off the eager load.
 export type { LogoPlateOptions, LogoPlateReport } from "./logoPlate";
+// HOW DID THE DRAWING COME OUT? Cut and overlapping text, the share of the frame the marks use, and whether a few extreme marks
+// squeeze the rest, measured on the finished chart: numbers only. Through the host's onLayoutCensus, which loads it on first use,
+// or from "@bicharts/chart-host/layout-census" for a host that draws on its own; only its types are exported here.
+export type { LayoutCensus, LayoutCensusOptions } from "./layoutCensus";
 // IS EACH DOT DRAWN AT ITS VALUE? A force layout pushes a beeswarm's dots along both axes, so on a
 // dense column they drift off their values and pile against the band walls while the chart still
 // looks right. This reads each single-row dot back to its row, finds the value axis as the column a
