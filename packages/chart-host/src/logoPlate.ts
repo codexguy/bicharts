@@ -184,6 +184,17 @@ export function plateBox(logo: Box, frame: Box, texts: Box[]): Box {
     return { x: logo.x - px, y: logo.y - py, w: logo.w + 2 * px, h: logo.h + 2 * py };
 }
 
+/** The plate's outline: a rectangle with rounded corners, as polygon points. */
+export function platePoints(p: Box, rx: number, ry: number): string {
+    const ax = Math.min(rx, p.w / 2), ay = Math.min(ry, p.h / 2), out: string[] = [];
+    for (const [cx, cy, from] of [[p.x + p.w - ax, p.y + ay, -90], [p.x + p.w - ax, p.y + p.h - ay, 0], [p.x + ax, p.y + p.h - ay, 90], [p.x + ax, p.y + ay, 180]])
+        for (let d = 0; d <= 90; d += 15) {
+            const a = (from + d) * Math.PI / 180;
+            out.push(`${+(cx + ax * Math.cos(a)).toFixed(2)},${+(cy + ay * Math.sin(a)).toFixed(2)}`);
+        }
+    return out.join(" ");
+}
+
 const boxOf = (r: DOMRect): Box => ({ x: r.left, y: r.top, w: r.width, h: r.height });
 
 function plateUnder(el: SVGImageElement, picture: LogoPicture, container: Element, pageBg: string): boolean {
@@ -199,12 +210,12 @@ function plateUnder(el: SVGImageElement, picture: LogoPicture, container: Elemen
     const screen: Box = { x: drawn.x * m.a + m.e, y: drawn.y * m.d + m.f, w: drawn.w * m.a, h: drawn.h * m.d };
     const texts = Array.from(root.querySelectorAll("text")).map(t => boxOf(t.getBoundingClientRect())).filter(b => b.w > 0 && b.h > 0);
     const p = plateBox(screen, boxOf(root.getBoundingClientRect()), texts);
-    const r = el.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "rect");
-    const set = (k: string, v: number) => r.setAttribute(k, String(+v.toFixed(2)));
-    set("x", (p.x - m.e) / m.a); set("y", (p.y - m.f) / m.d); set("width", p.w / m.a); set("height", p.h / m.d);
-    set("rx", LOGO_PLATE_PAD.radius / m.a); set("ry", LOGO_PLATE_PAD.radius / m.d);
+    // A polygon and not a rect: a chart that updates its bars in place may ask for every rect it has, and would take this for one.
+    const r = el.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "polygon");
+    r.setAttribute("points", platePoints({ x: (p.x - m.e) / m.a, y: (p.y - m.f) / m.d, w: p.w / m.a, h: p.h / m.d },
+        LOGO_PLATE_PAD.radius / m.a, LOGO_PLATE_PAD.radius / m.d));
     r.setAttribute("class", LOGO_PLATE_CLASS);
-    // A style, so a chart's own rule for its rects doesn't repaint it.
+    // A style, so a chart's own rule for its shapes doesn't repaint it.
     r.setAttribute("style", "fill:#ffffff;fill-opacity:1;stroke:none;opacity:1;pointer-events:none");
     r.setAttribute("aria-hidden", "true");
     const tf = el.getAttribute("transform");

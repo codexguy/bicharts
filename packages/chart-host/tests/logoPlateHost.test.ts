@@ -47,9 +47,12 @@ describe("the plate in a chart", () => {
     it("on a dark page it sits right under the logo, white, and is no mark", async () => {
         const c = chart(h => logo(h));
         expect(await applyLogoPlates(c, { pageBg: "#1e1e1e", read })).toEqual({ logos: 1, plated: 1 });
-        const p = c.querySelector("image")!.previousElementSibling as SVGRectElement;
+        const p = c.querySelector("image")!.previousElementSibling as SVGPolygonElement;
         expect(p.getAttribute("class")).toBe(LOGO_PLATE_CLASS);
-        expect(["x", "y", "width", "height", "rx"].map(k => p.getAttribute(k))).toEqual(["452", "4", "136", "52", "4"]);
+        expect(p.tagName).toBe("polygon");               // never a rect: a chart may update every rect it has
+        const at = p.getAttribute("points")!.split(" ").map(q => q.split(",").map(Number)), xs = at.map(q => q[0]), ys = at.map(q => q[1]);
+        expect([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]).toEqual([452, 4, 588, 56]);
+        expect(at.some(([x, y]) => x < 453 && y < 5)).toBe(false);          // the corner is round
         expect(p.style.fill).toMatch(/#ffffff|rgb\(255, 255, 255\)/);
         expect(p.style.pointerEvents).toBe("none");
         expect(c.querySelector("image")!.outerHTML).toBe(logo(c.querySelector("image")!.getAttribute("href")!).replace(" >", ">"));
@@ -106,6 +109,26 @@ describe("createChartHost", () => {
         main.createChartHost(d, { data: DATA, code: CODE(LOGO), logoPlate: false, onLogoPlate: (r: any) => off.push(r) } as any).render();
         await new Promise(r => setTimeout(r, 50));
         expect(off).toEqual([]);
+    });
+});
+
+describe("a chart that redraws itself", () => {
+    // The header click of a generated table: it empties its container and draws again, and the host never hears of a render.
+    const CODE = (href: string) => `function render(c) { const draw = () => { c.innerHTML = '<svg width="600" height="400"><image href="${href}" x="460" y="10" width="120" height="40"></image></svg>'; }; draw(); c.addEventListener("click", draw); }`;
+    it("gets its plate pass again, once for each redraw, with nothing selected and no keyboard", async () => {
+        const seen: any[] = [], c = document.createElement("div");
+        document.body.appendChild(c);
+        const host = main.createChartHost(c, { data: { columns: [{ name: "a" }], rows: [["x"]] }, code: CODE(LOGO), onLogoPlate: (r: any) => seen.push(r) } as any);
+        host.render();
+        await vi.waitFor(() => expect(seen.length).toBe(1));
+        c.click();
+        await vi.waitFor(() => expect(seen.length).toBe(2));
+        await new Promise(r => setTimeout(r, 50));
+        expect(seen.length).toBe(2);
+        host.destroy();
+        c.innerHTML = "";
+        await new Promise(r => setTimeout(r, 20));
+        expect(seen.length).toBe(2);
     });
 });
 

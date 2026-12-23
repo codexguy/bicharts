@@ -1708,14 +1708,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
             catch { /* a census must never break a render */ }
         }
         // CAN THE LOGO BE SEEN? After every pass that moves the layout, and after the census: the plate is not a mark.
-        if (config.logoPlate !== false && container.querySelector('image[href^="data:image/"], image[*|href^="data:image/"]')) {
-            const named = typeof labelContrastOpts === "object" ? labelContrastOpts.pageBg : undefined;
-            const bg = named || (resolved as any).backgroundColor || (resolved as any).themeBg;
-            import("./logoPlate")
-                .then(m => m.applyLogoPlates(container, { pageBg: typeof bg === "string" && bg ? bg : undefined }))
-                .then(r => { try { config.onLogoPlate?.(r); } catch { /* never breaks a render */ } })
-                .catch(() => { /* a plate must never break a render */ });
-        }
+        plateLogos();
         // AND CAN THE CATEGORIES BE TOLD APART? Same contract: after every heal, counts only, measured over the page
         // background the chart was handed and at the dim level this host applies to a selection. Loaded on first use
         // and reported a tick later, so a host that does not ask for it pays nothing in its eager load; it measures the
@@ -1786,6 +1779,17 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
         } catch { /* a lasso that cannot install is a chart without one, never a render that failed */ }
     }
 
+    const LOGO = 'image[href^="data:image/"], image[*|href^="data:image/"]';
+    function plateLogos() {
+        if (destroyed || config.logoPlate === false || !container.querySelector(LOGO)) return;
+        const named = typeof labelContrastOpts === "object" ? labelContrastOpts.pageBg : undefined;
+        const bg = named || (resolved as any).backgroundColor || (resolved as any).themeBg;
+        import("./logoPlate")
+            .then(m => m.applyLogoPlates(container, { pageBg: typeof bg === "string" && bg ? bg : undefined }))
+            .then(r => { try { config.onLogoPlate?.(r); } catch { /* never breaks a render */ } })
+            .catch(() => { /* a plate must never break a render */ });
+    }
+
     // A CHART THAT REDRAWS ITSELF. A generated table re-sorts on a header click by calling its own
     // render(), which starts with container.replaceChildren(): the host's badge layer and every mark's selected class
     // went with it while the container kept its selection class, so every row dimmed and every badge disappeared. The
@@ -1797,6 +1801,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
     let notesHeld = (config.annotations ?? []).length > 0;
     const takesMarks = (n: Node) => n.nodeType === 1
         && (!!(n as Element).classList?.contains(MARK_CLASS) || !!(n as Element).querySelector?.(`.${MARK_CLASS}`));
+    const takesLogo = (n: Node) => n.nodeType === 1 && ((n as Element).matches(LOGO) || !!(n as Element).querySelector(LOGO));
     const lassoLost = () => !!lasso?.surface && !lasso.surface.isConnected;
     const repaintAfterChart = () => {
         if (destroyed) return;
@@ -1821,6 +1826,8 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
             const lost = focusTrack?.takeLost() ?? null;
             if (tookMarks && ((current && current.length) || notesHeld || lassoLost() || keyboard)) repaintAfterChart();
             else if (lost) keyboard?.refresh();
+            // The chart's logo went with it, and the plate behind the logo. The pass never removes a logo, so it can't start a loop.
+            if (records.some(r => Array.from(r.removedNodes).some(takesLogo))) plateLogos();
             if (lost) { try { restoreFocus(container, lost); } catch { /* focus is a courtesy on a chart already drawn */ } }
             selfRedraw?.takeRecords();
         });
