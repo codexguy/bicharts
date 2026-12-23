@@ -118,6 +118,10 @@ export type LLMColumnWithValue =
         modelDesc?: string,
         lowValue?: any,
         highValue?: any,
+        // The two above are each rounded away from the data to one leading digit, because the column holds the numbers of
+        // particular people, accounts or documents (recordNumbers.ts): the range is a size and neither end is a value of the
+        // column. Its average, median and sum are then absent. Set only when true.
+        boundsRounded?: boolean,
         avgValue?: any,
         medianValue?: any,
         distinctCount?: number,

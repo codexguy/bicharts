@@ -27,7 +27,8 @@ import { localizedYearWordIn } from "./vocab/calendarWords";
 import { coordinateAxisOfWords } from "./vocab/coordinates";
 import { readPeriodCode } from "./vocab/periodCodes";
 import { localizedIdentifierWordIn } from "./vocab/identifierWords";
-import { namesARecordNumber, namesACalendarCode, namesAPlaceCode, everyValueIsADay, isABareLongNumber } from "./recordNumbers";
+import { namesARecordNumber, namesAPerson, namesACalendarCode, namesAPlaceCode, everyValueIsADay, isABareLongNumber,
+    isASpacedLongNumber, holdsALongNumber, isACalendarDay, isASpanOfYears, boundsToOneDigit } from "./recordNumbers";
 import { maskSampleText } from "./sampleMask";
 import { collapseRepeatedAggPrefix, tellApartRepeatedNames, codeNeedsLegacyAggNames, englishAggAliasContradicted, englishImplicitAggNames, foldAccents, localizedHostAggHint } from "./aggregation";
 import { codeReadsColumn } from "./codeColumnReads";
@@ -645,6 +646,12 @@ export function classifyNumericValueNature(i: {
     return "Categorical";
 }
 
+/** A measure that counts its column (`Count of Customer ID`, `Anzahl von Kundennummer`) holds counts, not identifiers. */
+function countsItsValues(col: LLMColumnWithValue): boolean {
+    return /count/i.test(col.hostAggregation ?? "") || /^\s*(?:distinct|count|number\s+of)\b/i.test(col.name ?? "")
+        || localizedHostAggHint(col.name) === "count";
+}
+
 /**
  * THE MEASURE-INFERENCE VERDICT for one column - the one rule both the stats pass and inferredMeasureFlags use, so a
  * host that renders without profiling hands its code the same flags the shape carried. A column already a measure,
@@ -972,7 +979,10 @@ export class IndexedText implements IValueCollection {
         // Per column: how many distinct non-blank values, and the two of them when there are exactly two.
         const colDistinct: number[] = [];
         const colTwoValues: (readonly [string, string] | null)[] = [];
+        // The columns whose own numbers stay with the data (withholdNumbers).
+        const somebodys: { col: LLMColumnWithValue; distinct: number; nonblank: number }[] = [];
         for (const col of this._cols) {
+            const declaredMeasure = col.isMeasure;
             const vals = new Map<string, number>();
             const arr: any[] = [];
             let datalen = 0;
@@ -1111,7 +1121,7 @@ export class IndexedText implements IValueCollection {
                 if (nt) {
                     col.numericText = true;
                     col.numericTextUnit = nt.unit;
-                    if (pl >= 20 && !Array.from(vals.keys()).some(isABareLongNumber)) {
+                    if (pl >= 20 && !Array.from(vals.keys()).some(v => isABareLongNumber(v) || isASpacedLongNumber(v))) {
                         col.numericTextMin = nt.min;
                         col.numericTextMax = nt.max;
                     }
@@ -1188,6 +1198,10 @@ export class IndexedText implements IValueCollection {
                 col.dominantGeoRegionPct = undefined;
                 col.geoRegionCount = undefined;
             }
+
+            // Read after the promotion above, because a number nobody gave a role is judged as what it became, and applied
+            // after every pass below, because those measure the real values.
+            if (this.isSomebodysNumber(col, vals, declaredMeasure)) somebodys.push({ col, distinct: vals.size, nonblank });
 
             // Capture distinct value-set for the overlap pass (skip measures and
             // very high-cardinality / id-like columns — those never share usefully
@@ -1811,10 +1825,12 @@ export class IndexedText implements IValueCollection {
 
         this.applyScoreSeparation(colDistinct, colTwoValues);
 
-        this.applySeriesCompleteness(pl, locale, colValueSets);
+        this.applySeriesCompleteness(pl, locale, colValueSets, new Set(somebodys.map(s => s.col)));
 
         this.applyMeasurePersistence(locale, colValueSets);
 
+        // LAST, because every pass above measures the real values.
+        for (const s of somebodys) this.withholdNumbers(s.col, s.distinct, s.nonblank);
         this._statsAddedKeys = this._cols.map((c, i) => (c ? Object.keys(c).filter(k => !keysAtStart[i].has(k)) : []));
         this._computedStatsForLevel = privacyLevel;
         return this._cols;
@@ -1879,7 +1895,8 @@ export class IndexedText implements IValueCollection {
     //
     // The KEY is chosen from structure and name alone, identically at every privacy tier, so a
     // tighter tier changes what is withheld and never which series are described.
-    private applySeriesCompleteness(pl: number, locale: string | undefined, colValueSets: (Set<string> | null)[]): void {
+    private applySeriesCompleteness(pl: number, locale: string | undefined, colValueSets: (Set<string> | null)[],
+        withheld: ReadonlySet<LLMColumnWithValue>): void {
         // A second call at another tier re-measures; a descriptor from the last one must not survive it.
         for (const c of this._cols) if (c.seriesCompleteness !== undefined) delete c.seriesCompleteness;
         const temporal = this._cols
@@ -1892,8 +1909,8 @@ export class IndexedText implements IValueCollection {
         const sc = this._cols[si];
         const series = this._rows.map(r => this.STR(r[si]));
         // A value ships only where this column's values already would: a non-text column's top
-        // values at the detailed-stats tier, or a text column's safe short codes at that tier.
-        const includeNames = pl >= 20 && (sc.dataType !== "String" || Array.isArray(sc.safeDistinctValues));
+        // values at the detailed-stats tier (never somebody's numbers), or a text column's safe short codes at that tier.
+        const includeNames = pl >= 20 && (sc.dataType !== "String" ? !withheld.has(sc) : Array.isArray(sc.safeDistinctValues));
 
         for (const { c, i } of temporal) {
             const out = measureSeriesCompleteness({
@@ -1981,6 +1998,50 @@ export class IndexedText implements IValueCollection {
     private holdsRecordNumbers(col: LLMColumnWithValue, distinctValues: Iterable<string>): boolean {
         if (!isIdentifierName(col.name) && !namesARecordNumber(col.name)) return false;
         return col.dataType !== "DateTime" && !namesACalendarCode(col.name) && !everyValueIsADay(distinctValues);
+    }
+
+    /** Are this column's own numbers somebody's, so that they stay with the data? A flag, a year or a rating means something to
+     *  the reader of a chart and ships as it is; a customer, patient or phone number means one person. The name says so
+     *  (`Customer No`), or the name is a word for one person (`Employee`), or the values do: a category holding a number of
+     *  seven digits or more that is not a calendar day. A postal code is named like an identifier and is a place, and its name
+     *  has to say so as well, because any five digits read as a ZIP code. One-character codes identify nobody.
+     *
+     *  A MEASURE IS JUDGED BY ITS NAME ALONE. Revenue has seven digits too. A measure that counts identifiers holds counts. */
+    private isSomebodysNumber(col: LLMColumnWithValue, vals: Map<string, number>, boundAsMeasure: boolean): boolean {
+        const keys = Array.from(vals.keys(), v => String(v).trim());
+        if (!keys.some(v => v.length > 1)) return false;
+        if (col.geoKind && namesAPlaceCode(col.name)) return false;
+        if (this.holdsRecordNumbers(col, keys)) return !col.isMeasure || !countsItsValues(col);
+        const numeric = col.dataType === "Integer" || col.dataType === "Decimal";
+        // `Employee` with no role is inferred to be a measure when its numbers are long; bound as one, it is taken at its word.
+        if (!boundAsMeasure && (numeric || col.numericText) && namesAPerson(col.name) && !everyValueIsADay(keys)
+            && keys.every(v => /^\+?\d+$/.test(v))) return true;
+        return !col.isMeasure && numeric && keys.some(v => isABareLongNumber(v) && !isACalendarDay(v));
+    }
+
+    /** Take a column's own numbers off its profile: its common values, its percentiles (each picked from the column), its
+     *  median, and its average and sum (over one row, that row's number). The lowest and highest are rounded away from the data
+     *  to one digit (boundsRounded), which still says how long the numbers are; over a single value they say nothing and go too.
+     *  The counts still ship. A plain 1 to N is left its range: it is the row count said twice. */
+    private withholdNumbers(col: LLMColumnWithValue, distinct: number, nonblank: number): void {
+        delete col.topCategoryValues;
+        delete col.quantiles;
+        const low = col.lowValue, high = col.highValue;
+        const measured = typeof low === "number" && typeof high === "number";
+        if (measured && (low === 0 || low === 1) && distinct === nonblank && high - low + 1 === nonblank) return;
+        delete col.avgValue;
+        delete col.medianValue;
+        delete col.sum;
+        delete col.numericTextMin;
+        delete col.numericTextMax;
+        if (col.temporalCadence) delete col.temporalCadence.runBounds;
+        if (measured && distinct > 1) {
+            [col.lowValue, col.highValue] = boundsToOneDigit(low, high);
+            col.boundsRounded = true;
+        } else {
+            delete col.lowValue;
+            delete col.highValue;
+        }
     }
 
     private updateColumnStats20(pl: number, arr: any[], nonblank: number, sumval: number, col: LLMColumnWithValue, datalen: number, hastime: boolean, minval: any, maxval: any, prec: number, vals: Map<string, number>, locale?: string) {
@@ -2104,8 +2165,12 @@ export class IndexedText implements IValueCollection {
                     // A numbered list is the one pattern whose labels are not known words: it is read from the shape alone,
                     // and under an identifier's name "1 - Marlow" is a person's number and name. The scales and the calendars
                     // still ship there, because every label of theirs came from a known list.
-                    const recordNumbers = this.holdsRecordNumbers(col, allDistinctRaw);
-                    if (detection !== null && !(recordNumbers && detection.pattern === "numeric_rank_prefix")) {
+                    const recordNumbers = this.holdsRecordNumbers(col, allDistinctRaw) || namesAPerson(col.name);
+                    // A phone number in the label ("1 - (555) 010-1234") is somebody's under any name; a day or a school year is not.
+                    const listedNames = recordNumbers || allDistinctRaw.some(v => holdsALongNumber(v
+                        .replace(/^\s*\p{Nd}+\s*[.)-]\s*/u, "")
+                        .replace(/\S+/gu, w => isACalendarDay(w) || isASpanOfYears(w) ? "" : w)));
+                    if (detection !== null && !(listedNames && detection.pattern === "numeric_rank_prefix")) {
                         col.ordinalPattern = detection.pattern;
                         col.orderedDomain = detection.orderedDomain;
                     } else if (col.dataType === "String") {
@@ -2198,21 +2263,6 @@ export class IndexedText implements IValueCollection {
                     }
                 }
             }
-        }
-
-        // AN IDENTIFIER'S OWN VALUES STAY WITH THE DATA. The top values of a number are shipped as they are because a flag,
-        // a year or a rating means something to the reader of the chart; a customer or patient number means one person. The
-        // text path makes the same choice in safeDistinctValuesToShip. The quantiles go with them: p05 to p95 are picked from
-        // the column, so each is somebody's number too. The counts beside them (topCategories) still ship.
-        // Read here, after the place test, because a postal code is named like an identifier and is a place. The name has to
-        // say so as well: any five digits read as a ZIP code. One-character codes identify nobody. A measure is never one of
-        // these, whatever its name ends in: `Count of Customer ID` is a count.
-        if (!col.isMeasure && (col.topCategoryValues || col.quantiles)
-            && !(col.geoKind && namesAPlaceCode(col.name))
-            && this.holdsRecordNumbers(col, vals.keys())
-            && Array.from(vals.keys()).some(v => String(v).trim().length > 1)) {
-            delete col.topCategoryValues;
-            delete col.quantiles;
         }
     }
 

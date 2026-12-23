@@ -4,9 +4,8 @@
 // This is wider than isIdentifierName on purpose, and separate from it. That test also decides how a column is charted, so a
 // name it wrongly claims costs the reader a chart. A name wrongly claimed here costs five sample values.
 //
-// IT REACHES A CATEGORY ONLY. A plain number column called `Customer No` that no host has given a role is inferred to be a
-// measure, and a measure's lowest, highest, median and quantiles still ship. The names isIdentifierName knows are never
-// inferred to be measures.
+// A CATEGORY AND A MEASURE ALIKE. A customer number is as much somebody's when a host binds it as a value, sums it over one
+// row each, or gives it no role and it is inferred to be a measure. A COUNT of them is not one: `Count of Customer No`.
 //
 // The VALUES cannot answer the question. Any five digits read as a ZIP code, any six that start 19 or 20 and end 01 to 12
 // read as a year and month, and "one letter plus digits" is a machine or an employee. So a place or a calendar is let
@@ -47,6 +46,20 @@ export function namesARecordNumber(name: string): boolean {
     const last = words[words.length - 1];
     if (RECORD_NUMBER_WORDS.has(last)) return true;
     return NUMBER_WORDS.has(last) && words.length > 1 && RECORD_OWNER_WORDS.has(words[words.length - 2]);
+}
+
+/** One person, said with no number word beside it. A column called `Employee` holds a name, a code or a number, and each is
+ *  that person's. One person only: `Employees` is how many. A customer or a client is as often a company, whose short code
+ *  names a series in a chart, so those two need a number word beside them. */
+const PERSON_WORDS: ReadonlySet<string> = new Set([
+    "patient", "employee", "staff", "worker", "member", "person", "student", "guest", "tenant", "donor", "applicant",
+    "candidate", "participant", "beneficiary",
+]);
+
+/** Does the column's name end in the word for one person: `Employee`, `Assigned Patient`? */
+export function namesAPerson(name: string): boolean {
+    const words = nameWords(name ?? "");
+    return words.length > 0 && PERSON_WORDS.has(words[words.length - 1]);
 }
 
 /** Words that say "this column is a code" and not a code OF what. A ZIP word is left out: it is the what. */
@@ -110,6 +123,29 @@ export function holdsALongNumber(value: string): boolean {
 /** Nothing but seven digits or more, a leading plus allowed. `1,234,567` and `$1234567` are written as amounts and are not. */
 export function isABareLongNumber(value: string): boolean {
     return /^\+?\d{7,}$/.test(foldNumerals(value.trim()));
+}
+
+/** Seven digits or more with nothing but spaces between them: `555 010 1234`. In a language that groups thousands with a space
+ *  this is also how an amount is written, so it is asked only where the answer costs a range. */
+export function isASpacedLongNumber(value: string): boolean {
+    return /^\+?\d[\d\s]*$/.test(foldNumerals(value.trim())) && holdsALongNumber(value);
+}
+
+/** The lowest rounded down and the highest rounded up to one leading digit (30147, 48211 -> 30000, 50000). A range that says
+ *  how many digits the numbers have and is nobody's number. The lowest keeps its count of digits. */
+export function boundsToOneDigit(low: number, high: number): [number, number] {
+    const toward = (v: number, up: boolean): number => {
+        if (v === 0 || !Number.isFinite(v)) return v;
+        const size = Math.abs(v);
+        let unit = Math.pow(10, Math.floor(Math.log10(size)));
+        if (unit > size) unit /= 10;                       // a logarithm that landed one power high
+        else if (unit * 10 <= size) unit *= 10;            // or one low
+        const lead = size / unit;
+        // Up for a positive highest and a negative lowest, which are the ends away from zero.
+        const digits = up === v > 0 ? Math.ceil(lead) : Math.floor(lead);
+        return Math.sign(v) * Number((digits * unit).toPrecision(2));
+    };
+    return [toward(low, false), toward(high, true)];
 }
 
 /** Four numbers with dots between them, or the `::` of a shortened IPv6 address (`2001::1`). Tested apart from the digit
