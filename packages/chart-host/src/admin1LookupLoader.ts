@@ -3,7 +3,7 @@
 // it to the resolver. Until it arrives nothing resolves to a province, and province maps are simply not offered:
 // that is the designed fail-closed state, so a failed or slow load costs a map, never a chart.
 
-import { registerAdmin1Lookup, admin1LookupRegistered } from "@bicharts/shape-core";
+import { registerAdmin1Lookup, admin1LookupRegistered, countryHeaderRank } from "@bicharts/shape-core";
 
 /** Where the lookup is served, relative to the site origin. The file is cached for a year, so a rebuilt one needs a new
  *  URL to reach a reader who already has it: raise the query's number. The file name stays, for the builds already out. */
@@ -64,7 +64,8 @@ const PLACE_TOKENS = /(^|[^a-z])(city|cities|town|ville|stadt|ciudad|citta|cidad
 
 /**
  * Is the lookup worth loading for a table, judged from its profile? True when a column was profiled as a country or a
- * city, or when a dimension's name reads as a city or a first-level division. Takes plain column records, so a host
+ * city, or when a dimension's name reads as a country, a city or a first-level division. A country column with one country
+ * in it has no kind, and it is what a reader adds to settle a shared name ("Punjab"). Takes plain column records, so a host
  * passes its profile as is.
  */
 export function needsAdmin1Lookup(columns: ReadonlyArray<{ name?: string | null; geoKind?: string | null; isMeasure?: boolean | null }> | null | undefined): boolean {
@@ -74,7 +75,8 @@ export function needsAdmin1Lookup(columns: ReadonlyArray<{ name?: string | null;
         return kind.startsWith("country") || kind.startsWith("city");
     });
     if (geographic) return true;
-    return columns.some(c => !!c && !c.isMeasure && !!c.name && PLACE_TOKENS.test(c.name.replace(/[_-]+/g, " ")));
+    return columns.some(c => !!c && !c.isMeasure && !!c.name
+        && (PLACE_TOKENS.test(c.name.replace(/[_-]+/g, " ")) || (countryHeaderRank(c.name) > 0 && !/^\s*land(en)?\s*$/i.test(c.name))));
 }
 
 /** Forget an in-flight load. Tests only. */

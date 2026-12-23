@@ -101,6 +101,9 @@ describe("province signals", () => {
         expect(countryColumnIndex([col("Country"), col("Land", "country-name")])).toBe(1);
         expect(["País", "Pays", "HomeCountry", "country_name"].map(n => countryColumnIndex([col("State"), col(n)]))).toEqual([1, 1, 1, 1]);
         expect(countryColumnIndex([col("State"), col("Market"), col("Country Sales", undefined, true)])).toBe(-1);
+        // A header that only contains such a word never hides the real one.
+        expect(["Land Use", "Customer Pays", "Nation Rank", "Home Country"].map(n => countryColumnIndex([col("State"), col(n), col("Country")]))).toEqual([2, 2, 2, 2]);
+        expect(["Land Use", "Customer Pays"].map(n => countryColumnIndex([col("State"), col(n)]))).toEqual([-1, -1]);
         expect(countryColumnIndex([col("Country Area"), col("Sales", undefined, true)], 0)).toBe(-1);
         // A column of provinces headed "Country Area" is measured as provinces.
         registerAdmin1Lookup(DOC);

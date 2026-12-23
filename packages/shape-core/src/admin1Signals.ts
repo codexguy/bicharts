@@ -104,11 +104,22 @@ export interface ProvinceIsoColumn {
 
 const onlyUsOf = (ccs: Map<string, number>) => (ccs.size === 1 ? { onlyUs: ccs.has("US") } : {});
 
-/** Headers that say a column holds countries, in the languages whose word is common in Latin script. */
-const COUNTRY_HEADER = new Set("country countries nation pays pais land paese landen kraj zeme krajina drzava ulke negara orszag tara maa".split(" "));
+/** Words for "country" that mean it anywhere in a header, and words that mean it only alone: "Land Use" and "Customer Pays" hold none. */
+const COUNTRY_WORD = new Set(["country", "countries", "pais", "paises"]);
+const COUNTRY_WORD_ALONE = new Set("nation nations pays land paese paesi landen kraj zeme krajina drzava ulke negara orszag tara maa".split(" "));
+const HEADER_FILLER = new Set(["name", "code", "iso", "id"]);
+
+/** How surely a header says its column holds countries: 2 = the header is the word itself ("Country", "Land", "country_code"), 1 = it has a
+ *  word that means nothing else ("Home Country"), 0 = no. */
+export function countryHeaderRank(name: string | null | undefined): 0 | 1 | 2 {
+    const words = String(name ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()
+        .split(/[^a-z]+/).filter(w => w && !HEADER_FILLER.has(w));
+    if (words.length === 1 && (COUNTRY_WORD.has(words[0]) || COUNTRY_WORD_ALONE.has(words[0]))) return 2;
+    return words.some(w => COUNTRY_WORD.has(w)) ? 1 : 0;
+}
 
 /**
- * The column that says which country a row's place is in, or -1: the one profiled as a country, else the first one HEADED as one.
+ * The column that says which country a row's place is in, or -1: the one profiled as a country, else the one whose HEADER says so best.
  *
  * Detection wants two matching values before it calls a column countries, so "India" on every row gets no geo kind - and the reader who added
  * the column because Punjab lies in two countries was ignored. Used only to narrow a place's name. A value that isn't a country narrows
@@ -118,8 +129,9 @@ export function countryColumnIndex(cols: ReadonlyArray<{ name: string; geoKind?:
     const free = (i: number) => i !== skip && !cols[i].isMeasure;
     const kind = cols.findIndex((c, i) => free(i) && String(c.geoKind ?? "").startsWith("country"));
     if (kind >= 0) return kind;
-    const words = (n: string) => n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/);
-    return cols.findIndex((c, i) => free(i) && !c.geoKind && words(c.name).some(w => COUNTRY_HEADER.has(w)));
+    const headed = (rank: number) => cols.findIndex((c, i) => free(i) && !c.geoKind && countryHeaderRank(c.name) === rank);
+    const own = headed(2);
+    return own >= 0 ? own : headed(1);
 }
 
 /**
@@ -211,7 +223,7 @@ export function measureAdmin1Columns(
     const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
     const countryIdx = countryColumnIndex(cols);
     // A column only HEADED as countries is still measured when its values aren't all countries (a "Country Area" of provinces).
-    const isCountries = countryIdx >= 0 && ((cols[countryIdx].geoKind || "").startsWith("country") || rows.every(r => !str(r[countryIdx]) || countryIso2(str(r[countryIdx])) !== null));
+    const isCountries = countryIdx >= 0 && ((cols[countryIdx].geoKind || "").startsWith("country") || [...new Set(rows.map(r => str(r[countryIdx])))].every(v => !v || countryIso2(v) !== null));
     const countryFor = (row: ReadonlyArray<unknown>, i: number) => (countryIdx >= 0 && countryIdx !== i ? str(row[countryIdx]) || null : null);
 
     // How a column's values roll up as cities, by distinct (city, country) pair: the share that resolves to one province

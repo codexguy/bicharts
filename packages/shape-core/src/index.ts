@@ -140,7 +140,7 @@ export type { GeoRegion, GeoExtentSummary, CountryRegionSummary, RegionFrame } f
 export { registerAdmin1Lookup, admin1LookupRegistered, clearAdmin1LookupForTests, resolveCityAdmin1, admin1CodesForName, countryIso2, CITY_TIE_RATIO } from "./admin1Lookup";
 export type { Admin1LookupDoc, CityAdmin1Result } from "./admin1Lookup";
 export { provinceIdForAdmin1Code, provinceIdForIsoCode, isKnownProvinceId } from "./admin1Lookup";
-export { measureAdmin1Columns, countryColumnIndex, provinceIdForRow, buildProvinceIsoColumn, ADMIN1_MATCH_PCT, ADMIN1_MATCH_PCT_NAMED } from "./admin1Signals";
+export { measureAdmin1Columns, countryColumnIndex, countryHeaderRank, provinceIdForRow, buildProvinceIsoColumn, ADMIN1_MATCH_PCT, ADMIN1_MATCH_PCT_NAMED } from "./admin1Signals";
 export type { Admin1ColumnSignals, ProvinceIsoColumn, ProvinceSource } from "./admin1Signals";
 // Point geocoding — a COORDINATE for a row that has none (City+State / ZIP / State),
 // as opposed to geoDetector's polygon JOIN KEY. Cross-column by nature.

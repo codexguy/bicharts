@@ -52,6 +52,10 @@ describe("admin-1 lookup loader", () => {
         expect(needsAdmin1Lookup([{ name: "Country", geoKind: "country-name" }])).toBe(true);
         expect(needsAdmin1Lookup([{ name: "Town", geoKind: "city-name-world" }])).toBe(true);
         expect(needsAdmin1Lookup([{ name: "Province" }])).toBe(true);
+        // One country on every row leaves the column without a kind; its header is enough. A bare "Land" still isn't.
+        expect(needsAdmin1Lookup([{ name: "Region" }, { name: "Country" }])).toBe(true);
+        expect(needsAdmin1Lookup([{ name: "Region" }, { name: "Land" }])).toBe(false);
+        expect(needsAdmin1Lookup([{ name: "Region" }, { name: "Country Sales", isMeasure: true }])).toBe(false);
         // A sales "Region" (North / South) is not worth half a megabyte on its own; beside a country column it is.
         expect(needsAdmin1Lookup([{ name: "Sales_Region" }])).toBe(false);
         expect(needsAdmin1Lookup([{ name: "Region" }, { name: "Country", geoKind: "country-name" }])).toBe(true);
