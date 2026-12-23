@@ -609,6 +609,15 @@ const host = createChartHost(el, { code, data, d3, layoutPass });
 In React it is the `layoutPass` prop of `<BicChart>`. Build the pass once, at module scope or in a
 `useMemo`: a new function on every render is a new host config, and the chart is rebuilt.
 
+**A logo on a dark page.** A chart can carry a logo or another picture that was made for a white page.
+After every render the host compares the picture's own colors with the background it sits on, and when
+too much of it would be lost it draws a small white plate behind it. The picture itself is never
+changed, and a chart without one loads nothing extra. The page color is the one `labelContrast`'s
+`pageBg` names, else the chart's `backgroundColor` or `themeBg`. It is on by default: pass
+`logoPlate: false` to `createChartHost`, or the `logoPlate={false}` prop, to leave pictures as drawn.
+A host that draws charts itself can call `applyLogoPlates(container, { pageBg })` from
+`@bicharts/chart-host/logo-plate` after each render.
+
 ## Architecture — three layers, and why it matters if you contribute
 
 Read this before adding code. The package has **three** concerns, and they are independent.

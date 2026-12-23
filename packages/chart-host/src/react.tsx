@@ -87,6 +87,13 @@ export interface BicChartProps {
     restoreScroll?: ChartHostConfig["restoreScroll"];
     /** What the label-contrast pass did after each render - counts, for a page that logs. */
     onLabelContrast?: ChartHostConfig["onLabelContrast"];
+    /**
+     * A WHITE PLATE BEHIND A LOGO that doesn't stand out from the background it sits on. Default on; the logo itself is never
+     * changed. Pass `false` for a page that wants its pictures left as drawn. See createChartHost.
+     */
+    logoPlate?: ChartHostConfig["logoPlate"];
+    /** What the logo pass did after a render of a chart that carries a picture - counts, for a page that logs. */
+    onLogoPlate?: ChartHostConfig["onLogoPlate"];
     /** What the selection-glyph pass did after each paint, when `options.selectionGlyph` is set - counts, for a page
      *  that logs. The glyph itself, the dim level and the suppression fact ride the `options` prop. */
     onSelectionGlyphs?: ChartHostConfig["onSelectionGlyphs"];
@@ -256,7 +263,7 @@ export function BicChartGroup({ rows, columns, geo, point, destination, children
 }
 
 export function BicChart(props: BicChartProps) {
-    const { code, renderFn, options: pageOptions, d3, geoKind, viewState, zoomMemory, labelContrast, restoreScroll, onLabelContrast, onSelectionGlyphs, layoutPass,
+    const { code, renderFn, options: pageOptions, d3, geoKind, viewState, zoomMemory, labelContrast, restoreScroll, onLabelContrast, logoPlate, onLogoPlate, onSelectionGlyphs, layoutPass,
             onInvalidSentinel, builtForRows, onRowGrowth, id, filteredBy, respondsWith, onSelect, annotations, onAnnotationClick,
             className, style, selects, scopedBy, viewedBy, controls, ariaLabel } = props;
 
@@ -373,6 +380,8 @@ export function BicChart(props: BicChartProps) {
     onSelectRef.current = onSelect;
     const onLabelContrastRef = useRef(onLabelContrast);
     onLabelContrastRef.current = onLabelContrast;
+    const onLogoPlateRef = useRef(onLogoPlate);
+    onLogoPlateRef.current = onLogoPlate;
     const onSelectionGlyphsRef = useRef(onSelectionGlyphs);
     onSelectionGlyphsRef.current = onSelectionGlyphs;
     const onInvalidSentinelRef = useRef(onInvalidSentinel);
@@ -416,8 +425,9 @@ export function BicChart(props: BicChartProps) {
         controlsRef.current = ctl;
         const hostOptions = ctl ? { ...(optionsWithView ?? {}), ...ctl.options } : optionsWithView;
         const host = createChartHost(el, { code, renderFn, data, options: hostOptions, d3, geoKind, viewState, zoomMemory: zoomRef.current,
-                                           labelContrast, layoutPass, restoreScroll,
+                                           labelContrast, logoPlate, layoutPass, restoreScroll,
                                            onLabelContrast: r => onLabelContrastRef.current?.(r),
+                                           onLogoPlate: r => onLogoPlateRef.current?.(r),
                                            onSelectionGlyphs: r => onSelectionGlyphsRef.current?.(r),
                                            // A GETTER, not a wrapper: the host decides whether to
                                            // swallow the sentinel throw by whether this is SET, so
@@ -474,11 +484,11 @@ export function BicChart(props: BicChartProps) {
             host.destroy();
             hostRef.current = null;
         };
-        // labelContrast, layoutPass, restoreScroll and zoomMemory are HOST config, read once at creation, so changing one
+        // labelContrast, logoPlate, layoutPass, restoreScroll and zoomMemory are HOST config, read once at creation, so changing one
         // is a rebuild (cheap: the code identity is unchanged, only the config) rather than a silent no-op - a zoom
         // memory hook that arrives after mount would otherwise never be used (zoomMemory counts only as present or absent).
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [code, renderFn, d3, geoKind, labelContrast, layoutPass, restoreScroll, zoomOn, controls, lateData]);
+    }, [code, renderFn, d3, geoKind, labelContrast, logoPlate, layoutPass, restoreScroll, zoomOn, controls, lateData]);
 
     // No host yet and the data has just arrived (or the code changed while there was none): build now, before paint.
     useLayoutEffect(() => {
@@ -517,7 +527,7 @@ export function BicChart(props: BicChartProps) {
             if (bindingRef.current === b) bindingRef.current = null;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selects, code, renderFn, d3, geoKind, labelContrast, layoutPass, restoreScroll, zoomOn, controls, lateData]);
+    }, [selects, code, renderFn, d3, geoKind, labelContrast, logoPlate, layoutPass, restoreScroll, zoomOn, controls, lateData]);
 
     // LIVE RESTYLE — options change without recompiling (colour scale, aggregation,
     // animMaxIdealFrames, maxMapPoints…). This is the whole point of setOptions. Skipped when the
