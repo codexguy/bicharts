@@ -27,7 +27,7 @@ import { localizedYearWordIn } from "./vocab/calendarWords";
 import { coordinateAxisOfWords } from "./vocab/coordinates";
 import { readPeriodCode } from "./vocab/periodCodes";
 import { localizedIdentifierWordIn } from "./vocab/identifierWords";
-import { namesARecordNumber, namesAPerson, namesARate, namesANumberOrAChannel, namesACalendarCode, namesAPlaceCode, everyValueIsADay,
+import { namesARecordNumber, namesAPerson, namesARate, namesANumberOrAChannel, namesAnotherChannel, namesACalendarCode, namesAPlaceCode, everyValueIsADay,
     isABareLongNumber, mostlyLongNumbers, areOfficialNumbers, isAWholeNumber, isASpacedLongNumber, isACalendarDay,
     aListLabelHoldsANumber, boundsToOneDigit } from "./recordNumbers";
 import { maskSampleText } from "./sampleMask";
@@ -2009,8 +2009,12 @@ export class IndexedText implements IValueCollection {
      *
      *  A BOUND MEASURE NEEDS THE NAME TO SAY SO. Revenue has seven digits too, so its values never decide. A number nobody gave a
      *  role is also read by its values, which have to be a run of official numbers (areOfficialNumbers). A measure that counts
-     *  identifiers holds counts, one worked out per identifier holds amounts, and one split by phone or by policy
-     *  (`Sessions Mobile`) is a number of that kind only when its values are as long as one. */
+     *  identifiers holds counts, and one worked out per identifier holds amounts.
+     *
+     *  `Mobile`, `Phone` AND `Policy` ARE ALSO WAYS TO SPLIT A MEASURE. Long numbers make such a column somebody's in any role. Short
+     *  ones (an extension, or a month's sessions) are amounts when the column is bound as a measure, or when a numeric column for
+     *  another channel is beside it. A host hands over a category and a column nobody gave a role in the same words, so without
+     *  either sign the numbers stay with the data. */
     private isSomebodysNumber(col: LLMColumnWithValue, vals: Map<string, number>, boundAsMeasure: boolean): boolean {
         const numeric = col.dataType === "Integer" || col.dataType === "Decimal";
         const named = isIdentifierName(col.name) || namesARecordNumber(col.name);
@@ -2025,9 +2029,10 @@ export class IndexedText implements IValueCollection {
         if (!some(v => v.length > 1)) return false;
         if (col.geoKind && namesAPlaceCode(col.name)) return false;
         if (named && this.holdsRecordNumbers(col, vals.keys())) {
-            if (!col.isMeasure) return true;
-            if (countsItsValues(col) || namesARate(col.name)) return false;
-            return !namesANumberOrAChannel(col.name) || mostlyLongNumbers(vals.keys());
+            if (col.isMeasure && (countsItsValues(col) || namesARate(col.name))) return false;
+            if (!numeric || !namesANumberOrAChannel(col.name) || mostlyLongNumbers(vals.keys())) return true;
+            return !boundAsMeasure && !this._cols.some(c => c !== col && (c.dataType === "Integer" || c.dataType === "Decimal")
+                && namesAnotherChannel(c.name));
         }
         // A -1 or an `n/a` for an unknown person is not a reason to send the others; a percent or a decimal makes it an amount.
         if (person && !everyValueIsADay(vals.keys()) && !some(v => /\p{Nd}/u.test(v) && !isAWholeNumber(v))) return true;

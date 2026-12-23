@@ -39,14 +39,16 @@ const NUMBER_OR_CHANNEL_WORDS: ReadonlySet<string> = new Set(["policy", "phone",
 /** These are a person's or an account's number with no number word beside them. */
 const RECORD_NUMBER_WORDS: ReadonlySet<string> = new Set([
     "mrn", "ssn", "nino", "nif", "nie", "dni", "cpf", "cnpj", "pesel", "bsn", "ein", "npi", "iban", "passport", "matricule",
+    // one word in Finnish and Hungarian: a customer's, a phone's, an account's and an invoice's number
+    "asiakasnumero", "puhelinnumero", "tilinumero", "laskunumero", "ugyfelszam", "telefonszam", "szamlaszam",
     ...NUMBER_OR_CHANNEL_WORDS,
 ]);
 
 /** Phone in other languages, folded. Its own word comes last in some (`Kunde Telefon`) and first in others (`Teléfono del
  *  cliente`), so both ends of a name are read. */
 const PHONE_WORDS: ReadonlySet<string> = new Set([
-    "telefon", "telefoon", "telefono", "telefone", "telephone", "telepon", "puhelin", "movil", "celular", "cellulare", "handy",
-    "телефон", "τηλεφωνο", "هاتف", "الهاتف", "טלפון", "फोन", "โทรศัพท์", "전화", "电话", "電話", "手机", "携帯電話",
+    "telefon", "telefoon", "telefono", "telefone", "telephone", "telepon", "puhelin", "matkapuhelin", "movil", "celular", "cellulare",
+    "handy", "mobil", "mobiel", "mobiltelefon", "komorka", "tlf", "tel", "mob", "cellphone", "whatsapp", "телефон", "мобильныи", "τηλεφωνο", "هاتف", "الهاتف", "טלפון", "फोन", "โทรศัพท์", "전화", "电话", "電話", "手机", "携帯電話",
 ].map(w => foldName(w)));
 
 /** `N° client`, `Número de cliente`, `Numero fattura`: the number word first and the owner after it, in one. The owner in the
@@ -58,8 +60,8 @@ const NUMBER_FIRST = new RegExp("^(?:n|no|nº|nr|num|numero) (?:(?:de|du|da|do|d
     "telefone",
 ].join("|") + ")$");
 
-/** A name's words, with the marks folded away: `Téléphone` is `telephone`. */
-const foldedWords = (name: string): string[] => nameWords(foldName(name ?? ""));
+/** A name's words, with the marks folded away: `Téléphone` is `telephone`. `WhatsApp` is one word, not an app. */
+const foldedWords = (name: string): string[] => nameWords(foldName(name ?? "").replace(/whatsapp/gi, "whatsapp"));
 
 /** Does the column's name say its values are the numbers of particular people, accounts or documents? */
 export function namesARecordNumber(name: string): boolean {
@@ -72,17 +74,31 @@ export function namesARecordNumber(name: string): boolean {
     return NUMBER_FIRST.test(words.join(" ").replace(/['\u2019]/g, " "));
 }
 
-/** Does a measure's name end in a bare word that is as often a channel or a product as it is a number: `Mobile`, `Sales
- *  Phone`, `Premium Policy`? Its values then have to be long numbers before it is read as one (mostlyLongNumbers). */
+/** Does the name end in a bare word that is as often a channel or a product as it is a number: `Mobile`, `Sales Phone`,
+ *  `Premium Policy`? Its values, its role and the columns beside it then decide (IndexedText.isSomebodysNumber). */
 export function namesANumberOrAChannel(name: string): boolean {
     const words = foldedWords(name);
     return words.length > 0 && (NUMBER_OR_CHANNEL_WORDS.has(words[words.length - 1]) || PHONE_WORDS.has(words[words.length - 1])
         || PHONE_WORDS.has(words[0]));
 }
 
-/** An amount for each of something: `Orders per Customer No`. Not `by`, which also says who did it: `Created by Employee No`. */
+/** Channels that are nobody's number: a numeric column named for one says the table is split by channel, so the `Mobile` beside a
+ *  `Desktop` or the `Sales Phone` beside a `Sales Web` is an amount. The words above are left out: `Phone` and `Fax` side by side
+ *  are a contact list. */
+const OTHER_CHANNEL_WORDS: ReadonlySet<string> = new Set([
+    "desktop", "tablet", "laptop", "web", "website", "online", "app", "email", "chat", "sms", "store", "branch", "kiosk", "tv", "radio",
+    "print", "social",
+]);
+export function namesAnotherChannel(name: string): boolean {
+    const words = foldedWords(name);
+    return words.length > 0 && OTHER_CHANNEL_WORDS.has(words[words.length - 1]);
+}
+
+/** An amount for each of something, or by a channel: `Orders per Customer No`, `Calls by Phone`. Any other `by` can say who did
+ *  it: `Created by Employee No`. */
 export function namesARate(name: string): boolean {
-    return nameWords(name ?? "").indexOf("per") > 0;
+    const words = nameWords(name ?? ""), n = words.length;
+    return words.indexOf("per") > 0 || (n > 2 && words[n - 2] === "by" && NUMBER_OR_CHANNEL_WORDS.has(words[n - 1]));
 }
 
 /** One person, said with no number word beside it. A column called `Employee` holds a name, a code or a number, and each is

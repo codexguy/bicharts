@@ -138,6 +138,17 @@ describe("a column that is nobody's keeps its numbers", () => {
         expect(shape(mobile)).toEqual(shape(desktop));
         expect(mobile).toMatchObject({ lowValue: 2017, highValue: 2017 + (months - 1) * 31 });
     });
+    it("a measure split by channel that nobody gave a role, beside another channel", () => {
+        for (const [a, b] of [["Sessions Mobile", "Sessions Desktop"], ["Sales Phone", "Sales Web"], ["Phone", "Chat"]]) {
+            const t = new IndexedText();
+            t.dedupRows = false;
+            t.setColumns([a, b].map(name => ({ name, dataType: "Integer", isMeasure: false, isGrouping: false }) as any));
+            small.forEach((v, i) => t.addRow([v, v + 1000 + i]));
+            expect(t.getColumnsWithStats("30", "en-US")[0], a).toMatchObject({ lowValue: 2150, highValue: 3985 });
+        }
+        const alone = profile({ name: "Calls by Phone" }, small);
+        expect(alone).toMatchObject({ lowValue: 2150, highValue: 3985 });
+    });
     it("how many staff, with no role", () => {
         const c = profile({ name: "Staff" }, [12, 17, 22, 17, 12]);
         expect(c).toMatchObject({ lowValue: 12, highValue: 22 });
@@ -181,6 +192,33 @@ describe("a measure under a word that is a channel or a number holds long number
     it("a number word beside it needs no long value", () => {
         expect(profile({ name: "Policy No", measure: true }, NUMBERS).boundsRounded).toBe(true);
         expect(profile({ name: "Created by Employee No", measure: true }, NUMBERS).boundsRounded).toBe(true);
+    });
+});
+
+describe("extensions, bound as a category", () => {
+    // As a host declares them: a category and a column nobody gave a role look the same.
+    const declared = (names: string[], rows: (string | number)[][], level: string) => {
+        const t = new IndexedText();
+        t.dedupRows = false;
+        t.setColumns(names.map((name, i) => ({ name, dataType: typeof rows[0][i] === "string" ? "String" : "Integer", isMeasure: false, isGrouping: false }) as any));
+        rows.forEach(r => t.addRow(r));
+        return t.getColumnsWithStats(level, "en-US");
+    };
+    it.each(["Phone", "Mobile", "Telefon", "Handy", "Fax", "Tlf", "Puhelinnumero", "Asiakasnumero", "Desk Phone"])("%s", name => {
+        for (const level of ["20", "30"]) for (const base of [0, 500000]) for (const beside of ["Sales Rep", "Fax", "Floor", "WhatsApp"]) {
+            const values = NUMBERS.map(v => v + base);
+            const cols = declared([beside === name ? "Room" : beside, name], values.map((v, i) => [beside === "Sales Rep" ? `Rep ${i}` : 4000 + i * 37, v]), level);
+            const sent = said(cols);
+            for (const v of values) expect(sent.has(String(v)), `${level} ${beside} ${v}`).toBe(false);
+            expect(cols[1].boundsRounded).toBe(true);
+        }
+    });
+    it("eight digits, as a Danish or a Norwegian phone has", () => {
+        for (const name of ["Mobil", "Mobiltelefon", "Tlf.", "Tel", "Mob No", "WhatsApp", "Matkapuhelin", "Telefonszám", "Komórka", "Мобильный"]) {
+            const values = NUMBERS.map(v => 20000000 + v);
+            const sent = said(declared(["Sales Rep", name], values.map((v, i) => [`Rep ${i}`, v]), "30"));
+            for (const v of values) expect(sent.has(String(v)), `${name} ${v}`).toBe(false);
+        }
     });
 });
 
