@@ -27,7 +27,8 @@ import { localizedYearWordIn } from "./vocab/calendarWords";
 import { coordinateAxisOfWords } from "./vocab/coordinates";
 import { readPeriodCode } from "./vocab/periodCodes";
 import { localizedIdentifierWordIn } from "./vocab/identifierWords";
-import { namesARecordNumber, namesAPerson, namesARate, namesANumberOrAChannel, namesAnotherChannel, namesACalendarCode, namesAPlaceCode, everyValueIsADay,
+import { namesARecordNumber, namesAPerson, namesARate, namesANumberOrAChannel, namesAnotherChannel, namesASplitByChannel,
+    namesACalendarCode, namesAPlaceCode, everyValueIsADay,
     isABareLongNumber, mostlyLongNumbers, areOfficialNumbers, isAWholeNumber, isASpacedLongNumber, isACalendarDay,
     aListLabelHoldsANumber, boundsToOneDigit } from "./recordNumbers";
 import { maskSampleText } from "./sampleMask";
@@ -2012,8 +2013,8 @@ export class IndexedText implements IValueCollection {
      *  identifiers holds counts, and one worked out per identifier holds amounts.
      *
      *  `Mobile`, `Phone` AND `Policy` ARE ALSO WAYS TO SPLIT A MEASURE. Long numbers make such a column somebody's in any role. Short
-     *  ones (an extension, or a month's sessions) are amounts when the column is bound as a measure, or when a numeric column for
-     *  another channel is beside it. A host hands over a category and a column nobody gave a role in the same words, so without
+     *  ones (an extension, or a month's sessions) are amounts when the column is bound as a measure, when its name says it is split
+     *  that way (`Calls by Phone`), or when a numeric column for another channel is beside it. A host hands over a category and a column nobody gave a role in the same words, so without
      *  either sign the numbers stay with the data. */
     private isSomebodysNumber(col: LLMColumnWithValue, vals: Map<string, number>, boundAsMeasure: boolean): boolean {
         const numeric = col.dataType === "Integer" || col.dataType === "Decimal";
@@ -2031,8 +2032,8 @@ export class IndexedText implements IValueCollection {
         if (named && this.holdsRecordNumbers(col, vals.keys())) {
             if (col.isMeasure && (countsItsValues(col) || namesARate(col.name))) return false;
             if (!numeric || !namesANumberOrAChannel(col.name) || mostlyLongNumbers(vals.keys())) return true;
-            return !boundAsMeasure && !this._cols.some(c => c !== col && (c.dataType === "Integer" || c.dataType === "Decimal")
-                && namesAnotherChannel(c.name));
+            return !boundAsMeasure && !namesASplitByChannel(col.name) && !this._cols.some(c => c !== col
+                && (c.dataType === "Integer" || c.dataType === "Decimal") && namesAnotherChannel(c.name, col.name));
         }
         // A -1 or an `n/a` for an unknown person is not a reason to send the others; a percent or a decimal makes it an amount.
         if (person && !everyValueIsADay(vals.keys()) && !some(v => /\p{Nd}/u.test(v) && !isAWholeNumber(v))) return true;

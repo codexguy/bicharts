@@ -26,7 +26,7 @@ const RECORD_OWNER_WORDS: ReadonlySet<string> = new Set([
     "subscriber", "beneficiary", "supplier", "vendor", "badge",
     // accounts and official numbers
     "account", "acct", "card", "bank", "loan", "policy", "insurance", "tax", "vat", "nhs", "social", "security", "national",
-    "license", "licence", "registration", "passport", "phone", "telephone", "tel", "mobile", "cell", "fax",
+    "license", "licence", "registration", "passport", "phone", "telephone", "tel", "tlf", "mobile", "mob", "cell", "fax",
     // documents
     "record", "file", "case", "claim", "contract", "order", "po", "invoice", "inv", "bill", "receipt", "ticket", "booking",
     "reservation", "payment", "transaction", "check", "cheque", "document", "doc", "reference", "ref", "confirmation",
@@ -44,12 +44,18 @@ const RECORD_NUMBER_WORDS: ReadonlySet<string> = new Set([
     ...NUMBER_OR_CHANNEL_WORDS,
 ]);
 
-/** Phone in other languages, folded. Its own word comes last in some (`Kunde Telefon`) and first in others (`Teléfono del
- *  cliente`), so both ends of a name are read. */
+/** Phone in other languages, folded, read as a name's last word (`Kunde Telefon`). */
 const PHONE_WORDS: ReadonlySet<string> = new Set([
     "telefon", "telefoon", "telefono", "telefone", "telephone", "telepon", "puhelin", "matkapuhelin", "movil", "celular", "cellulare",
     "handy", "mobil", "mobiel", "mobiltelefon", "komorka", "tlf", "tel", "mob", "cellphone", "whatsapp", "телефон", "мобильныи", "τηλεφωνο", "هاتف", "الهاتف", "טלפון", "फोन", "โทรศัพท์", "전화", "电话", "電話", "手机", "携帯電話",
 ].map(w => foldName(w)));
+
+/** The ones a language puts first (`Teléfono del cliente`, `Телефон клиента`). A German `Telefon Umsatz` is an amount, and `Tel` is
+ *  also the start of a city. */
+const PHONE_WORDS_FIRST: ReadonlySet<string> = new Set([
+    "telefono", "telefone", "telephone", "telepon", "movil", "celular", "cellulare", "телефон", "τηλεφωνο", "هاتف", "الهاتف", "טלפון",
+].map(w => foldName(w)));
+const saysPhone = (words: readonly string[]): boolean => PHONE_WORDS.has(words[words.length - 1]) || PHONE_WORDS_FIRST.has(words[0]);
 
 /** `N° client`, `Número de cliente`, `Numero fattura`: the number word first and the owner after it, in one. The owner in the
  *  plural is a count (`Número de clientes`), and vocab/identifierWords.ts reads the languages whose number word is never one. */
@@ -69,7 +75,7 @@ export function namesARecordNumber(name: string): boolean {
     const words = foldedWords((name ?? "").replace(/#/g, " no "));
     if (words.length === 0) return false;
     const last = words[words.length - 1];
-    if (RECORD_NUMBER_WORDS.has(last) || PHONE_WORDS.has(last) || PHONE_WORDS.has(words[0])) return true;
+    if (RECORD_NUMBER_WORDS.has(last) || saysPhone(words)) return true;
     if (NUMBER_WORDS.has(last) && words.length > 1 && RECORD_OWNER_WORDS.has(words[words.length - 2])) return true;
     return NUMBER_FIRST.test(words.join(" ").replace(/['\u2019]/g, " "));
 }
@@ -78,27 +84,35 @@ export function namesARecordNumber(name: string): boolean {
  *  `Premium Policy`? Its values, its role and the columns beside it then decide (IndexedText.isSomebodysNumber). */
 export function namesANumberOrAChannel(name: string): boolean {
     const words = foldedWords(name);
-    return words.length > 0 && (NUMBER_OR_CHANNEL_WORDS.has(words[words.length - 1]) || PHONE_WORDS.has(words[words.length - 1])
-        || PHONE_WORDS.has(words[0]));
+    return words.length > 0 && (NUMBER_OR_CHANNEL_WORDS.has(words[words.length - 1]) || saysPhone(words));
 }
 
 /** Channels that are nobody's number: a numeric column named for one says the table is split by channel, so the `Mobile` beside a
- *  `Desktop` or the `Sales Phone` beside a `Sales Web` is an amount. The words above are left out: `Phone` and `Fax` side by side
- *  are a contact list. */
+ *  `Desktop` is an amount. The words above are left out: `Phone` and `Fax` side by side are a contact list. */
 const OTHER_CHANNEL_WORDS: ReadonlySet<string> = new Set([
-    "desktop", "tablet", "laptop", "web", "website", "online", "app", "email", "chat", "sms", "store", "branch", "kiosk", "tv", "radio",
-    "print", "social",
+    "desktop", "web", "website", "online", "app", "email", "chat", "sms", "tv", "radio", "print", "social",
 ]);
-export function namesAnotherChannel(name: string): boolean {
-    const words = foldedWords(name);
-    return words.length > 0 && OTHER_CHANNEL_WORDS.has(words[words.length - 1]);
+/** Channels that also have a number of their own, as a store in a directory or a laptop in a list of equipment does. */
+const NUMBERED_CHANNEL_WORDS: ReadonlySet<string> = new Set(["store", "branch", "kiosk", "tablet", "laptop"]);
+
+/** Does `other` say that `name` is one channel of several? A channel with a number of its own says so only when the two names start
+ *  the same way: `Sales Store` beside `Sales Phone`, and not `Store` beside `Phone`. */
+export function namesAnotherChannel(other: string, name: string): boolean {
+    const a = foldedWords(other), b = foldedWords(name), last = a.pop() ?? "";
+    b.pop();
+    return OTHER_CHANNEL_WORDS.has(last) || (NUMBERED_CHANNEL_WORDS.has(last) && a.length > 0 && a.join(" ") === b.join(" "));
 }
 
-/** An amount for each of something, or by a channel: `Orders per Customer No`, `Calls by Phone`. Any other `by` can say who did
- *  it: `Created by Employee No`. */
+/** An amount for each of something: `Orders per Customer No`. */
 export function namesARate(name: string): boolean {
+    return nameWords(name ?? "").indexOf("per") > 0;
+}
+
+/** An amount split by a channel: `Calls by Phone`. Its values still decide, because `Contact by Phone` can hold the phone number, and
+ *  any other `by` says who did it: `Created by Employee No`. */
+export function namesASplitByChannel(name: string): boolean {
     const words = nameWords(name ?? ""), n = words.length;
-    return words.indexOf("per") > 0 || (n > 2 && words[n - 2] === "by" && NUMBER_OR_CHANNEL_WORDS.has(words[n - 1]));
+    return n > 2 && words[n - 2] === "by" && NUMBER_OR_CHANNEL_WORDS.has(words[n - 1]);
 }
 
 /** One person, said with no number word beside it. A column called `Employee` holds a name, a code or a number, and each is

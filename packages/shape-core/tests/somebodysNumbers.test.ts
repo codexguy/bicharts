@@ -139,7 +139,7 @@ describe("a column that is nobody's keeps its numbers", () => {
         expect(mobile).toMatchObject({ lowValue: 2017, highValue: 2017 + (months - 1) * 31 });
     });
     it("a measure split by channel that nobody gave a role, beside another channel", () => {
-        for (const [a, b] of [["Sessions Mobile", "Sessions Desktop"], ["Sales Phone", "Sales Web"], ["Phone", "Chat"]]) {
+        for (const [a, b] of [["Sessions Mobile", "Sessions Desktop"], ["Sales Phone", "Sales Web"], ["Phone", "Chat"], ["Sales Phone", "Sales Store"]]) {
             const t = new IndexedText();
             t.dedupRows = false;
             t.setColumns([a, b].map(name => ({ name, dataType: "Integer", isMeasure: false, isGrouping: false }) as any));
@@ -156,7 +156,14 @@ describe("a column that is nobody's keeps its numbers", () => {
     });
     it("per is an amount for each, and by can be who did it", () => {
         expect(["Orders per Customer No", "Cost Per Patient ID"].every(namesARate)).toBe(true);
-        expect(["Per Customer No", "Created by Employee No", "Person No", "Performer ID"].some(namesARate)).toBe(false);
+        expect(["Per Customer No", "Created by Employee No", "Calls by Phone", "Person No", "Performer ID"].some(namesARate)).toBe(false);
+    });
+    it("a city, a company and a month's turnover, bound as measures in the millions", () => {
+        for (const name of ["Tel Aviv", "Tel Aviv Sales", "Mobil Umsatz", "Mobil 1 Sales", "Mob Revenue", "Telefon Umsatz"]) {
+            const c = profile({ name, measure: true }, small.map(v => v * 1000 + 17));
+            expect(c, name).toHaveProperty("avgValue");
+            expect(c, name).not.toHaveProperty("boundsRounded");
+        }
     });
 
     it("one-character codes under an identifier's name", () => {
@@ -211,6 +218,20 @@ describe("extensions, bound as a category", () => {
             const sent = said(cols);
             for (const v of values) expect(sent.has(String(v)), `${level} ${beside} ${v}`).toBe(false);
             expect(cols[1].boundsRounded).toBe(true);
+        }
+    });
+    it("beside a store, a branch or a laptop with a number of its own", () => {
+        for (const beside of ["Store", "Branch", "Kiosk", "Laptop", "Tablet", "Home Branch", "Web Store"]) for (const name of ["Phone", "Mobile"]) {
+            const rows = Array.from({ length: 40 }, (_, i) => [101 + i, 51615 + i * 137]);
+            const sent = said(declared([beside, name], rows, "30")[1]);
+            for (const [, v] of rows) expect(sent.has(String(v)), `${beside} ${name} ${v}`).toBe(false);
+        }
+    });
+    it("a phone number under a name that says how somebody was reached, in any role", () => {
+        const long = NUMBERS.map(v => 5550100000 + v);
+        for (const name of ["Contact by Phone", "Reached by Mobile", "Verified by Phone", "Order by Fax"]) for (const measure of [false, true]) {
+            const sent = said(profile({ name, measure }, long));
+            for (const v of long) expect(sent.has(String(v)), `${name} ${measure} ${v}`).toBe(false);
         }
     });
     it("eight digits, as a Danish or a Norwegian phone has", () => {
