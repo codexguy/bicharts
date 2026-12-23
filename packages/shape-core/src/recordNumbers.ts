@@ -4,6 +4,10 @@
 // This is wider than isIdentifierName on purpose, and separate from it. That test also decides how a column is charted, so a
 // name it wrongly claims costs the reader a chart. A name wrongly claimed here costs five sample values.
 //
+// IT REACHES A CATEGORY ONLY. A plain number column called `Customer No` that no host has given a role is inferred to be a
+// measure, and a measure's lowest, highest, median and quantiles still ship. The names isIdentifierName knows are never
+// inferred to be measures.
+//
 // The VALUES cannot answer the question. Any five digits read as a ZIP code, any six that start 19 or 20 and end 01 to 12
 // read as a year and month, and "one letter plus digits" is a machine or an employee. So a place or a calendar is let
 // through because its NAME says so, or because every value is a real day.

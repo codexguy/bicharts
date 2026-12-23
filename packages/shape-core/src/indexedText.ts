@@ -2098,7 +2098,11 @@ export class IndexedText implements IValueCollection {
                     // story. Pulls from ALL distinct values so a 5-pt Likert
                     // isn't missed when "Neutral" is the 6th most-common entry.
                     const detection = detectOrdinalDomain(allDistinctRaw, locale);
-                    if (detection !== null) {
+                    // A numbered list is the one pattern whose labels are not known words: it is read from the shape alone,
+                    // and under an identifier's name "1 - Marlow" is a person's number and name. The scales and the calendars
+                    // still ship there, because every label of theirs came from a known list.
+                    const recordNumbers = this.holdsRecordNumbers(col, allDistinctRaw);
+                    if (detection !== null && !(recordNumbers && detection.pattern === "numeric_rank_prefix")) {
                         col.ordinalPattern = detection.pattern;
                         col.orderedDomain = detection.orderedDomain;
                     } else if (col.dataType === "String") {
@@ -2109,7 +2113,7 @@ export class IndexedText implements IValueCollection {
                         // guessing labels it can't see (the freemium empty-filter
                         // bug, a production incident). Only for String columns — other
                         // dtypes already ship raw topCategoryValues above.
-                        const safe = safeDistinctValuesToShip(allDistinctRaw, this.holdsRecordNumbers(col, allDistinctRaw));
+                        const safe = safeDistinctValuesToShip(allDistinctRaw, recordNumbers);
                         if (safe !== null) {
                             col.safeDistinctValues = safe;
                         }

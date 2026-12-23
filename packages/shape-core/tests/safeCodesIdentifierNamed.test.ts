@@ -36,6 +36,33 @@ describe("an identifier-named column withholds its code values", () => {
     });
 });
 
+// A NUMBERED LIST IS READ AS A SCALE from its shape alone ("1 - Low", "2 - High"), and then ships every label in order. Under
+// an identifier's name the same shape is a number and the person it belongs to.
+describe("an identifier-named column withholds a numbered list", () => {
+    const domainFor = (name: string, values: string[]) => {
+        const t = new IndexedText();
+        t.dedupRows = false;
+        t.setColumns([
+            { name, dataType: "String", isMeasure: false, isGrouping: true } as any,
+            { name: "Amount", dataType: "Integer", isMeasure: true, isGrouping: false } as any,
+        ]);
+        values.forEach((v, i) => t.addRow([v, i + 1]));
+        const c = t.getColumnsWithStats("20")[0];
+        return { pattern: c.ordinalPattern, domain: c.orderedDomain, safe: c.safeDistinctValues };
+    };
+
+    it.each(["Employee ID", "Customer No"])("%s", name => {
+        expect(domainFor(name, ["1 - Marlow", "2 - Okafor", "3 - Lindqvist"]))
+            .toEqual({ pattern: undefined, domain: undefined, safe: undefined });
+    });
+
+    it("keeps it under any other name, and keeps a scale or a calendar under an identifier's", () => {
+        expect(domainFor("Priority", ["1 - Broken", "2 - Slow", "3 - Cosmetic"]).domain).toHaveLength(3);
+        expect(domainFor("Severity Code", ["Low", "Medium", "High"]).domain).toEqual(["Low", "Medium", "High"]);
+        expect(domainFor("Month Key", ["Jan", "Feb", "Mar", "Apr"]).domain).toEqual(["Jan", "Feb", "Mar", "Apr"]);
+    });
+});
+
 describe("a column not named for an identifier is unchanged", () => {
     it("ships its short codes", () => {
         expect(shippedFor("Machine", ["J-01", "J-02"])).toEqual(["J-01", "J-02"]);
