@@ -23,11 +23,16 @@ reader's name.
 ## What you need
 
 - **Node.js** 22 or later.
-- **A Fabric workspace where Fabric Apps is turned on.** Fabric Apps is a preview. Deploying needs a Fabric capacity
-  (a trial works), the tenant setting "Enable Fabric App Items (preview)" applied, and a region where Fabric Apps is
-  available. Microsoft's [overview](https://learn.microsoft.com/fabric/apps/overview) has the current list.
-- **The Global Revenue v2 model** published to that workspace. Its project and data are in
-  [`../fabric-app`](../fabric-app), and its README covers publishing and refreshing it with no gateway.
+- **A Fabric workspace where Fabric Apps is turned on,** in which you're a Contributor, Member or Admin. It needs the
+  tenant setting "Enable Fabric App Items (preview)" and a region where Fabric Apps is available; Microsoft keeps
+  [the list of what's missing by region](https://learn.microsoft.com/fabric/admin/region-availability).
+- **A Fabric capacity** (a trial works). Power BI Pro alone can also publish Fabric Apps, but there the app's own
+  database can only be PostgreSQL, up to 1 GB, and this app keeps its notes and scenarios in a SQL database. Microsoft's
+  [licensing page](https://learn.microsoft.com/fabric/apps/licensing) has the limits.
+- **The Global Revenue v2 model** in a workspace on a Fabric or Power BI capacity, with Read and Build permission on it.
+  Its project and data are in [`../fabric-app`](../fabric-app), and its README covers publishing and refreshing it with
+  no gateway.
+- **The tenant setting "Semantic Model Execute Queries REST API"** turned on, so the app can query the model.
 - **The Azure CLI**, signed in (`az login`), so the template's `fabric-app-data` command can query the model.
 
 You don't need a RegiaBI account to build, run or deploy this app. The charts are ordinary source files in
