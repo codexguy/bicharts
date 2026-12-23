@@ -13,11 +13,15 @@
 import { normalizePlaceName, countryIso3, ISO2_TO_ISO3 } from "./geoCountryNames";
 import { countryRegion, type GeoRegion } from "./geoExtent";
 
+/** Marks a province name that counts only when the row names its country: Malta's Victoria, a town of 7,000, would
+ *  otherwise make Australia's ambiguous. normalizePlaceName never leaves a "~", so no plain value can match a marked key. */
+const WITH_COUNTRY = "~";
+
 /** The hosted document, as served. */
 export interface Admin1LookupDoc {
     version: number;
     cities: string;   // "key|cc|admin1|popK|lat|lon|alt;alt|provinceId" per line
-    admin1: string;   // "cc.admin1|key|alt;alt" per line
+    admin1: string;   // "cc.admin1|key|alt;alt" per line; a key written "~key" counts only beside its country
     crosswalk?: string; // "cc.admin1|provinceId" per line: the province most of that code's cities sit in
     centers?: string;   // "provinceId|lon|lat" per line: where a bubble map places a province with no city
 }
@@ -90,7 +94,7 @@ export function registerAdmin1Lookup(doc: Admin1LookupDoc): { cities: number; ad
     for (const line of doc.admin1.split("\n")) {
         const f = line.split("|");
         if (f.length < 2 || !f[0].includes(".")) continue;
-        admin1ByCode.set(f[0], f[1]);
+        admin1ByCode.set(f[0], f[1].startsWith(WITH_COUNTRY) ? f[1].slice(1) : f[1]);
         addA(f[1], f[0]);
         for (const alt of (f[2] || "").split(";")) addA(alt, f[0]);
         admin1Count++;
@@ -178,9 +182,11 @@ export function resolveCityAdmin1(
 /** The GeoNames first-level codes ("FR.11") a province NAME can mean, narrowed by country when given. */
 export function admin1CodesForName(name: string | null | undefined, country?: string | null): string[] {
     if (!state.lookup || !name) return [];
-    const codes = state.lookup.admin1ByKey.get(normalizePlaceName(String(name))) ?? [];
+    const key = normalizePlaceName(String(name));
+    const codes = state.lookup.admin1ByKey.get(key) ?? [];
     const cc = country ? countryIso2(country) : null;
-    return cc ? codes.filter(c => c.startsWith(cc + ".")) : [...codes];
+    if (!cc) return [...codes];
+    return [...codes, ...(state.lookup.admin1ByKey.get(WITH_COUNTRY + key) ?? [])].filter(c => c.startsWith(cc + "."));
 }
 
 /** The province id (the drawn polygon's id) a GeoNames first-level code maps to, or null when its cities spread over

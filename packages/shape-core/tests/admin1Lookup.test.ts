@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import {
     registerAdmin1Lookup, admin1LookupRegistered, clearAdmin1LookupForTests, resolveCityAdmin1, admin1CodesForName,
-    countryIso2, CITY_TIE_RATIO, type Admin1LookupDoc,
+    countryIso2, CITY_TIE_RATIO, resolveProvinceValue, type Admin1LookupDoc,
 } from "../src/admin1Lookup";
 
 // A small lookup in the hosted document's own format: the rows are real GeoNames
@@ -108,5 +108,18 @@ describe("one registry per page", () => {
         expect(b.resolveCityAdmin1("Lyon")).toMatchObject({ status: "resolved", code: "FR.84" });
         b.clearAdmin1LookupForTests();
         expect(a.admin1LookupRegistered()).toBe(false);
+    });
+});
+
+describe("a name written for its country only", () => {
+    const doc = { version: 2235, cities: "", admin1: "AU.07|victoria|\nMT.46|~victoria|~vitoria", crosswalk: "AU.07|AU-VIC\nMT.46|MT-45" };
+    it("places beside its country, and leaves the plain name to the other province", () => {
+        clearAdmin1LookupForTests();
+        registerAdmin1Lookup(doc);
+        expect(resolveProvinceValue("Victoria")).toEqual({ status: "resolved", provinceId: "AU-VIC" });
+        expect(resolveProvinceValue("Victoria", { country: "Australia" })).toEqual({ status: "resolved", provinceId: "AU-VIC" });
+        expect(resolveProvinceValue("Victoria", { country: "Malta" })).toEqual({ status: "resolved", provinceId: "MT-45" });
+        expect(resolveProvinceValue("Vitoria")).toEqual({ status: "unmatched" });
+        clearAdmin1LookupForTests();
     });
 });

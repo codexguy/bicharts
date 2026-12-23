@@ -8,7 +8,7 @@ describe("admin-1 lookup loader", () => {
     beforeEach(() => { clearAdmin1LookupForTests(); resetAdmin1LookupLoaderForTests(); });
 
     it("serves the lookup from a versioned path", () => {
-        expect(ADMIN1_LOOKUP_PATH).toBe("/geo/admin1-lookup.v1.json");
+        expect(ADMIN1_LOOKUP_PATH).toBe("/geo/admin1-lookup.v1.json?v=2");
     });
 
     it("fetches, registers and logs once; a second call needs no fetch", async () => {
