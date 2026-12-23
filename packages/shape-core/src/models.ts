@@ -588,6 +588,9 @@ export type LLMColumnWithValue =
         admin1RollupPct?: number
         admin1RegionCount?: number
         admin1CountryCount?: number
+        // Sent only when that count is 1: is the one country the United States? A US table has the USA maps, so the North America
+        // province map leaves it to them; Canada or Mexico alone has no map of its own. Absent (an older client) = not known.
+        admin1OnlyUs?: boolean
     }
 
 // Raw setting/viewport/shape state shipped on every Generate. Server's

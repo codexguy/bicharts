@@ -27,6 +27,8 @@ export interface Admin1ColumnSignals {
     rollupPct?: number;
     regionCount?: number;
     countryCount?: number;
+    /** Whether the one country is the United States; absent when there are several. See admin1OnlyUs in models.ts. */
+    onlyUs?: boolean;
     dominantRegion?: string;
     dominantRegionPct?: number;
 }
@@ -99,6 +101,8 @@ export interface ProvinceIsoColumn {
      *  gives them, in row order. One division spelled two ways is one; cities rolled into a province are never counted. */
     shared?: Record<string, string[]>;
 }
+
+const onlyUsOf = (ccs: Map<string, number>) => (ccs.size === 1 ? { onlyUs: ccs.has("US") } : {});
 
 /** Headers that say a column holds countries, in the languages whose word is common in Latin script. */
 const COUNTRY_HEADER = new Set("country countries nation pays pais land paese landen kraj zeme krajina drzava ulke negara orszag tara maa".split(" "));
@@ -231,7 +235,7 @@ export function measureAdmin1Columns(
             ccs.set(r.cc, (ccs.get(r.cc) || 0) + p.rows);
         });
         return {
-            signals: { rollupPct: round1(100 * resolved / pairs.size), regionCount: pids.size, countryCount: ccs.size, ...regionSummary(ccs) },
+            signals: { rollupPct: round1(100 * resolved / pairs.size), regionCount: pids.size, countryCount: ccs.size, ...onlyUsOf(ccs), ...regionSummary(ccs) },
             cityPct: 100 * known / pairs.size, distinct: pairs.size,
         };
     };
@@ -298,6 +302,7 @@ export function measureAdmin1Columns(
             ambiguous: !useCode && nameAmbiguous / distinct.size > 0.15 ? true : undefined,
             regionCount: pids.size,
             countryCount: ccs.size,
+            ...onlyUsOf(ccs),
             ...regionSummary(ccs),
         });
     });

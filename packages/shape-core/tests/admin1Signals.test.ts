@@ -88,6 +88,15 @@ describe("province signals", () => {
         expect(measureAdmin1Columns([col("City", "city-name"), col("Country")], [["Springfield", "US"], ["Paris", "US"]]).get(0)!.rollupPct).toBe(50);
     });
 
+    it("says whether a table's one country is the United States, and nothing when there are several", () => {
+        registerAdmin1Lookup(DOC);
+        const cities = (...names: string[]) => measureAdmin1Columns([col("City", "city-name")], names.map(n => [n])).get(0)!;
+        expect(cities("Munich", "Berlin")).toMatchObject({ countryCount: 1, onlyUs: false });
+        expect(measureAdmin1Columns([col("City", "city-name"), col("Country")], [["Paris", "US"]]).get(0)).toMatchObject({ countryCount: 1, onlyUs: true });
+        expect("onlyUs" in cities("Munich", "Lyon")).toBe(false);
+        expect(measureAdmin1Columns([col("State")], [["Bavaria"], ["Berlin"], ["Nowhere"]]).get(0)).toMatchObject({ countryCount: 1, onlyUs: false });
+    });
+
     it("finds the country column by its kind, then by its header, and never the places' own", () => {
         expect(countryColumnIndex([col("Country"), col("Land", "country-name")])).toBe(1);
         expect(["País", "Pays", "HomeCountry", "country_name"].map(n => countryColumnIndex([col("State"), col(n)]))).toEqual([1, 1, 1, 1]);

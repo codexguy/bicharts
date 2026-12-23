@@ -1210,6 +1210,7 @@ export class IndexedText implements IValueCollection {
             if (sig.rollupPct !== undefined) c.admin1RollupPct = sig.rollupPct;
             if (sig.regionCount !== undefined) c.admin1RegionCount = sig.regionCount;
             if (sig.countryCount !== undefined) c.admin1CountryCount = sig.countryCount;
+            if (sig.onlyUs !== undefined) c.admin1OnlyUs = sig.onlyUs; else delete c.admin1OnlyUs;
             if (sig.dominantRegion) { c.dominantGeoRegion = sig.dominantRegion; c.dominantGeoRegionPct = sig.dominantRegionPct; }
         });
 
