@@ -39,7 +39,7 @@ describe("the ZIP-3 polygon and point tables cover the same regions", () => {
             .toEqual([]);
     });
 
-    it("both are the full 896 the source shapefile carries", () => {
+    it("both are the full 896 the Census file carries", () => {
         expect(polyIds.size).toBe(896);
         expect(pointIds.size).toBe(896);
     });

@@ -58,14 +58,31 @@ const bbox = (ring) => {
     return [x0, y0, x1, y1];
 };
 
-// One representative point per feature: the first vertex of its largest exterior ring.
-// Enough to decide containment, because ZIP-3 regions do not interleave at vertex level.
+/** A point strictly inside a ring: the middle of its widest run along a line that passes between two vertices. A vertex won't do:
+ *  an enclave's border IS the hole's edge, so its vertices sit on the ring being tested and can fall either way. */
+function innerPoint(ring) {
+    const ys = [...new Set(ring.map((p) => p[1]))].sort((a, b) => a - b);
+    let best = null;
+    for (const at of [0.5, 0.25, 0.75]) {
+        const i = Math.min(ys.length - 2, Math.floor((ys.length - 1) * at));
+        const y = (ys[i] + ys[i + 1]) / 2, xs = [];
+        for (let k = 0; k + 1 < ring.length; k++) {
+            const [x0, y0] = ring[k], [x1, y1] = ring[k + 1];
+            if ((y0 > y) !== (y1 > y)) xs.push(x0 + ((y - y0) * (x1 - x0)) / (y1 - y0));
+        }
+        xs.sort((a, b) => a - b);
+        for (let k = 0; k + 1 < xs.length; k += 2) if (!best || xs[k + 1] - xs[k] > best.w) best = { w: xs[k + 1] - xs[k], p: [(xs[k] + xs[k + 1]) / 2, y] };
+    }
+    return best?.p ?? null;
+}
+
+// One inner point for EVERY part of every feature: an enclave can be the smaller part of an area that also lies elsewhere.
 const reps = [];
 for (const f of geo.features) {
     const g = f.geometry, co = g?.coordinates;
     const exts = g?.type === "Polygon" ? (co?.[0] ? [co[0]] : [])
         : g?.type === "MultiPolygon" ? co.map((p) => p[0]).filter(Boolean) : [];
-    if (exts.length) reps.push([f.id, exts.reduce((a, b) => (b.length > a.length ? b : a))[0]]);
+    for (const r of exts) { const p = innerPoint(r); if (p) reps.push([f.id, p]); }
 }
 
 let kept = 0, dropped = 0, coordsDropped = 0;
