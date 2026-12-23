@@ -111,4 +111,5 @@ courtesy: city and administrative coordinates come from [GeoNames](https://www.g
 under **CC BY 4.0**, and that attribution must travel with any redistribution — including an
 application that bundles these packages. It is in [NOTICE](NOTICE) and in a banner comment at
 the top of every built file, so keeping either satisfies it. Country polygons (Natural Earth)
-and US state/ZIP boundaries (US Census/TIGER) are public domain.
+are public domain. US state and ZIP boundaries come from the U.S. Census Bureau, which asks to be
+acknowledged as the source.

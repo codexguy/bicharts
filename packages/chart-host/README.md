@@ -662,7 +662,8 @@ courtesy: city and administrative-region coordinates come from
 [GeoNames](https://www.geonames.org/) under **CC BY 4.0**, which requires attribution to travel
 with any redistribution — including an application that bundles this package. The credit is in
 `NOTICE` and in a banner comment at the top of every built file, so keeping either satisfies it.
-Country polygons (Natural Earth) and US state/ZIP boundaries (US Census/TIGER) are public domain.
+Country polygons (Natural Earth) are public domain. US state and ZIP boundaries come from the U.S.
+Census Bureau, which asks to be acknowledged as the source.
 
 If your build strips comments and you do not ship `NOTICE`, reproduce this line somewhere a
 recipient can find it:

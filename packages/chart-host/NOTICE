@@ -41,9 +41,11 @@ License: Public domain. Natural Earth asks — but does not require — that it 
 --------------------------------------------------------------------------------
 3. United States state and ZIP-prefix boundaries
 --------------------------------------------------------------------------------
-Source:  US Census Bureau / TIGER cartographic boundary files (states, DC and
-         territories; 3-digit ZCTA prefixes), via the us-atlas distribution.
-License: Public domain (a work of the US federal government).
+Source:  U.S. Census Bureau cartographic boundary files. States, DC and
+         territories: via the us-atlas distribution. 3-digit ZIP areas: built
+         from the 2020 ZCTA file (cb_2020_us_zcta520_500k).
+License: Works of the US federal government, free to use with acknowledgement
+         of the U.S. Census Bureau as the source.
 
 --------------------------------------------------------------------------------
 4. Country flags
