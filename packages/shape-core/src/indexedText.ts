@@ -28,7 +28,7 @@ import { coordinateAxisOfWords } from "./vocab/coordinates";
 import { readPeriodCode } from "./vocab/periodCodes";
 import { localizedIdentifierWordIn } from "./vocab/identifierWords";
 import { namesARecordNumber, namesAPerson, namesARate, namesANumberOrAChannel, namesAnotherChannel, namesASplitByChannel,
-    namesACalendarCode, namesAPlaceCode, everyValueIsADay,
+    namesABirthDate, namesACalendarCode, namesAPlaceCode, everyValueIsADay,
     isABareLongNumber, mostlyLongNumbers, areOfficialNumbers, isAWholeNumber, isASpacedLongNumber, isACalendarDay,
     aListLabelHoldsANumber, boundsToOneDigit } from "./recordNumbers";
 import { maskSampleText } from "./sampleMask";
@@ -779,6 +779,8 @@ export class IndexedText implements IValueCollection {
     // object, not its name or position: setColumns may rename a column (the doubled-prefix
     // collapse) and a later setColumns brings new objects, which are rightly not declared.
     private _declaredDimensions: WeakSet<LLMColumnWithValue> = new WeakSet();
+    // The columns whose own numbers the last stats pass kept with the data (withholdNumbers), so a sample row masks them too.
+    private _withheldCols: Set<LLMColumnWithValue> = new Set();
     // inferredMeasureFlags() result; null until asked and again whenever rows, columns or declarations change.
     private _inferredMeasureFlags: readonly boolean[] | null = null;
     // Each column's own fields as the host set them, taken just before the first stats pass wrote to it, and the keys
@@ -1203,7 +1205,7 @@ export class IndexedText implements IValueCollection {
 
             // Read after the promotion above, because a number nobody gave a role is judged as what it became, and applied
             // after every pass below, because those measure the real values.
-            if (this.isSomebodysNumber(col, vals, declaredMeasure)) somebodys.push({ col, distinct: vals.size, nonblank });
+            if (this.isSomebodysNumber(col, vals, declaredMeasure) || this.isABirthDate(col, vals)) somebodys.push({ col, distinct: vals.size, nonblank });
 
             // Capture distinct value-set for the overlap pass (skip measures and
             // very high-cardinality / id-like columns — those never share usefully
@@ -1832,7 +1834,7 @@ export class IndexedText implements IValueCollection {
         this.applyMeasurePersistence(locale, colValueSets);
 
         // LAST, because every pass above measures the real values.
-        for (const s of somebodys) this.withholdNumbers(s.col, s.distinct, s.nonblank);
+        this._withheldCols = new Set(somebodys.filter(s => this.withholdNumbers(s.col, s.distinct, s.nonblank)).map(s => s.col));
         this._statsAddedKeys = this._cols.map((c, i) => (c ? Object.keys(c).filter(k => !keysAtStart[i].has(k)) : []));
         this._computedStatsForLevel = privacyLevel;
         return this._cols;
@@ -2042,29 +2044,47 @@ export class IndexedText implements IValueCollection {
             : some(v => isABareLongNumber(v) && !isACalendarDay(v));
     }
 
+    /** A column of dates of birth, as dates or as whole numbers written year first (19840312). */
+    private isABirthDate(col: LLMColumnWithValue, vals: Map<string, number>): boolean {
+        if (!namesABirthDate(col.name)) return false;
+        return col.dataType === "DateTime" || (col.dataType === "Integer" && everyValueIsADay(vals.keys()));
+    }
+
+    /** The year of a date, read from the day the host meant (wholeDayIso). */
+    private yearOf(v: unknown): number | null {
+        const d = v instanceof Date ? v : (typeof v === "string" ? (parseDateStable(v) ?? new Date(v)) : new Date(v as any));
+        return isNaN(d.getTime()) ? null : Number((this.wholeDayIso(d) ?? d.toISOString()).split("-", 1)[0]);
+    }
+
     /** Take a column's own numbers off its profile: its common values, its percentiles (each picked from the column), its
      *  median, and its average and sum (over one row, that row's number). The lowest and highest are rounded away from the data
      *  to one digit (boundsRounded), which still says how long the numbers are; over a single value they say nothing and go too.
-     *  The counts still ship. A plain 1 to N is left its range: it is the row count said twice. */
-    private withholdNumbers(col: LLMColumnWithValue, distinct: number, nonblank: number): void {
+     *  A date of birth's lowest and highest become the first and the last day of their years.
+     *  The counts still ship. A plain 1 to N is left its range: it is the row count said twice, and the answer is then false. */
+    private withholdNumbers(col: LLMColumnWithValue, distinct: number, nonblank: number): boolean {
         delete col.topCategoryValues;
         delete col.quantiles;
         const low = col.lowValue, high = col.highValue;
         const measured = typeof low === "number" && typeof high === "number";
-        if (measured && (low === 0 || low === 1) && distinct === nonblank && high - low + 1 === nonblank) return;
+        if (measured && (low === 0 || low === 1) && distinct === nonblank && high - low + 1 === nonblank) return false;
         delete col.avgValue;
         delete col.medianValue;
         delete col.sum;
         delete col.numericTextMin;
         delete col.numericTextMax;
         if (col.temporalCadence) delete col.temporalCadence.runBounds;
+        const years = col.dataType === "DateTime" ? [this.yearOf(low), this.yearOf(high)] : [];
         if (measured && distinct > 1) {
             [col.lowValue, col.highValue] = boundsToOneDigit(low, high);
+            col.boundsRounded = true;
+        } else if (years[0] && years[1] && distinct > 1) {
+            [col.lowValue, col.highValue] = [`${years[0]}-01-01T00:00:00.000Z`, `${years[1]}-12-31T00:00:00.000Z`];
             col.boundsRounded = true;
         } else {
             delete col.lowValue;
             delete col.highValue;
         }
+        return true;
     }
 
     private updateColumnStats20(pl: number, arr: any[], nonblank: number, sumval: number, col: LLMColumnWithValue, datalen: number, hastime: boolean, minval: any, maxval: any, prec: number, vals: Map<string, number>, locale?: string) {
@@ -2442,6 +2462,11 @@ export class IndexedText implements IValueCollection {
         return maskSampleText(input, GET_RANDOM);
     }
 
+    /** One of somebody's numbers for a sample row: other digits, as many of them. A leading zero would make it shorter. */
+    private obfuscateNumber(input: string): string {
+        return maskSampleText(input, GET_RANDOM, { keepLength: true }).replace(/^(-?)0(?=\d)/, (_m, sign) => sign + (/^-?1/.test(input) ? "2" : "1"));
+    }
+
     public toObjectArray(): Record<string, any>[] {
         const english = this.liveEnglishAliases();
         return this._rows.map(row => {
@@ -2471,6 +2496,12 @@ export class IndexedText implements IValueCollection {
         let len = forSample ? 4000 : 10000000;
         const strMap: Map<string, string> = new Map<string, string>();
         const wallClock = this.wallClockColumnIndexes();
+        // Which columns hold somebody's numbers is the stats pass's finding. Asked for a sample before one ran, take it here and
+        // let the next request measure again, with its own level and locale.
+        if (forSample && this._computedStatsForLevel === null) {
+            this.getColumnsWithStats("30");
+            this._computedStatsForLevel = null;
+        }
 
         for (const r of this._rows) {
             const obj = {};
@@ -2478,7 +2509,16 @@ export class IndexedText implements IValueCollection {
                 const col = this._cols[c];
                 let v = r[c];
                 if (this.STR(v) != "") {
-                    if (forSample && col.dataType == "String") {
+                    if (forSample && this._withheldCols.has(col) && col.dataType == "DateTime") {
+                        const year = this.yearOf(v);
+                        v = year ? `${year}-01-01T00:00:00.000Z` : null;
+                    } else if (forSample && this._withheldCols.has(col) && typeof v === "number" && namesABirthDate(col.name)) {
+                        v = Math.floor(v / 10000) * 10000 + 101;
+                    } else if (forSample && this._withheldCols.has(col) && typeof v === "number") {
+                        const key = `#${v}`;
+                        if (!strMap.has(key)) strMap.set(key, this.obfuscateNumber(String(v)));
+                        v = strMap.get(key);
+                    } else if (forSample && col.dataType == "String") {
                         if (strMap.has(v)) {
                             v = strMap.get(v);
                         } else {

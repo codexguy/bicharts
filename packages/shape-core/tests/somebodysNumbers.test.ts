@@ -398,6 +398,92 @@ describe("a person's number written with decoration", () => {
     });
 });
 
+describe("a sample row masks the numbers the profile keeps back", () => {
+    const PHONES = NUMBERS.map((_, i) => 5550130147 + i * 911);
+    const table = (cols: [string, boolean, (i: number) => unknown][]) => {
+        const t = new IndexedText();
+        t.dedupRows = false;
+        t.setColumns(cols.map(([name, measure, v]) => ({ name, dataType: typeof v(0) === "string" ? "String" : "Integer", isMeasure: measure, isGrouping: !measure } as any)));
+        NUMBERS.forEach((_, i) => t.addRow(cols.map(c => c[2](i))));
+        return t;
+    };
+    const cells = (csv: string) => csv.split(/\r?\n/).map(r => r.split(","));
+    const COLS: [string, boolean, (i: number) => unknown][] = [
+        ["Region", false, i => `R${i % 3}`], ["Phone No", false, i => PHONES[i]], ["Customer No", true, i => NUMBERS[i]], ["Units", true, i => 700 + i], ["Row No", false, i => i + 1],
+    ];
+    it.each([[true], [false]])("with the profile measured first: %s", async measured => {
+        const t = table(COLS);
+        if (measured) t.getColumnsWithStats("30", "en-US");
+        const rows = cells(await t.getCSVAsync(true));
+        expect(rows.length).toBe(NUMBERS.length);
+        rows.forEach((r, i) => {
+            expect(r[1]).toMatch(/^[1-9]\d{9}$/);
+            expect(r[2]).toMatch(/^[1-9]\d{4}$/);
+            expect([r[3], r[4]]).toEqual([String(700 + i), String(i + 1)]);
+        });
+        for (const v of [...PHONES, ...NUMBERS]) expect(rows.flat()).not.toContain(String(v));
+    });
+    it("one number is one mask, and the chart's own rows keep the number", async () => {
+        const t = table([["Phone No", false, i => PHONES[i % 2]], ["Units", true, i => 700 + i]]);
+        t.getColumnsWithStats("30", "en-US");
+        expect(new Set(cells(await t.getCSVAsync(true)).map(r => r[0])).size).toBe(2);
+        expect(cells(await t.getCSVAsync(false))[0][0]).toBe(String(PHONES[0]));
+    });
+    it("a sample taken first doesn't fix the level or the language of the profile", async () => {
+        const t = table(COLS);
+        await t.getCSVAsync(true);
+        expect(t.getColumnsWithStats("10", "en-US")[3]).toEqual(table(COLS).getColumnsWithStats("10", "en-US")[3]);
+    });
+});
+
+describe("of a date of birth, the year alone leaves", () => {
+    const DAYS = ["1951-08-23", "1962-03-14", "1962-03-14", "1978-11-05", "1984-02-29", "1990-07-19", "2003-12-30"];
+    const table = (name: string, value: (day: string) => unknown, dataType = "DateTime", days = DAYS) => {
+        const t = new IndexedText();
+        t.dedupRows = false;
+        t.setColumns([{ name, dataType, isMeasure: false, isGrouping: true } as any, { name: "Visits", dataType: "Integer", isMeasure: true, isGrouping: false } as any]);
+        days.forEach((d, i) => t.addRow([value(d), 40 + i]));
+        return t;
+    };
+    const local = (d: string) => { const [y, m, n] = d.split("-").map(Number); return new Date(y, m - 1, n); };
+    it.each([
+        "Date of Birth", "DOB", "PatientBirthDate", "birth_date", "Birthday", "Geburtsdatum", "Date de naissance", "Fecha de nacimiento", "Data di nascita",
+        "Födelsedatum", "Fødselsdato", "Data urodzenia", "Doğum tarihi", "Дата рождения", "生年月日", "생년월일",
+    ])("%s", async name => {
+        const t = table(name, local);
+        const c = t.getColumnsWithStats("30", "en-US")[0];
+        expect(c).toMatchObject({ lowValue: "1951-01-01T00:00:00.000Z", highValue: "2003-12-31T00:00:00.000Z", boundsRounded: true, distinctCount: 6 });
+        const sample = await t.getCSVAsync(true);
+        for (const d of DAYS) {
+            expect(JSON.stringify(c)).not.toContain(d);
+            expect(sample).not.toContain(d);
+            expect(sample).toContain(`${d.slice(0, 4)}-01-01T00:00:00.000Z`);
+        }
+        expect(await t.getCSVAsync(false)).toContain("1962-03-14T00:00:00.000Z");
+    });
+    it("written as a whole number", async () => {
+        const t = table("DOB", d => Number(d.replace(/-/g, "")), "Integer");
+        const c = t.getColumnsWithStats("30", "en-US")[0], sample = await t.getCSVAsync(true);
+        for (const d of DAYS.map(x => x.replace(/-/g, ""))) {
+            expect(said(c).has(d)).toBe(false);
+            expect(sample).not.toContain(d);
+        }
+        expect(sample).toContain("19620101");
+    });
+    it("with a time of day, or for one person", () => {
+        const c = table("Date of Birth", d => new Date(`${d}T07:45:00Z`)).getColumnsWithStats("30", "en-US")[0];
+        for (const d of DAYS) expect(JSON.stringify(c)).not.toContain(d);
+        const one = table("Date of Birth", local, "DateTime", ["1962-03-14", "1962-03-14"]).getColumnsWithStats("30", "en-US")[0];
+        expect(JSON.stringify(one)).not.toContain("1962");
+    });
+    it("any other date, and a year of birth, are sent as they were", async () => {
+        const t = table("Order Date", local);
+        expect(t.getColumnsWithStats("30", "en-US")[0]).toMatchObject({ lowValue: "1951-08-23T00:00:00.000Z", highValue: "2003-12-30T00:00:00.000Z" });
+        expect(await t.getCSVAsync(true)).toContain("1962-03-14T00:00:00.000Z");
+        expect(table("Birth Year", d => Number(d.slice(0, 4)), "Integer").getColumnsWithStats("30", "en-US")[0]).toMatchObject({ lowValue: 1951, highValue: 2003 });
+    });
+});
+
 describe("boundsToOneDigit", () => {
     it.each([
         [30147, 48211, 30000, 50000], [1, 9, 1, 9], [0, 7, 0, 7], [10, 99, 10, 100], [1000, 1000000, 1000, 1000000],

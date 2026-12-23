@@ -87,6 +87,20 @@ export function namesANumberOrAChannel(name: string): boolean {
     return words.length > 0 && (NUMBER_OR_CHANNEL_WORDS.has(words[words.length - 1]) || saysPhone(words));
 }
 
+// A DATE OF BIRTH IS ONE PERSON'S, as their number is: with a town or a job beside it, it says who they are. The year alone does
+// not, and it is what a chart of ages needs, so the year is what leaves. The name decides, and only for a column of dates.
+const BIRTH_WORDS: ReadonlySet<string> = new Set([
+    "birth", "birthdate", "birthday", "bday", "dob", "born", "geburtsdatum", "geburtstag", "geburt", "geboren", "naissance", "nacimiento", "nascimento",
+    "nascita", "geboortedatum", "geboorte", "verjaardag", "fodelsedatum", "fodelsedag", "fodselsdato", "fodselsdag", "fødselsdato", "fødselsdag",
+    "syntymaaika", "syntymapaiva", "urodzenia", "narozeni", "narodenia", "rodenja", "rodjenja", "rođenja", "szuletesi", "szuletesnap", "nasterii", "dogum",
+    "lahir", "рождения", "народження", "γεννησης", "לידה", "الميلاد", "जन्म", "जन्मतिथि", "วันเกิด", "生年月日", "誕生日", "出生日期", "生日", "생년월일", "생일",
+].map(w => foldName(w).toLowerCase()));
+
+/** Does the name say the column holds dates of birth: `Date of Birth`, `DOB`, `PatientBirthDate`, `Geburtsdatum`? */
+export function namesABirthDate(name: string): boolean {
+    return foldedWords(name).some(w => BIRTH_WORDS.has(w));
+}
+
 /** Channels that are nobody's number: a numeric column named for one says the table is split by channel, so the `Mobile` beside a
  *  `Desktop` is an amount. The words above are left out: `Phone` and `Fax` side by side are a contact list. */
 const OTHER_CHANNEL_WORDS: ReadonlySet<string> = new Set([

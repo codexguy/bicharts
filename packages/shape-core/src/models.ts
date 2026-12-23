@@ -120,7 +120,8 @@ export type LLMColumnWithValue =
         highValue?: any,
         // The two above are each rounded away from the data to one leading digit, because the column holds the numbers of
         // particular people, accounts or documents (recordNumbers.ts). The range is a size: an end equals a value of the column
-        // only where that value was round already. Its average, median and sum are then absent. Set only when true.
+        // only where that value was round already. Its average, median and sum are then absent. For dates of birth the two are the
+        // first and the last day of their years. Set only when true.
         boundsRounded?: boolean,
         avgValue?: any,
         medianValue?: any,
