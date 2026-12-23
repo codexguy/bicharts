@@ -25,7 +25,7 @@ chart, and no regeneration.
 | Node | 20 or later, for the one bundling step (esbuild) |
 | An MCP-capable client | Claude Code, Claude Desktop, Cursor, and so on |
 | A BIC **trial or paid** account | `generate_chart` and `list_eligible_charts` both need one. `assess_data_shape` needs no account: it runs locally and never calls the backend |
-| Credits | `generate_chart` costs about 3 credits a chart. `list_eligible_charts` is free within a generous hourly allowance |
+| Credits | With our hosted models, `generate_chart` is charged for the tokens it uses, and its reply shows how many credits that was. `list_eligible_charts` is free within a generous hourly allowance |
 
 ---
 
