@@ -355,7 +355,7 @@ export {
     viewportFields, maxNonMeasureCardinality, credentialFields, resolveFetchVersion, fetchFields, capabilityFields,
     retryFields, leafCardinalityField, dataCompletenessFields, qualifyOrderOf, qualifyOrderField, QUALIFY_ORDER_LABELS,
     shortlistIsStale, offeredShortlistFor,
-    valuesWithheldWholeField, VALUES_WITHHELD_SENT_CAP, VALUES_WITHHELD_PRIVACY_FLOOR,
+    valuesWithheldWholeField,
 } from "./wireBuild";
 export type {
     ViewportFields, CredentialFields, FetchRequest, FetchFields, CapabilityFields, RetryFields, QualifyOrder,

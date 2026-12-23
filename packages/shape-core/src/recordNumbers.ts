@@ -15,6 +15,7 @@
 import { nameWords } from "./nameReader";
 import { ZIP_NAME_TOKENS, COUNTY_NAME_TOKENS } from "./geoDetector";
 import { DATE_LEVEL_NAMES } from "./vocab/dateLevels";
+import { foldNumerals } from "./numberText";
 
 const NUMBER_WORDS: ReadonlySet<string> = new Set(["number", "no", "nr", "num", "nbr", "nº", "n°"]);
 
@@ -77,6 +78,13 @@ export function namesAPlaceCode(name: string): boolean {
     return thing !== null && (ZIP_NAME_TOKENS.has(thing) || COUNTY_NAME_TOKENS.has(thing) || thing === "postalcode");
 }
 
+/** Does this day exist, in a year from 1900 to 2099? */
+function isARealDay(y: number, mo: number, d: number): boolean {
+    if (y < 1900 || y > 2099) return false;
+    const day = new Date(Date.UTC(y, mo - 1, d));
+    return day.getUTCMonth() === mo - 1 && day.getUTCDate() === d;
+}
+
 /** Is EVERY value a real day written as eight digits (20240131)? A column of those is a calendar under any name, and in any
  *  language. Every value is read, and the day has to exist, because one that does not makes it a run of numbers. */
 export function everyValueIsADay(values: Iterable<string>): boolean {
@@ -84,10 +92,52 @@ export function everyValueIsADay(values: Iterable<string>): boolean {
     for (const raw of values) {
         const m = /^((?:19|20)\d{2})(\d{2})(\d{2})$/.exec(String(raw ?? "").trim());
         if (!m) return false;
-        const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-        const day = new Date(Date.UTC(y, mo - 1, d));
-        if (day.getUTCMonth() !== mo - 1 || day.getUTCDate() !== d) return false;
+        if (!isARealDay(Number(m[1]), Number(m[2]), Number(m[3]))) return false;
         n++;
     }
     return n >= 2;
+}
+
+// A LONG NUMBER IS SOMEBODY'S, WHATEVER THE COLUMN IS CALLED. A local phone number has seven digits; account, customer and
+// tax numbers have more. A machine, a week, a size or a five-digit ZIP code has fewer.
+const LONG_NUMBER_DIGITS = 7;
+
+/** Seven digits or more anywhere in the value, with or without marks between them: `5550101234`, `555-0101`, `10001-1234`. */
+export function holdsALongNumber(value: string): boolean {
+    return (value.match(/\p{Nd}/gu) ?? []).length >= LONG_NUMBER_DIGITS;
+}
+
+/** Nothing but seven digits or more, a leading plus allowed. `1,234,567` and `$1234567` are written as amounts and are not. */
+export function isABareLongNumber(value: string): boolean {
+    return /^\+?\d{7,}$/.test(foldNumerals(value.trim()));
+}
+
+/** Four numbers with dots between them, or the `::` of a shortened IPv6 address (`2001::1`). Tested apart from the digit
+ *  count, because `10.0.0.10` has only six. */
+export function holdsAnIpAddress(value: string): boolean {
+    return value.includes("::") || /(?:^|[^\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])/.test(foldNumerals(value));
+}
+
+const YEAR_FIRST_DAY = /^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})$/;
+const YEAR_LAST_DAY = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4})$/;
+
+/** Is the value one real day from 1900 to 2099, written with digits: `20240131`, `2024-01-31`, `31.01.2024`, `1/31/2024`? With
+ *  the year last, either order of day and month is accepted. */
+export function isACalendarDay(value: string): boolean {
+    const s = foldNumerals(value.trim());
+    const compact = /^(\d{4})(\d{2})(\d{2})$/.exec(s);
+    if (compact) return isARealDay(Number(compact[1]), Number(compact[2]), Number(compact[3]));
+    const first = YEAR_FIRST_DAY.exec(s);
+    if (first) return isARealDay(Number(first[1]), Number(first[3]), Number(first[4]));
+    const last = YEAR_LAST_DAY.exec(s);
+    if (!last) return false;
+    const [a, b, y] = [Number(last[1]), Number(last[3]), Number(last[4])];
+    return isARealDay(y, a, b) || isARealDay(y, b, a);
+}
+
+/** Two years from 1900 to 2099, the second later than the first: a school or fiscal year (`2024/2025`), a decade
+ *  (`1990-1999`). It has eight digits and is a span of time. */
+export function isASpanOfYears(value: string): boolean {
+    const m = /^((?:19|20)\d{2})[-/\u2013]((?:19|20)\d{2})$/.exec(foldNumerals(value.trim()));
+    return m !== null && Number(m[2]) > Number(m[1]);
 }

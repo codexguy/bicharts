@@ -172,7 +172,8 @@ export type LLMColumnWithValue =
         //   numericTextUnit: "percent" | "currency:<ISO 4217 code>" (e.g. "currency:INR") | "plain".
         //   numericTextMin / numericTextMax: the smallest and largest parsed number, as written (12.5 for "12.5%").
         // The flag and unit are opaque to every source value and ship at every privacy tier; the range is values, so it
-        // rides the pl >= 20 gate lowValue / highValue ride.
+        // rides the pl >= 20 gate lowValue / highValue ride. It is absent at every tier when any value is a bare run of seven
+        // digits or more ("5550101234"), because the smallest and largest of those are somebody's numbers.
         numericText?: boolean,
         numericTextUnit?: string,
         numericTextMin?: number,
@@ -627,10 +628,10 @@ export type LLMClientHints =
         rowsFilteredOut?: number,
         // VALUES A CUT ERASED WHOLE: for each low-cardinality non-measure column, the values seen ONLY in
         // rows the host withheld (a row cap), so the reader and the model can be told "no rows for X were
-        // loaded". Sent only beside dataComplete false, and only when exact. `values` travels only at
-        // privacy level >= 20 (where actual values ship); below it, the column and the count alone.
+        // loaded". Sent only beside dataComplete false, and only when exact. The column and the count
+        // alone, at every privacy level: the values themselves are never sent.
         // ABSENT MEANS NONE KNOWN, never "none withheld". Built by valuesWithheldWholeField.
-        valuesWithheldWhole?: { column: string; count: number; values?: string[] }[],
+        valuesWithheldWhole?: { column: string; count: number }[],
         randomSeed?: number,
         favorTitle?: string,           // "", "1", "0"
         legendPlacement?: string,      // "", "outside", "inside"

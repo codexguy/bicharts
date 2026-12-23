@@ -38,6 +38,7 @@ import { localizedCycleIn, localizedYearWordIn } from "./vocab/calendarWords";
 import { periodCodeSeries } from "./vocab/periodCodes";
 import { foldLatin } from "./knownNameKey";
 import { stripDiacritics } from "./diacritics";
+import { holdsALongNumber, holdsAnIpAddress, isACalendarDay, isASpanOfYears } from "./recordNumbers";
 
 type OrdinalPattern = {
     name: string;
@@ -514,6 +515,9 @@ export type OrdinalDetectionResult = {
 //       flagged — since alpha-only tokens must instead come from the allowlist.
 //       Not accepted in a column NAMED for an identifier (ID, EmployeeId,
 //       Kundennummer), where the same shape is a person's or an account's number.
+//       Not accepted in ANY column for a value with seven digits or more (a phone,
+//       an account, a ZIP+4) unless it is a real calendar day or a span of
+//       years, nor for an IP address. See recordNumbers.ts.
 const MAX_SAFE_DISTINCT = 15;
 const MAX_CODE_LEN = 10;
 
@@ -543,6 +547,8 @@ function isCodeStructured(raw: string): boolean {
     if (s.length === 0 || s.length > MAX_CODE_LEN) return false;
     const letters = (s.match(/\p{L}/gu) || []).length;
     if (letters > 1) return false;                 // ≤ 1 letter
+    if (holdsAnIpAddress(s)) return false;
+    if (holdsALongNumber(s) && !isACalendarDay(s) && !isASpanOfYears(s)) return false;
     return /\p{Nd}/u.test(s);                       // ≥ 1 digit
 }
 

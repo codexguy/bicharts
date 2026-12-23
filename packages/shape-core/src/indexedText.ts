@@ -27,7 +27,7 @@ import { localizedYearWordIn } from "./vocab/calendarWords";
 import { coordinateAxisOfWords } from "./vocab/coordinates";
 import { readPeriodCode } from "./vocab/periodCodes";
 import { localizedIdentifierWordIn } from "./vocab/identifierWords";
-import { namesARecordNumber, namesACalendarCode, namesAPlaceCode, everyValueIsADay } from "./recordNumbers";
+import { namesARecordNumber, namesACalendarCode, namesAPlaceCode, everyValueIsADay, isABareLongNumber } from "./recordNumbers";
 import { maskSampleText } from "./sampleMask";
 import { collapseRepeatedAggPrefix, tellApartRepeatedNames, codeNeedsLegacyAggNames, englishAggAliasContradicted, englishImplicitAggNames, foldAccents, localizedHostAggHint } from "./aggregation";
 import { codeReadsColumn } from "./codeColumnReads";
@@ -1103,13 +1103,15 @@ export class IndexedText implements IValueCollection {
                 if (det) col.temporalTextPattern = det.pattern;
             }
             // NUMBERS STORED AS TEXT (2026-12-01; models.ts numericText). Any String column, a measure too (a FORMAT()
-            // measure arrives as text), that is not a time axis. Set only when true; the range is values and rides pl >= 20.
+            // measure arrives as text), that is not a time axis. Set only when true; the range is values and rides pl >= 20,
+            // and is left out when any value is a bare run of seven digits or more: the smallest and largest of those are two
+            // phone or account numbers. An amount written as one (`$1,234,567`) keeps its range.
             if (col.dataType === "String" && !col.isTemporal && vals.size > 0) {
                 const nt = readNumericText(vals.keys(), locale);
                 if (nt) {
                     col.numericText = true;
                     col.numericTextUnit = nt.unit;
-                    if (pl >= 20) {
+                    if (pl >= 20 && !Array.from(vals.keys()).some(isABareLongNumber)) {
                         col.numericTextMin = nt.min;
                         col.numericTextMax = nt.max;
                     }

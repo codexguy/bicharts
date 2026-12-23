@@ -1,61 +1,53 @@
 import { describe, it, expect } from "vitest";
-import {
-    valuesWithheldWholeField, dataCompletenessFields, VALUES_WITHHELD_SENT_CAP, VALUES_WITHHELD_PRIVACY_FLOOR,
-    type LLMClientHints, type WithheldValues,
-} from "../src/index";
+import { valuesWithheldWholeField, dataCompletenessFields, type LLMClientHints, type WithheldValues } from "../src/index";
 
-// a row cap that erases a group whole names the group, not only the count.
-describe("valuesWithheldWholeField - the values a cut erased whole, as the request states them", () => {
+// A row cap that erases a group whole says which column lost it and how many, and never the group's name.
+describe("valuesWithheldWholeField - what a cut erased whole, as the request states it", () => {
     const weekday: WithheldValues = { column: "Dia da Semana", count: 1, values: ["Terça-feira"] };
 
-    it("at privacy 20 and above the values travel with the column and the count", () => {
-        expect(VALUES_WITHHELD_PRIVACY_FLOOR).toBe(20);
-        expect(valuesWithheldWholeField([weekday], 20)).toEqual({ valuesWithheldWhole: [weekday] });
-        expect(valuesWithheldWholeField([weekday], 30)).toEqual({ valuesWithheldWhole: [weekday] });
+    it.each([undefined, 0, 10, 20, 30, 99])("no value travels at privacy level %s, a weekday included", level => {
+        expect(valuesWithheldWholeField([weekday], level)).toEqual({ valuesWithheldWhole: [{ column: "Dia da Semana", count: 1 }] });
     });
 
-    it("below privacy 20 only the column and the count travel, never a value", () => {
-        expect(valuesWithheldWholeField([weekday], 10)).toEqual({ valuesWithheldWhole: [{ column: "Dia da Semana", count: 1 }] });
-        expect(JSON.stringify(valuesWithheldWholeField([weekday], 0))).not.toContain("Terça");
+    it.each([
+        ["names", ["Ana Marlow", "Ben Okafor"]],
+        ["phone numbers", ["555-0101", "555-0102"]],
+        ["short codes", ["J-01", "J-02"]],
+    ])("%s stay with the host", (_what, values) => {
+        const sent = valuesWithheldWholeField([{ column: "Contact", count: 2, values }], 30);
+        expect(sent).toEqual({ valuesWithheldWhole: [{ column: "Contact", count: 2 }] });
     });
 
-    it("at most 10 values are sent, and the count stays the true count", () => {
+    it("the count is the true count, however many values the host lists", () => {
         const many = Array.from({ length: 14 }, (_, i) => `v${i}`);
-        const out = valuesWithheldWholeField([{ column: "Store", count: 14, values: many }], 20).valuesWithheldWhole!;
-        expect(VALUES_WITHHELD_SENT_CAP).toBe(10);
-        expect(out[0].values).toEqual(many.slice(0, 10));
-        expect(out[0].count).toBe(14);
+        expect(valuesWithheldWholeField([{ column: "Store", count: 14, values: many }]).valuesWithheldWhole![0].count).toBe(14);
     });
 
     it("an entry with no count is dropped; nothing left means no field at all (absent = none known)", () => {
-        expect(valuesWithheldWholeField([{ column: "A", count: 0, values: [] }], 20)).toEqual({});
-        expect(valuesWithheldWholeField([{ column: "A", count: -1 }, { column: "B", count: 2.5 }], 20)).toEqual({});
-        expect(valuesWithheldWholeField([], 20)).toEqual({});
-        expect(valuesWithheldWholeField(null, 20)).toEqual({});
-        expect(valuesWithheldWholeField(undefined, 20)).toEqual({});
-        expect(JSON.stringify({ a: 1, ...valuesWithheldWholeField(null, 20), b: 2 })).toBe('{"a":1,"b":2}');
+        expect(valuesWithheldWholeField([{ column: "A", count: 0, values: [] }])).toEqual({});
+        expect(valuesWithheldWholeField([{ column: "A", count: -1 }, { column: "B", count: 2.5 }])).toEqual({});
+        expect(valuesWithheldWholeField([])).toEqual({});
+        expect(valuesWithheldWholeField(null)).toEqual({});
+        expect(valuesWithheldWholeField(undefined)).toEqual({});
+        expect(JSON.stringify({ a: 1, ...valuesWithheldWholeField(null), b: 2 })).toBe('{"a":1,"b":2}');
     });
 
-    it("a nameless column is dropped, and an empty value list is not sent", () => {
-        expect(valuesWithheldWholeField([{ column: "", count: 1, values: ["x"] }], 20)).toEqual({});
-        expect(valuesWithheldWholeField([{ column: "A", count: 3, values: [] }], 20))
-            .toEqual({ valuesWithheldWhole: [{ column: "A", count: 3 }] });
+    it("a nameless column is dropped", () => {
+        expect(valuesWithheldWholeField([{ column: "", count: 1, values: ["x"] }])).toEqual({});
     });
 
-    it("the caller's arrays are never mutated", () => {
-        const values = Array.from({ length: 12 }, (_, i) => `v${i}`);
-        const entry = { column: "A", count: 12, values };
+    it("the caller's entries are never changed", () => {
+        const entry: WithheldValues = { column: "A", count: 2, values: ["x", "y"] };
         valuesWithheldWholeField([entry], 20);
-        valuesWithheldWholeField([entry], 10);
-        expect(entry.values).toHaveLength(12);
+        expect(entry).toEqual({ column: "A", count: 2, values: ["x", "y"] });
     });
 
     it("the request's client hints carry it beside the completeness fields", () => {
         const hints: LLMClientHints = {
             ...dataCompletenessFields(false, 73414),
-            ...valuesWithheldWholeField([weekday], 20),
+            ...valuesWithheldWholeField([weekday]),
         } as LLMClientHints;
-        expect(hints.valuesWithheldWhole).toEqual([weekday]);
+        expect(hints.valuesWithheldWhole).toEqual([{ column: "Dia da Semana", count: 1 }]);
         expect(hints.rowsWithheld).toBe(73414);
     });
 });
