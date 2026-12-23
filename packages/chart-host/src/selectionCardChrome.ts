@@ -23,6 +23,7 @@
 
 import { computeSelectionCard, countText, type SelectionCardModel } from "./selectionCard";
 import { hostText, type StringSource } from "./hostText";
+import { selectedMarkName } from "./markTip";
 import type { SourceFormats } from "./sourceDateFormat";
 
 export interface SelectionCardsDeps {
@@ -330,6 +331,9 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
                 return;
             }
             if (!model) { clearTransient(); return; }
+            // ONE MARK THAT NAMES ITSELF is headed by its name: the reader clicked one thing, and "4 marks" would count its rows.
+            const own = selectedMarkName(container, rowIdxs);
+            if (own) model = { ...model, header: own };
             // A COLUMN THE CLASSIFIER WITHHELD leaves no other trace. Coordinates
             // get no line because a total of latitudes is not an answer - correct, and invisible
             // from the card, which is exactly the kind of absence that costs someone an afternoon
