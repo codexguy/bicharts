@@ -5,6 +5,8 @@
 import { buildProvinceIsoColumn, admin1LookupRegistered, coordinateAxisOfWords } from "@bicharts/shape-core";
 import { loadAdmin1Lookup, needsAdmin1Lookup, ADMIN1_LOOKUP_PATH } from "./admin1LookupLoader";
 import { geoKeyFor, provinceLocator } from "./provinceGeo";
+import { setProvinceFrame } from "./geoLazy";
+import { provinceFrame } from "./provinceFrame";
 import type { GeoBinding } from "./payload";
 
 /** The profile a host measures with: shape-core's IndexedText, by the members this needs. */
@@ -56,6 +58,7 @@ export function provinceBinding(
 ): GeoBinding | null {
     if (!res.geoColumn || !res.geoKind) return null;
     if (String(res.geoGrain ?? "").toLowerCase() !== "admin1") return { column: res.geoColumn, kind: res.geoKind };
+    setProvinceFrame(provinceFrame);
     const dims = cols.filter(c => !c.isMeasure && c.name !== res.geoColumn);
     const kindOf = (c: { geoKind?: string | null }) => String(c.geoKind ?? "");
     const words = (n: string) => n.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/);

@@ -6,7 +6,8 @@
 //
 // The same geometry places a coordinate in its province (`provinceLocator`), so a lat/lon table needs no other source.
 
-import { registerGeo, geoFromCache } from "./geoLazy";
+import { registerGeo, geoFromCache, setProvinceFrame } from "./geoLazy";
+import { provinceFrame } from "./provinceFrame";
 
 /** The continents a province map is drawn for. */
 export const PROVINCE_REGIONS = ["europe", "asia", "africa", "south-america", "north-america", "oceania"] as const;
@@ -53,6 +54,7 @@ export async function loadProvinceGeo(
     region: string,
     opts: { origin?: string; url?: string; fetchJson?: (url: string) => Promise<any>; log?: (tag: string, data?: any) => void } = {},
 ): Promise<any | undefined> {
+    setProvinceFrame(provinceFrame);
     const key = provinceGeoKey(region);
     const cached = geoFromCache(key);
     if (cached) return cached;

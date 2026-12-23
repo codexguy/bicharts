@@ -87,6 +87,10 @@ export interface GeoProvinceReport {
     ambiguousExamples: string[];
     /** Rows whose coordinates landed in no province. */
     unplacedPoints: number;
+    /** Ids that stand for several whole shapes, with their name and shapes (shape-core's ProvinceIsoColumn): provinceFrame draws each as one. */
+    groups?: Record<string, { name: string; members: string[] }>;
+    /** Shapes several divisions in the data share, with their names: provinceFrame writes them on the shape. */
+    shared?: Record<string, string[]>;
 }
 
 /** The province join a host hands a province-map binding: shape-core's buildProvinceIsoColumn. Typed here, not imported,
@@ -96,7 +100,8 @@ export type ProvinceJoin = (
     rows: Array<{ province?: unknown; city?: unknown; country?: unknown; lat?: unknown; lon?: unknown }>,
     opts: { provinceKind?: string | null; deriveProvinces?: boolean; locate?: (lat: number, lon: number) => string | null },
 ) => { iso: (string | null)[]; source: ("province" | "coordinates" | "city" | null)[]; unmatched: string[]; matchedRows: number;
-       totalRows: number; ambiguousRows: number; ambiguousExamples: string[]; unplacedPoints: number };
+       totalRows: number; ambiguousRows: number; ambiguousExamples: string[]; unplacedPoints: number;
+       groups?: GeoProvinceReport["groups"]; shared?: GeoProvinceReport["shared"] };
 
 /** A geo binding. A province map adds `grain: "admin1"`, its continent and `join`; the province value, a blank province's
  *  coordinates (through `locate`, from "@bicharts/chart-host/provinces" provinceLocator) and its city are then read in that
@@ -400,7 +405,8 @@ export function buildRenderPayload(
         geoUnmatchedDistinct = built.unmatched.length;
         const sources = { province: 0, coordinates: 0, city: 0 };
         for (const s of built.source) if (s) sources[s]++;
-        geoProvince = { sources, ambiguousRows: built.ambiguousRows, ambiguousExamples: built.ambiguousExamples, unplacedPoints: built.unplacedPoints };
+        geoProvince = { sources, ambiguousRows: built.ambiguousRows, ambiguousExamples: built.ambiguousExamples, unplacedPoints: built.unplacedPoints,
+            ...(built.groups ? { groups: built.groups } : {}), ...(built.shared ? { shared: built.shared } : {}) };
     } else if (geo && geo.column && geo.kind && isJoinGeoKind(geo.kind)) {
         const built = buildGeoIsoColumn(rowObjs.map(r => r[geo.column]), geo.kind as GeoKind);
         geoIso = built.iso;

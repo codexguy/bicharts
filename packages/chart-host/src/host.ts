@@ -28,7 +28,8 @@ import { stripJsComments } from "./codeComments";
 // Deliberately NOT "./geo": that module statically imports ~1.3 MB of generated geometry,
 // which every consumer then paid for even to draw a bar chart (GAP-11). geoLazy holds the
 // cache and the dynamic loader but no asset, so the runtime entry stays lean.
-import { geoFromCache } from "./geoLazy";
+import { geoFromCache, geoForData } from "./geoLazy";
+import type { GeoProvinceReport } from "./payload";
 import { createMarkResolver, isInsideControl, nextSelection, selectionRuleOf, markKeyOf, planSelectionPaint,
     nextClickedMarks, trackPress, clickWasDrag, clearPress, validRowSet,
     collectGlyphCentersWhere, paintSelectionGlyphs, clearSelectionGlyphs,
@@ -138,6 +139,8 @@ export interface ChartHostConfig {
         /** How many DISTINCT values did not resolve (examples stops at 8); promoted as options.geoUnmatched.distinct. */
         geoUnmatchedDistinct?: number;
         geoPoint?: RenderOptions["geoPoint"];
+        /** How a province map's rows were placed (buildRenderPayload): names that mean several shapes, shapes several names share. */
+        geoProvince?: GeoProvinceReport;
         /** The DESTINATION endpoint's report on an origin-destination flow map — promoted
          *  into options exactly like geoPoint, so a host that hands over the whole payload
          *  gets both ends annotated without knowing the field exists. */
@@ -1860,6 +1863,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
                     } catch { /* advisory only */ }
                 }
             }
+            if (resolved.geo && data.geoProvince) resolved = { ...resolved, geo: geoForData(resolved.geo, data) };
             if (resolved.geoUnmatched === undefined && data.geoUnmatched) {
                 // The exact number of distinct unmatched places rides with them, so a note can say "and 9 more".
                 const distinct = data.geoUnmatchedDistinct;

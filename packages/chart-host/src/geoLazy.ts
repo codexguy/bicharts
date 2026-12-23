@@ -128,6 +128,16 @@ export function geoFromCache(geoKind: string | null | undefined): any | undefine
     return byKind.get(key) ?? fromAssets(key);
 }
 
+// A PROVINCE MAP'S GEOMETRY DEPENDS ON ITS ROWS (provinceFrame.ts: England drawn as one area). That code rides the "provinces" entry,
+// which every province host loads for its join, and hands itself over here, so a host that draws no province map carries only this.
+let _provinceFrame: ((geo: any, data: any) => any) | null = null;
+export function setProvinceFrame(frame: (geo: any, data: any) => any): void { _provinceFrame = frame; }
+
+/** The geometry as this render's data draws it: `geo` itself for every map but a province map whose names need it changed. */
+export function geoForData(geo: any, data: any): any {
+    return _provinceFrame && geo && data?.geoProvince ? _provinceFrame(geo, data) : geo;
+}
+
 /** Seed the cache for ONE EXACT geoKind from geometry the caller already holds — e.g. the
  *  MCP's data.geo.json, or the sync geoForKind from the "@bicharts/chart-host/geo" subpath. */
 export function registerGeo(geoKind: string, geo: any): void {

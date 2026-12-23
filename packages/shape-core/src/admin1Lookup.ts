@@ -17,6 +17,9 @@ import { countryRegion, type GeoRegion } from "./geoExtent";
  *  otherwise make Australia's ambiguous. normalizePlaceName never leaves a "~", so no plain value can match a marked key. */
 const WITH_COUNTRY = "~";
 
+/** A division drawn as several whole shapes together: its own name and their ids. */
+export interface ProvinceGroup { name: string; members: string[] }
+
 /** The hosted document, as served. */
 export interface Admin1LookupDoc {
     version: number;
@@ -24,6 +27,7 @@ export interface Admin1LookupDoc {
     admin1: string;   // "cc.admin1|key|alt;alt" per line; a key written "~key" counts only beside its country
     crosswalk?: string; // "cc.admin1|provinceId" per line: the province most of that code's cities sit in
     isoCodes?: string;  // "ISO 3166-2 code|provinceId" per line, only where the code's own shape has another id; no id = not drawn
+    groups?: string;    // "id|name|cc.admin1|ISO code|lon|lat|provinceId;provinceId" per line: a name that means several whole shapes (England)
     centers?: string;   // "provinceId|lon|lat" per line: where a bubble map places a province with no city
 }
 
@@ -47,6 +51,9 @@ interface Parsed {
     // through this table first. An empty id is a code whose area the map doesn't draw: it matches nothing, and never the
     // other province that has the code as its id.
     shapeOfIso: Map<string, string>;
+    // A NAME CAN MEAN SEVERAL WHOLE SHAPES: England is nine of them, and has no shape of its own. Its id joins like a province's,
+    // and a map draws its members as one area. Only the hosted table makes one; a name that cuts across shapes has no entry.
+    groupOf: Map<string, ProvinceGroup>;
     centers: Map<string, [number, number]>;  // province id (as written) -> its center [lon, lat], where a bubble map places it
     cityCount: number;
     admin1Count: number;
@@ -124,7 +131,17 @@ export function registerAdmin1Lookup(doc: Admin1LookupDoc): { cities: number; ad
         const [code, pid] = line.split("|");
         if (code && pid !== undefined) shapeOfIso.set(code.toUpperCase(), pid);
     }
-    state.lookup = { version: doc.version, shapeOfIso, cityByKey, admin1ByCode, admin1ByKey, provinceOfCode, provinceIds, idByUpper, centers, cityCount, admin1Count };
+    const groupOf = new Map<string, ProvinceGroup>();
+    for (const line of (doc.groups || "").split("\n")) {
+        const [gid, name, code, isoCode, lon, lat, ids] = line.split("|");
+        const members = (ids || "").split(";").filter(Boolean);
+        if (!gid || members.length < 2) continue;
+        groupOf.set(gid, { name, members }); provinceIds.add(gid); idByUpper.set(gid.toUpperCase(), gid);
+        if (code) provinceOfCode.set(code, gid);
+        if (isoCode) shapeOfIso.set(isoCode.toUpperCase(), gid);
+        if (lon && lat && isFinite(+lon) && isFinite(+lat)) centers.set(gid, [+lon, +lat]);
+    }
+    state.lookup = { version: doc.version, shapeOfIso, groupOf, cityByKey, admin1ByCode, admin1ByKey, provinceOfCode, provinceIds, idByUpper, centers, cityCount, admin1Count };
     return { cities: cityCount, admin1: admin1Count };
 }
 
@@ -213,6 +230,12 @@ export function provinceIdForIsoCode(value: string | null | undefined): string |
     if (!state.lookup || !value) return null;
     const pid = state.lookup.shapeOfIso?.get(String(value).trim().toUpperCase());
     return pid !== undefined ? pid || null : knownId(value);
+}
+
+/** The name and shapes behind a province id that stands for several whole ones drawn as one area (England), else null. */
+export function provinceGroup(provinceId: string | null | undefined): ProvinceGroup | null {
+    if (!state.lookup || !provinceId) return null;
+    return state.lookup.groupOf?.get(provinceId) ?? null;
 }
 
 /** True when a value is a code the map can draw (an ISO 3166-2 code such as "FR-IDF", or a fallback id). */

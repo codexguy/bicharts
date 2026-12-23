@@ -8,8 +8,9 @@
 //     gains the rollup measurements, since the same column can still place bubbles.
 // Every figure is opaque to the source values: an enum, percentages and small counts.
 
-import { resolveCityAdmin1, admin1CodesForName, provinceIdForAdmin1Code, provinceIdForIsoCode, admin1LookupRegistered } from "./admin1Lookup";
+import { resolveCityAdmin1, admin1CodesForName, provinceIdForAdmin1Code, provinceIdForIsoCode, provinceGroup, type ProvinceGroup, admin1LookupRegistered } from "./admin1Lookup";
 import { countryRegion } from "./geoExtent";
+import { normalizePlaceName } from "./geoCountryNames";
 import { toGeoIso, hasAnyToken, CITY_NAME_TOKENS, NAME_KIND_MIN_DISTINCT } from "./geoDetector";
 import { CITY_ROLE_MATCH_PCT } from "./matchQuality";
 
@@ -92,6 +93,11 @@ export interface ProvinceIsoColumn {
     ambiguousExamples: string[];
     /** Rows with coordinates that landed in no province (and had no city to fall back on). */
     unplacedPoints: number;
+    /** Ids that stand for several whole shapes (England), with their name and those shapes: the map draws each as one area. */
+    groups?: Record<string, ProvinceGroup>;
+    /** Shapes that several DIFFERENT divisions in the data share (Congo's Katanga, since split in four), with the names the data
+     *  gives them, in row order. One division spelled two ways is one; cities rolled into a province are never counted. */
+    shared?: Record<string, string[]>;
 }
 
 /**
@@ -116,6 +122,9 @@ export function buildProvinceIsoColumn(
     const miss = (v: string) => { const k = v.toLowerCase(); if (!unmatchedSeen.has(k)) { unmatchedSeen.add(k); unmatched.push(v); } };
     const num = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
     const cityCache = new Map<string, ReturnType<typeof resolveCityAdmin1>>();
+    const divisions = new Map<string, Map<string, string>>();   // province id -> division -> its name as first written
+    const groups: Record<string, ProvinceGroup> = {};
+    const byName = opts.provinceKind === "admin1-name";
 
     rows.forEach((r, i) => {
         iso[i] = null; source[i] = null;
@@ -123,7 +132,15 @@ export function buildProvinceIsoColumn(
         const pv = r.province === null || r.province === undefined ? "" : String(r.province).trim();
         if (pv) {
             const pid = provinceIdForValue(pv, opts.provinceKind, country);
-            if (pid) { iso[i] = pid; source[i] = "province"; matchedRows++; } else miss(pv);
+            if (pid) {
+                iso[i] = pid; source[i] = "province"; matchedRows++;
+                const group = provinceGroup(pid);
+                if (group) groups[pid] = group;
+                let at = divisions.get(pid);
+                if (!at) divisions.set(pid, at = new Map());
+                const key = (byName ? admin1CodesForName(pv, country).find(c => provinceIdForAdmin1Code(c) === pid) : null) ?? normalizePlaceName(pv);
+                if (!at.has(key)) at.set(key, pv);
+            } else miss(pv);
             return;
         }
         if (!derive) return;
@@ -150,7 +167,12 @@ export function buildProvinceIsoColumn(
         }
         if (triedPoint) unplacedPoints++;
     });
-    return { iso, source, unmatched, matchedRows, totalRows: rows.length, ambiguousRows, ambiguousExamples, unplacedPoints };
+    const shared: Record<string, string[]> = {};
+    divisions.forEach((names, pid) => { if (names.size > 1) shared[pid] = [...names.values()]; });
+    return {
+        iso, source, unmatched, matchedRows, totalRows: rows.length, ambiguousRows, ambiguousExamples, unplacedPoints,
+        ...(Object.keys(groups).length ? { groups } : {}), ...(Object.keys(shared).length ? { shared } : {}),
+    };
 }
 
 /**
