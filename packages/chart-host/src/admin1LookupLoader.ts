@@ -7,7 +7,7 @@ import { registerAdmin1Lookup, admin1LookupRegistered } from "@bicharts/shape-co
 
 /** Where the lookup is served, relative to the site origin. The file is cached for a year, so a rebuilt one needs a new
  *  URL to reach a reader who already has it: raise the query's number. The file name stays, for the builds already out. */
-export const ADMIN1_LOOKUP_PATH = "/geo/admin1-lookup.v1.json?v=2";
+export const ADMIN1_LOOKUP_PATH = "/geo/admin1-lookup.v1.json?v=3";
 
 let inflight: Promise<boolean> | null = null;
 

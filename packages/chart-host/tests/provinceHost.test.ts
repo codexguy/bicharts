@@ -21,7 +21,7 @@ describe("what every host does for a province map", () => {
         const t = profile([["Bundesland", "String"], ["Sales", "Decimal", true]], [["Bayern", 1], ["Berlin", 2], ["Hessen", 3]]);
         await prepareProvinceProfile(t as any, { origin: "https://site.example/", deriveProvinces: true, privacyLevel: "10",
                                                  fetchJson: async (u: string) => { urls.push(u); return LOOKUP; } });
-        expect(urls).toEqual(["https://site.example/geo/admin1-lookup.v1.json?v=2"]);
+        expect(urls).toEqual(["https://site.example/geo/admin1-lookup.v1.json?v=3"]);
         expect(admin1LookupRegistered()).toBe(true);
         expect(t.getColumnsWithStats("10").find(c => c.name === "Bundesland")!.geoKind).toBe("admin1-name");
     });
