@@ -514,7 +514,8 @@ describe("of a date of birth, the year alone leaves", () => {
         }
     });
     it.each(["Party Date of Birth", "Third Party DOB", "Booking Passenger DOB", "Event Attendee Date of Birth", "Tour Guest Birth Date",
-        "Party Birthday", "Booking Contact Birthday", "Birthday (Party)", "Birthday Party Guest DOB"])("a person who is a party or a guest: %s", async name => {
+        "Party Birthday", "Booking Contact Birthday", "Birthday (Party)", "Birthday Party Guest DOB", "Birthdays", "Birthday Tourist", "Birthday Partygoer",
+        "Birthday Party Child Birthday", "Birthday Event Attendee Birthday"])("a person who is a party or a guest: %s", async name => {
         for (const [write, type] of [[local, "DateTime"], [(d: string) => d, "String"]] as [(d: string) => any, string][]) for (const level of ["20", "30"]) {
             const t = table(name, write, type), c = JSON.stringify(t.getColumnsWithStats(level, "en-US")[0]), sample = await t.getCSVAsync(true);
             for (const d of DAYS) { expect(c).not.toContain(d); expect(sample).not.toContain(d); }

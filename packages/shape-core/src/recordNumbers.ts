@@ -90,20 +90,21 @@ export function namesANumberOrAChannel(name: string): boolean {
 // A DATE OF BIRTH IS ONE PERSON'S, as their number is: with a town or a job beside it, it says who they are. The year alone does
 // not, and it is what a chart of ages needs, so the year is what leaves. The name decides, and only for a column of dates.
 const BIRTH_WORDS: ReadonlySet<string> = new Set([
-    "birth", "birthdate", "birthday", "bday", "dob", "born", "geburtsdatum", "geburtstag", "geburt", "geboren", "naissance", "nacimiento", "nascimento",
+    "birth", "birthdate", "birthdates", "birthday", "birthdays", "bday", "bdays", "dob", "dobs", "born", "geburtsdatum", "geburtstag", "geburt", "geboren", "naissance", "nacimiento", "nascimento",
     "nascita", "geboortedatum", "geboorte", "verjaardag", "fodelsedatum", "fodelsedag", "fodselsdato", "fodselsdag", "fødselsdato", "fødselsdag",
     "syntymaaika", "syntymapaiva", "urodzenia", "narozeni", "narodenia", "rodenja", "rodjenja", "rođenja", "szuletesi", "szuletesnap", "nasterii", "dogum",
     "lahir", "рождения", "народження", "γεννησης", "לידה", "الميلاد", "जन्म", "जन्मतिथि", "วันเกิด", "生年月日", "誕生日", "出生日期", "生日", "생년월일", "생일",
 ].map(w => foldName(w).toLowerCase()));
 
 /** `Birthday Campaign Start`, `Birthday Party Booking`: the date of something held for birthdays. The event has to follow the word, and
- *  only `birthday` takes one: `Party Birthday`, `Third Party DOB` and `Booking Passenger Date of Birth` are a person's. */
-const BIRTHDAY_EVENT = /(?:birthday|bday)s?[\s_-]*(?:campaign|party|booking|start|tour|event|offer|promotion)/i;
+ *  only `birthday` takes one: `Party Birthday`, `Third Party DOB` and `Booking Passenger Date of Birth` are a person's, and so is a
+ *  name that says birth twice (`Birthday Event Attendee Birthday`). */
+const BIRTHDAY_EVENT = /(?:birthday|bday)s?[\s_-]*(?:campaign|party|booking|start|tour|event|offer|promotion)s?(?![a-z])/i;
 
 /** Does the name say the column holds dates of birth: `Date of Birth`, `DOB`, `PatientBirthDate`, `Geburtsdatum`? */
 export function namesABirthDate(name: string): boolean {
-    const said = foldedWords(name).filter(w => BIRTH_WORDS.has(w));
-    return said.length > 0 && !(BIRTHDAY_EVENT.test(name) && said.every(w => w === "birthday" || w === "bday"));
+    const said = foldedWords(name).filter(w => BIRTH_WORDS.has(w)).length;
+    return said > 1 || (said === 1 && !BIRTHDAY_EVENT.test(name.replace(/([a-z])([A-Z])/g, "$1 $2")));
 }
 
 /** Text with a whole date in it: two or more numbers that are not all years (`1984-03-12`, `12 March 84`), or eight digits that are a
