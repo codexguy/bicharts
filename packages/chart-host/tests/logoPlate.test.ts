@@ -52,11 +52,11 @@ describe("where the plate goes", () => {
     it("8 at the sides and 6 above and below", () => {
         expect(plateBox({ x: 100, y: 50, w: 120, h: 40 }, frame, [])).toEqual({ x: 92, y: 44, w: 136, h: 52 });
     });
-    it("never past the chart's edge", () => {
-        expect(plateBox({ x: 478, y: 2, w: 120, h: 40 }, frame, [])).toEqual({ x: 470, y: 0, w: 130, h: 48 });
+    it("never past the chart's edge, and the opposite side gives the same", () => {
+        expect(plateBox({ x: 478, y: 2, w: 120, h: 40 }, frame, [])).toEqual({ x: 476, y: 0, w: 124, h: 44 });
     });
-    it("never over text beside it", () => {
+    it("never over text beside it, and the logo stays in the middle", () => {
         expect(plateBox({ x: 478, y: 10, w: 100, h: 40 }, frame, [{ x: 300, y: 12, w: 175, h: 16 }, { x: 480, y: 53, w: 60, h: 12 }]))
-            .toEqual({ x: 475, y: 4, w: 111, h: 49 });
+            .toEqual({ x: 475, y: 7, w: 106, h: 46 });
     });
 });

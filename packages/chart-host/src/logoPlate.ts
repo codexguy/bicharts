@@ -167,7 +167,8 @@ function pageUnder(el: SVGImageElement, container: Element, pageBg: string): RGB
     return bg;
 }
 
-/** The plate's box: the logo's plus its room, kept inside the chart and off any text beside it. All in screen pixels. */
+/** The plate's box: the logo's plus its room, kept inside the chart and off any text beside it. A side that has to give
+ *  way takes the opposite side with it, so the logo stays in the middle of its plate. All in screen pixels. */
 export function plateBox(logo: Box, frame: Box, texts: Box[]): Box {
     let l = logo.x - LOGO_PLATE_PAD.x, r = logo.x + logo.w + LOGO_PLATE_PAD.x, t = logo.y - LOGO_PLATE_PAD.y, b = logo.y + logo.h + LOGO_PLATE_PAD.y;
     l = Math.max(l, Math.min(frame.x, logo.x)); r = Math.min(r, Math.max(frame.x + frame.w, logo.x + logo.w));
@@ -179,7 +180,8 @@ export function plateBox(logo: Box, frame: Box, texts: Box[]): Box {
         else if (x.y + x.h <= logo.y) t = Math.max(t, x.y + x.h);
         else if (x.y >= logo.y + logo.h) b = Math.min(b, x.y);
     }
-    return { x: l, y: t, w: r - l, h: b - t };
+    const px = Math.min(logo.x - l, r - logo.x - logo.w), py = Math.min(logo.y - t, b - logo.y - logo.h);
+    return { x: logo.x - px, y: logo.y - py, w: logo.w + 2 * px, h: logo.h + 2 * py };
 }
 
 const boxOf = (r: DOMRect): Box => ({ x: r.left, y: r.top, w: r.width, h: r.height });
