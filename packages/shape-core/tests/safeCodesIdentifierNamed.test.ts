@@ -86,6 +86,67 @@ describe("an identifier-named numeric column withholds its top values", () => {
         expect(shippedFor("Period Code", ["2024-01", "2024-02", "2024-03"])).toEqual(["2024-01", "2024-02", "2024-03"]);
     });
 
+    // THE VALUES ALONE LOOK LIKE A PLACE OR A MONTH. Any five digits read as a ZIP code and any six that start 19 or 20 and
+    // end 01-12 read as a year and month, so the NAME has to say place or calendar before the values are let through.
+    it.each(["Customer ID", "Patient ID", "Parish Member ID"])("withholds five digits under %s", name => {
+        const c = stat(name, [10017, 60614, 94110, 30309, 73344, 98122]);
+        expect(c.topCategoryValues).toBeUndefined();
+    });
+
+    it("withholds six digits that happen to read as a year and month", () => {
+        const c = stat("Account ID", [201201, 201202, 201305, 201406]);
+        expect(c.topCategoryValues).toBeUndefined();
+        expect(shippedFor("Account ID", ["201201", "201202", "201305"])).toBeUndefined();
+        expect(shippedFor("Case ID", ["2024-01", "2024-02", "2024-03"])).toBeUndefined();
+    });
+
+    it("withholds eight digits when one of them is not a day", () => {
+        expect(stat("Patient ID", [20240115, 20240231, 20240310]).topCategoryValues).toBeUndefined();
+    });
+
+    // With eight rows or more a column also reports p05, p25, p75 and p95, which are values of the column and not averages.
+    it("withholds the quantiles, which are the column's own values", () => {
+        const nine = [700101, 700202, 700303, 700404, 700505, 700606, 700707, 700808, 700909];
+        const c = stat("Customer ID", nine);
+        expect(c.quantiles).toBeUndefined();
+        expect(c.distinctCount).toBe(9);
+        expect(stat("Weight", nine).quantiles).toBeDefined();
+        // The five most common can all be one digit long while the quantiles are not.
+        expect(stat("Customer ID", [1, 2, 3, 4, 5, 611, 702, 803, 904]).quantiles).toBeUndefined();
+        expect(stat("DateKey", nine.map((_, i) => 20240101 + i)).quantiles).toBeDefined();
+    });
+
+    it("keeps the quantiles of a measure, whose name can end in an identifier's word", () => {
+        const t = new IndexedText();
+        t.dedupRows = false;
+        t.setColumns([
+            { name: "Region", dataType: "String", isMeasure: false, isGrouping: true } as any,
+            { name: "Count of Customer ID", dataType: "Integer", isMeasure: true, isGrouping: false } as any,
+        ]);
+        for (let i = 0; i < 9; i++) t.addRow([`Region ${i}`, 120 + i * 7]);
+        expect(t.getColumnsWithStats("20")[1].quantiles).toBeDefined();
+    });
+
+    it.each([
+        "Customer Number", "CustomerNo", "Customer No", "Employee Number", "Account Number", "Account Nr", "Order No", "Order #", "Order#",
+        "Invoice Number", "Case Nº", "Phone Number", "MRN", "Patient MRN", "NIF", "DNI", "Matricule", "Passport", "IBAN",
+    ])("reads %s as somebody's number", name => {
+        expect(stat(name, [700123, 700456, 700789]).topCategoryValues).toBeUndefined();
+        expect(shippedFor(name, ["K317", "K582"])).toBeUndefined();
+    });
+
+    it.each(["Week Number", "Machine No", "Number of Customers", "Policy Type", "Line Number"])("does not read %s as one", name => {
+        expect(stat(name, [11, 12, 13]).topCategoryValues).toEqual(["11", "12", "13"]);
+    });
+
+    it.each(["Month Key", "Week ID", "Fiscal Quarter Code", "Código Mes"])("keeps %s, which is a calendar at any length", name => {
+        expect(stat(name, [10, 11, 12]).topCategoryValues).toEqual(["10", "11", "12"]);
+    });
+
+    it.each(["Postal Code", "Customer ZIP Code", "County FIPS", "PLZ"])("keeps %s, a place's own code", name => {
+        expect(stat(name, [10017, 60614, 94110, 30309, 73344, 98122]).topCategoryValues).toHaveLength(5);
+    });
+
     it("keeps one-digit codes, and every column not named for an identifier", () => {
         expect(stat("Status Code", [1, 2, 3]).topCategoryValues).toEqual(["1", "2", "3"]);
         expect(stat("Year", [2022, 2023, 2024]).topCategoryValues).toEqual(["2022", "2023", "2024"]);

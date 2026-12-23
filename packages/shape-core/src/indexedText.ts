@@ -27,6 +27,7 @@ import { localizedYearWordIn } from "./vocab/calendarWords";
 import { coordinateAxisOfWords } from "./vocab/coordinates";
 import { readPeriodCode } from "./vocab/periodCodes";
 import { localizedIdentifierWordIn } from "./vocab/identifierWords";
+import { namesARecordNumber, namesACalendarCode, namesAPlaceCode, everyValueIsADay } from "./recordNumbers";
 import { maskSampleText } from "./sampleMask";
 import { collapseRepeatedAggPrefix, tellApartRepeatedNames, codeNeedsLegacyAggNames, englishAggAliasContradicted, englishImplicitAggNames, foldAccents, localizedHostAggHint } from "./aggregation";
 import { codeReadsColumn } from "./codeColumnReads";
@@ -1971,10 +1972,12 @@ export class IndexedText implements IValueCollection {
         }
     }
 
-    /** Is this column named for an identifier, and so holding the numbers of particular people, accounts or records? A date
-     *  key (`DateKey` 20240131, `Period Code` 2024-01) carries an identifier's word and is a calendar, so it is not one. */
-    private holdsRecordNumbers(col: LLMColumnWithValue): boolean {
-        return !col.isTemporal && isIdentifierName(col.name);
+    /** Does this column hold the numbers of particular people, accounts or documents? Its name says so. A date key (`DateKey`
+     *  20240131, `Period Code` 2024-01) carries an identifier's word and is a calendar, so it is not one - and its name or
+     *  its days have to say that too: isTemporal alone also covers an `Account ID` of 201201, 201202, 201305. */
+    private holdsRecordNumbers(col: LLMColumnWithValue, distinctValues: Iterable<string>): boolean {
+        if (!isIdentifierName(col.name) && !namesARecordNumber(col.name)) return false;
+        return col.dataType !== "DateTime" && !namesACalendarCode(col.name) && !everyValueIsADay(distinctValues);
     }
 
     private updateColumnStats20(pl: number, arr: any[], nonblank: number, sumval: number, col: LLMColumnWithValue, datalen: number, hastime: boolean, minval: any, maxval: any, prec: number, vals: Map<string, number>, locale?: string) {
@@ -2106,7 +2109,7 @@ export class IndexedText implements IValueCollection {
                         // guessing labels it can't see (the freemium empty-filter
                         // bug, a production incident). Only for String columns — other
                         // dtypes already ship raw topCategoryValues above.
-                        const safe = safeDistinctValuesToShip(allDistinctRaw, this.holdsRecordNumbers(col));
+                        const safe = safeDistinctValuesToShip(allDistinctRaw, this.holdsRecordNumbers(col, allDistinctRaw));
                         if (safe !== null) {
                             col.safeDistinctValues = safe;
                         }
@@ -2192,12 +2195,17 @@ export class IndexedText implements IValueCollection {
 
         // AN IDENTIFIER'S OWN VALUES STAY WITH THE DATA. The top values of a number are shipped as they are because a flag,
         // a year or a rating means something to the reader of the chart; a customer or patient number means one person. The
-        // text path makes the same choice in safeDistinctValuesToShip. The counts beside them (topCategories) still ship.
-        // Read here, after the place test, because a postal code is named like an identifier and is a place; one-character
-        // codes identify nobody.
-        if (col.topCategoryValues && !col.geoKind && this.holdsRecordNumbers(col)
-            && col.topCategoryValues.some(v => String(v).trim().length > 1)) {
+        // text path makes the same choice in safeDistinctValuesToShip. The quantiles go with them: p05 to p95 are picked from
+        // the column, so each is somebody's number too. The counts beside them (topCategories) still ship.
+        // Read here, after the place test, because a postal code is named like an identifier and is a place. The name has to
+        // say so as well: any five digits read as a ZIP code. One-character codes identify nobody. A measure is never one of
+        // these, whatever its name ends in: `Count of Customer ID` is a count.
+        if (!col.isMeasure && (col.topCategoryValues || col.quantiles)
+            && !(col.geoKind && namesAPlaceCode(col.name))
+            && this.holdsRecordNumbers(col, vals.keys())
+            && Array.from(vals.keys()).some(v => String(v).trim().length > 1)) {
             delete col.topCategoryValues;
+            delete col.quantiles;
         }
     }
 

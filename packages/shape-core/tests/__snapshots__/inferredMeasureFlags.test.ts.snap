@@ -267,19 +267,6 @@ exports[`the stats pass shape is unchanged by sharing the verdict > getColumnsWi
    1,
    1
   ],
-  "topCategoryValues": [
-   "10000",
-   "10001",
-   "10002",
-   "10003",
-   "10004"
-  ],
-  "quantiles": {
-   "p05": 10008,
-   "p25": 10043,
-   "p75": 10129,
-   "p95": 10163
-  },
   "geoKind": "us-zip5",
   "geoMatchPct": 100,
   "geoAmbiguous": true,
