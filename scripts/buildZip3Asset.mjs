@@ -8,9 +8,11 @@
 //   npm i --no-save mapshaper@0.8.26
 //   node scripts/buildZip3Asset.mjs <folder with the unzipped .shp>
 //   node scripts/buildZip3Asset.mjs --centres      the centres alone, from the shapes already in the repo
+//   node scripts/buildZip3Asset.mjs --land         the land under the areas alone, from the state shapes already in the repo
 //
 // It writes, in order:
 //   packages/chart-host/src/geoUsZip3.generated.ts          the shapes (then cleanZip3Asset.mjs drops the empty holes)
+//                                                           and the land under them (--land rewrites that alone)
 //   packages/shape-core/src/geoUsZip3Prefixes.generated.ts  their ids (buildZip3PrefixSet.mjs)
 //   packages/shape-core/src/geoPointTables.generated.ts     the ZIP3 row alone: each shape's centre
 // UNPOPULATED LAND STAYS BLANK. ZCTAs cover delivery areas, not the whole country, so gaps BETWEEN areas are never handed to a
@@ -29,6 +31,7 @@ import { geoArea } from "d3-geo";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SHAPES = join(here, "..", "packages", "chart-host", "src", "geoUsZip3.generated.ts");
+const STATES = join(here, "..", "packages", "chart-host", "src", "geoUsStates.generated.ts");
 const POINTS = join(here, "..", "packages", "shape-core", "src", "geoPointTables.generated.ts");
 const NAME = "cb_2020_us_zcta520_500k";
 const SHP_SHA256 = "95e3395a492f39ebabc638f1c114309b1dd72223282d95f2a2f83977d4c58acf";
@@ -36,6 +39,7 @@ const EXPECTED = 896;
 /** The share of its points an area keeps, by its size in m2. */
 const DETAIL = "this.area < 1e7 ? 1 : this.area < 3e8 ? 0.2 : this.area < 2e9 ? 0.05 : 0.01";
 const MARK = "export const US_ZIP3: any = ";
+const LAND_DETAIL = "50%";   // of the state shapes' own points: 79 KB more to parse, 25 KB more to download
 
 const partsOf = (f) => (f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates);
 
@@ -119,9 +123,32 @@ function writeCentres() {
     writeFileSync(POINTS, next);
 }
 
+/**
+ * THE LAND UNDER THE AREAS. ZCTAs leave out land with no ZIP code, which then reads as holes or sea, so the collection carries the
+ * country's outline beside its features: `land`, the state shapes this package already ships, dissolved into one. It is not a feature:
+ * nothing joins to it, a map's fit doesn't see it, and a chart written before it existed ignores it.
+ */
+function writeLand() {
+    const states = readFileSync(STATES, "utf8"), mark = "export const US_STATES: any = ";
+    const tmp = mkdtempSync(join(tmpdir(), "land-"));
+    try {
+        const src = join(tmp, "states.json"), out = join(tmp, "land.json");
+        writeFileSync(src, states.slice(states.indexOf(mark) + mark.length, states.lastIndexOf(";")));
+        execFileSync(process.execPath, [mapshaper(), "-i", src, "-clean", "-dissolve2", "-simplify", "visvalingam", `percentage=${LAND_DETAIL}`, "keep-shapes",
+            "-clean", "-o", "precision=0.001", "format=geojson", out], { stdio: "inherit" });
+        const land = JSON.parse(readFileSync(out, "utf8")).geometries[0];
+        land.coordinates = land.coordinates.map((p) => (geoArea({ type: "Polygon", coordinates: p }) > 2 * Math.PI ? p.map((r) => r.slice().reverse()) : p));
+        const text = readFileSync(SHAPES, "utf8"), { type, features } = readShapes(text);
+        writeFileSync(SHAPES, text.slice(0, text.indexOf(MARK) + MARK.length) + JSON.stringify({ type, land, features }) + ";\n");
+    } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+
+const mapshaper = () => join(dirname(createRequire(import.meta.url).resolve("mapshaper/package.json")), "bin", "mapshaper");
+
 async function main() {
     const args = process.argv.slice(2);
     if (args[0] === "--centres") return writeCentres();
+    if (args[0] === "--land") return writeLand();
     if (args.length !== 1) throw new Error("usage: node scripts/buildZip3Asset.mjs <folder with the unzipped .shp>");
     const shp = join(args[0], NAME + ".shp");
     const sha = createHash("sha256").update(readFileSync(shp)).digest("hex");
@@ -130,8 +157,7 @@ async function main() {
     const tmp = mkdtempSync(join(tmpdir(), "zip3-"));
     const out = join(tmp, "zip3.json");
     try {
-        const bin = join(dirname(createRequire(import.meta.url).resolve("mapshaper/package.json")), "bin", "mapshaper");
-        execFileSync(process.execPath, ["--max-old-space-size=6000", bin, "-i", shp, "-each", "zip3=ZCTA5CE20.slice(0,3)", "-dissolve", "zip3",
+        execFileSync(process.execPath, ["--max-old-space-size=6000", mapshaper(), "-i", shp, "-each", "zip3=ZCTA5CE20.slice(0,3)", "-dissolve", "zip3",
             "-clean", "gap-fill-area=1km2", "-simplify", "visvalingam", "variable", `percentage=${DETAIL}`, "keep-shapes", "-o", "precision=0.001", "id-field=zip3", "format=geojson", out], { stdio: "inherit" });
         const features = JSON.parse(readFileSync(out, "utf8")).features.map((f) => {
             // d3 reads a ring wound the GeoJSON way as the whole globe minus the area (geoWinding.test.ts).
@@ -150,6 +176,7 @@ async function main() {
     } finally { rmSync(tmp, { recursive: true, force: true }); }
 
     for (const s of ["cleanZip3Asset.mjs", "buildZip3PrefixSet.mjs"]) execFileSync(process.execPath, [join(here, s)], { stdio: "inherit" });
+    writeLand();
     writeCentres();
 }
 
