@@ -35,6 +35,7 @@ import { maskSampleText } from "./sampleMask";
 import { collapseRepeatedAggPrefix, tellApartRepeatedNames, codeNeedsLegacyAggNames, englishAggAliasContradicted, englishImplicitAggNames, foldAccents, localizedHostAggHint } from "./aggregation";
 import { codeReadsColumn } from "./codeColumnReads";
 import { measureCadence, parseTemporalPoint } from "./cadence";
+import { measureCycles } from "./cycleDiscrimination";
 import { measureSeriesCompleteness, pickSeriesColumn, type SeriesKeyCandidate } from "./seriesCompleteness";
 import { measurePersistenceFromStamps, MEASURE_PERSISTENCE_MIN_POINTS } from "./measurePersistence";
 import { measureTwoSetPairing } from "./twoSetPairing";
@@ -1958,7 +1959,10 @@ export class IndexedText implements IValueCollection {
     // measure against it, cut by the same series key seriesCompleteness reads.
     private applyMeasurePersistence(locale: string | undefined, colValueSets: (Set<string> | null)[]): void {
         // A second call at another tier re-measures; a descriptor from the last one must not survive it.
-        for (const c of this._cols) if (c.persistence !== undefined) delete c.persistence;
+        for (const c of this._cols) {
+            if (c.persistence !== undefined) delete c.persistence;
+            if (c.cycleDiscrimination !== undefined) delete c.cycleDiscrimination;
+        }
         const measures: number[] = [];
         this._cols.forEach((c, i) => {
             if (c.isMeasure && (c.dataType === "Integer" || c.dataType === "Decimal" || c.dataType === "Double")) measures.push(i);
@@ -1986,6 +1990,8 @@ export class IndexedText implements IValueCollection {
                 const v = typeof raw === "number" ? raw : parseFloat(String(raw).replace(/,/g, ""));
                 return Number.isFinite(v) ? v : null;
             });
+            const cycles = measureCycles(stamps, values);
+            if (cycles.length > 0) this._cols[mi].cycleDiscrimination = cycles.map(e => ({ otherColumn: this._cols[ti].name!, ...e }));
             const out = measurePersistenceFromStamps({ stamps, series, values });
             if (!out) continue;
             this._cols[mi].persistence = {

@@ -1,9 +1,11 @@
 import type { TemporalCadence } from "./cadence";
 import type { SeriesCompleteness } from "./seriesCompleteness";
 import type { MeasurePersistence } from "./measurePersistence";
+import type { CycleDiscriminationEntry } from "./cycleDiscrimination";
 export type { TemporalCadence, TemporalRun } from "./cadence";
 export type { SeriesCompleteness, SeriesCoverage } from "./seriesCompleteness";
 export type { MeasurePersistence } from "./measurePersistence";
+export type { CycleDiscriminationEntry } from "./cycleDiscrimination";
 
 export type LLMRequestModifier =
     {
@@ -493,6 +495,11 @@ export type LLMColumnWithValue =
         // name the server already has, thresholds applied SERVER-side, low-cardinality dims
         // only, privacy-safe at every tier because no value is recoverable from it.
         spreadDiscrimination?: { otherColumn: string, spreadRatio: number }[]
+        // CYCLE DISCRIMINATION, measure columns only: does this measure move with the day of the week, or the month of the
+        // year? One entry per date column's cycle that the dates can show; see cycleDiscrimination.ts. Ratios, a count and a
+        // column name, never a value, so it ships at every tier. ABSENT when the dates are too few or too gappy: not measured,
+        // never "flat". What counts as flat is the server's decision.
+        cycleDiscrimination?: ({ otherColumn: string } & CycleDiscriminationEntry)[]
         // NON-BLANK GROUP COUNT (2026-09-08), measure columns only. How many distinct values of
         // each low-cardinality categorical hold AT LEAST ONE non-blank value of this measure.
         //
