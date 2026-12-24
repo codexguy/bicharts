@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
+import { withExtensions } from "../../scripts/typeFileExtensions.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -108,5 +109,8 @@ await build({
 execFileSync("npx", ["tsc", "-p", join(here, "tsconfig.build.json")], {
     stdio: "inherit", cwd: here, shell: process.platform === "win32",
 });
+
+// The type files import each other the way Node resolves: with extensions.
+withExtensions(join(dist, "types"));
 
 console.log(`built dist — src:${hash} (${count} files)${MINIFY ? " [minified, no sourcemaps]" : ""}`);
