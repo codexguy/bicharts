@@ -67,7 +67,7 @@ describe("censusLayout: texts", () => {
     it("the sliver of room beside the last letter is not a letter: under an eighth of the line past the edge is whole", () => {
         const at = (words: string, r: R) => censusLayout(draw(svg(text(words, r))), NO_LIMIT).cut;
         // A number set flush right in a table cell, its box 1.6 px past the cell: every digit shows.
-        expect([at("412K", [373.6, 50, 28, 16]), at("412K", [374.5, 50, 28, 16]), at("-44K", [-1.6, 50, 28, 16])]).toEqual([0, 1, 0]);
+        expect([at("412K", [373.6, 50, 28, 16]), at("412K", [374.5, 50, 28, 16]), at("-44K", [-1.6, 50, 28, 16]), at("\u25bc -44K", [361.6, 50, 40, 16])]).toEqual([0, 1, 0, 0]);
         // A script that can fill its box gets no such room.
         expect(at("\u65e5\u672c", [373.6, 50, 28, 16])).toBe(1);
     });
@@ -107,6 +107,13 @@ describe("censusLayout: texts", () => {
         expect(censusLayout(draw(svg(text("CO", [10, 10, 40, 14]) + text("CO", [10, 10, 40, 14]))), NO_LIMIT).overlapping).toBe(0);
         const fold = `<div style="overflow-y:auto;overflow-x:hidden" data-box="0,0,400,200"><i data-box="10,192,60,16">Row 9</i></div><span data-box="10,201,90,14">rows 1 to 9</span>`;
         expect(censusLayout(draw(fold), NO_LIMIT).overlapping).toBe(0);
+    });
+
+    it("a label's own hover text is not part of the label", () => {
+        const hover = (shown: string, tip: string, r: R) => `<text data-box="${r}">${shown}<title>${tip}</title></text>`;
+        expect(censusLayout(draw(svg(hover("A long na\u2026", "A long name", [10, 10, 60, 12]))), NO_LIMIT)).toMatchObject({ texts: 1, shortened: 1 });
+        expect(censusLayout(draw(svg(hover("36.7K", "7K, of the quarry", [40, 0, 320, 160]) + text("Total cost", [150, 136, 90, 16]))), NO_LIMIT).overlapping).toBe(0);
+        expect(censusLayout(draw(svg(`<text data-box="10,10,60,12"><title>only a tip</title></text>`)), NO_LIMIT).texts).toBe(0);
     });
 
     it("a small label in the empty room of a very large one is clear of it, and one across its digits isn't", () => {

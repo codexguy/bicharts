@@ -72,6 +72,19 @@ function boxOf(el: any): Box | null {
     return { l: r.left, t: r.top, r: r.right, b: r.bottom };
 }
 
+/** What an SVG label shows: its words without the hover text (`<title>`) some charts put inside it. */
+function wordsOf(t: any): string {
+    if (!t.firstElementChild) return String(t.textContent ?? "").trim();
+    const say = (n: any): string => {
+        if (n.nodeType === 3) return n.nodeValue ?? "";
+        if (n.nodeType !== 1 || UNSEEN_TAGS.has(n.localName)) return "";
+        let s = "";
+        for (let c = n.firstChild; c; c = c.nextSibling) s += say(c);
+        return s;
+    };
+    return say(t).trim();
+}
+
 /** Is the element drawn at all? A tooltip waiting at opacity 0 is not a label. */
 function seen(el: any, view: any): boolean {
     if (typeof el.checkVisibility === "function") {
@@ -100,7 +113,7 @@ function slanted(el: any): boolean {
  */
 function roomAround(el: any, b: Box, words: string): Box {
     const room: Box = { l: TOLERANCE_PX, t: TOLERANCE_PX, r: TOLERANCE_PX, b: TOLERANCE_PX };
-    if (!/^[\x20-\x7e\u2010-\u2026\u2212]*$/.test(words)) return room;
+    if (!/^[\x20-\x7e\u2010-\u2026\u2212\u25a0-\u25ff]*$/.test(words)) return room;
     const m = el.ownerSVGElement ? el.getScreenCTM?.() : null;
     const onSide = !!m && Math.abs(m.a) < 0.02 && Math.abs(m.d) < 0.02;
     if (m && !onSide && !(m.a > 0 && Math.abs(m.b) < 0.02 && Math.abs(m.c) < 0.02)) return room;
@@ -287,7 +300,7 @@ export function censusLayout(container: any, options: LayoutCensusOptions = {}):
         const labelsOf = (svg: any): void => {
             for (const t of svg.querySelectorAll("text")) {
                 if (stop()) return;
-                const words = String(t.textContent ?? "").trim();
+                const words = wordsOf(t);
                 if (words) measure(t, boxOf(t), words);
             }
             for (const html of svg.querySelectorAll("foreignObject")) if (!stop()) walk(html);
