@@ -8,29 +8,24 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([t
  * Hold the keyboard inside an open dialog: focus moves into it (unless something in it already has focus, as an
  * autoFocus field does), Tab and Shift+Tab go round its own controls, Escape calls onEscape, and the returned cleanup
  * gives focus back to `returnTo` - by default whatever had it when this was called. The dialog element takes
- * tabIndex={-1}, so it can hold focus itself when it has nothing focusable.
+ * tabIndex={-1}, so it can hold focus itself when it has nothing focusable. A form opened from a button in a dialog it
+ * then replaces gives focus back to what opened that dialog.
  */
 export function holdFocus(dialog: HTMLElement | null, onEscape?: () => void, returnTo?: Element | null): () => void {
   if (!dialog) return () => {};
   const doc = dialog.ownerDocument;
   const back = (returnTo === undefined ? doc.activeElement : returnTo) as HTMLElement | null;
-  // What the opener IS, so its replacement can be found when a repaint rebuilt it while the dialog was open (a save
-  // that redraws a chart's badges): the same tag, classes, role and name - or, when its name changed with the save (a
-  // badge's count), the same tag, classes and role at the same place among its look-alikes.
-  const sig = (el: Element, named = true) => [el.localName, el.getAttribute("role") ?? "", named ? el.getAttribute("aria-label") ?? "" : "",
-    Array.from(el.classList).filter((c) => !/^lch-|-(selected|active|focus)/.test(c)).sort().join(" ")].join("|");
-  const alike = (s: string, named: boolean) => Array.from(doc.body.querySelectorAll(s.split("|", 1)[0] || "*"))
-    .filter((el) => sig(el, named) === s);
-  const opener = back && back !== doc.body ? back : null;
-  const backSig = opener ? sig(opener) : "", looseSig = opener ? sig(opener, false) : "";
-  const backAt = opener ? alike(backSig, true).indexOf(opener) : -1, looseAt = opener ? alike(looseSig, false).indexOf(opener) : -1;
+  // Held again with the focus already in it (an autoFocus field, an effect that ran twice): what opened it first still did.
+  const held = !!back && dialog.contains(back) && openers.has(dialog);
+  const opener = held ? openers.get(dialog) ?? null : back && back !== doc.body ? describeOpener(back) : null;
+  openers.set(dialog, opener);
   const focusables = () => Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE));
   if (!dialog.contains(doc.activeElement)) (focusables()[0] ?? dialog).focus();
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
-      // A control inside the dialog closes its own list first (an open combobox, a select): its Escape isn't the dialog's.
+      // A control inside the dialog closes its own open list first (a combobox, a drop-down): its Escape isn't the dialog's.
       const t = e.target as Element | null;
-      if (t?.closest?.('[aria-expanded="true"], select, [role="listbox"]')) return;
+      if (t?.closest?.('[aria-expanded="true"], [role="listbox"]') || listOpen(t)) return;
       e.stopPropagation();
       // What the reader typed is never thrown away unasked: with unsaved text in a field, Escape asks first.
       if (hasTyped(dialog) && !confirmDiscard(doc)) return;
@@ -48,12 +43,43 @@ export function holdFocus(dialog: HTMLElement | null, onEscape?: () => void, ret
   doc.addEventListener("keydown", onKey, true);
   return () => {
     doc.removeEventListener("keydown", onKey, true);
-    if (back && back.isConnected && typeof back.focus === "function") { back.focus(); return; }
-    if (!opener) return;
-    const same = alike(backSig, true), loose = alike(looseSig, false);
-    const again = (same[backAt] ?? (same.length === 1 ? same[0] : null) ?? loose[looseAt] ?? null) as HTMLElement | null;
-    if (again && typeof again.focus === "function") again.focus();
+    if (opener) giveBack(opener);
+    else if (back?.isConnected && typeof back.focus === "function") back.focus();
   };
+}
+
+/** Is this a drop-down with its list open? Chrome and Edge keep that Escape to themselves, so this is for a browser that doesn't. */
+function listOpen(el: Element | null): boolean {
+  try { return el?.localName === "select" && el.matches(":open"); } catch { return false; }
+}
+
+/**
+ * What opened a dialog, and what it IS, so its replacement can be found when a repaint rebuilt it while the dialog was open
+ * (a save that redraws a chart's badges): the same tag, classes, role and name - or, when its name changed with the save (a
+ * badge's count), the same tag, classes and role at the same place among its look-alikes. `within` is the dialog it's in.
+ */
+type Opener = { el: HTMLElement; same: string; at: number; loose: string; looseAt: number; within: Element | null };
+const openers = new WeakMap<Element, Opener | null>();
+const sig = (el: Element, named: boolean) => [el.localName, el.getAttribute("role") ?? "", named ? el.getAttribute("aria-label") ?? "" : "",
+  Array.from(el.classList).filter((c) => !/^lch-|-(selected|active|focus)/.test(c)).sort().join(" ")].join("|");
+const alike = (doc: Document, s: string, named: boolean) => Array.from(doc.body.querySelectorAll<HTMLElement>(s.split("|", 1)[0] || "*"))
+  .filter((el) => sig(el, named) === s);
+
+function describeOpener(el: HTMLElement): Opener {
+  const doc = el.ownerDocument, same = sig(el, true), loose = sig(el, false);
+  let within: Element | null = el.parentElement;
+  while (within && !openers.has(within)) within = within.parentElement;
+  return { el, same, at: alike(doc, same, true).indexOf(el), loose, looseAt: alike(doc, loose, false).indexOf(el), within };
+}
+
+function giveBack(o: Opener, met: Set<Opener> = new Set()): void {
+  if (o.el.isConnected) { o.el.focus?.(); return; }
+  // Opened from a button in a dialog that has closed too: the reader's place is what opened that one.
+  const outer = o.within && !o.within.isConnected ? openers.get(o.within) : null;
+  // Two dialogs that opened each other name one another: each is asked once.
+  if (outer && !met.has(outer)) { giveBack(outer, met.add(o)); return; }
+  const doc = o.el.ownerDocument, same = alike(doc, o.same, true);
+  (same[o.at] ?? (same.length === 1 ? same[0] : null) ?? alike(doc, o.loose, false)[o.looseAt])?.focus?.();
 }
 
 type Field = HTMLInputElement | HTMLTextAreaElement;

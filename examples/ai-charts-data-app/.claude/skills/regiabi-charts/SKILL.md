@@ -84,6 +84,13 @@ where your installed version differs (setup_fabric_app's reply names it), its ow
   and a click on it in whichever panel shows it clears it. A side list beside them follows that one pick. `check_app`
   flags filters on one key without a group, and lists each
   chart's wiring (filtered query, highlight only, none): say that list in your reply.
+- A group is for the SAME pick offered in two panels. A pick that narrows INSIDE another (a segment, then a customer in
+  the table that segment narrowed) is a drill-in: its own filter with NO group, ANDed with the outer pick; its panel's
+  query keeps taking the outer filter and passes it as `scopedBy`. In one group, a click on a row would clear the segment
+  and refill the table with everything. `check_app` flags a drill-in held in a group. Every other panel takes BOTH
+  filters, ANDed (`treatAs(segment, ...)`, `treatAs(customer, ...)`), never one in place of the other
+  (`customer.active ? customer : segment`), and the inner pick is cleared when the outer one changes:
+  `useEffect(() => segment.onChange(() => customer.clear()), [segment, customer])`.
 - A pick narrows only the measures it can mean: a filter in a query narrows every measure there, so keep the ones it
   can't mean out of its reach (a stage pick narrows open value, not won value or a goal), and pass it only to panels the
   model's relationships let it reach. `check_app` reads them from `.schema/models/<model>/model.sqlite`. And a pick
@@ -96,6 +103,9 @@ where your installed version differs (setup_fabric_app's reply names it), its ow
   more. `check_app` warns on a filtered-query panel with no `scopedBy`. Leave out of `scopedBy` a pick its query removes
   on every figure it plots (`REMOVEFILTERS` / `ALL` on that column in each measure), or apply it: its marks never move for it.
   A query that takes only part of a pick's key names that part: `scopedBy={{ filter: cell, takes: ["Region"] }}`.
+  A panel (or one of its encodings) a pick cannot reach, or whose measure removes that pick's filter on purpose, says so on
+  its card in one line ("Close rate ignores a stage pick"); never claim every panel follows when one does not. `check_app`
+  flags a scope line naming a pick some figures remove, and an "every other panel" claim a panel's card doesn't qualify.
 - Give each `BicChartPanel` the query string its hook gets (`query={q}`): it dims the last chart under "Updating..."
   until the new rows arrive, and shows a failed query over it, so old figures never pass for the new selection's.
 - A chart that takes the lasso sends a circled group through the same `selects` a click uses, as many keys
@@ -125,13 +135,25 @@ where your installed version differs (setup_fabric_app's reply names it), its ow
   it can't know the reader's time zone, and UTC's today refuses the reader's own every evening west of UTC; read what the page
   shows (`.where(...)`), not every row; pass the query hook's whole result to `BicChartPanel` so a failed panel offers Retry.
   Every OPEN item is read whatever its due date; only done ones are bounded, by when they were done, never by due date.
+  An open item stays closable after its subject leaves the list the page shows (a customer who has since left): open it
+  from the owner's open list too, look its subject up in every row the model has (or the name saved on it), and offer its
+  outcome from the saved item, never only from an active-only lookup - most often the outcome IS that they left.
+  A save that fails says so in the dialog that made it, beside its buttons, never only in a panel the dialog covers.
   A disabled Save says why beside it; a done time shows in the reader's time zone; a refused done says who closed it, in
   the list; and one key held by two filters is one pick. And a list for a picked owner filters by the owner field the
   form saves (never the owner the model gives the item's account), and a sign-in check asks what the save asks (the email too).
+  A list narrowed by two things (the page's pick and a badge's focus) names both in its heading and its "none" line,
+  or keeps them apart (a new pick clears the focus; while a focus is set, the pick isn't applied too).
+  `check_app` flags a heading naming only one.
   And a lookup whose rows reach the page shows its loading and its failure on the page, not only in the form.
+  A lookup's rows are read by column name with `queryRows(result.data)` from `@bicharts/chart-host/dax`
+  (`row["Account Number"]` for `Accounts[Account Number]`), never by a header pattern of your own; write source with
+  the file tools, since a pattern passed through a shell and a script loses its backslashes.
   Other people's writes: reload when the page comes back into view (`visibilitychange`, window `focus`), never on a
   timer, and reload after a refused done as well as a saved one; a dialog's list is filtered from the hook's rows
-  where it's shown, never copied into state when it opens.
+  where it's shown, never copied into state when it opens. A failed refresh keeps the rows on screen: the hook returns
+  `loadError` (nothing loaded yet) and `refreshError` (rows kept) apart, and the panel shows the load error in place of
+  the rows only while nothing has loaded, the refresh error in a line above them; never `error ? <p>...</p> : <List />`.
 - A chart that carries write markers draws every row a marker can belong to: a badge lands only on a drawn mark, so
   its query keeps every row the form can target (no `FILTER ( ..., NOT ISBLANK ( [Open Pipeline] ) )`; a blank size
   draws as a hollow ring). `check_app` flags a marker-hosting chart whose query drops rows the form can target.
@@ -177,7 +199,8 @@ where your installed version differs (setup_fabric_app's reply names it), its ow
 - A "vs" measure in a query is blank where there's nothing to compare against: `DIVIDE([a] - [b], [b])` or
   `IF(NOT ISBLANK([x]), [x] - 1)`, never `[x] - 1` (BLANK() - 1 is -1: a -100% mark that sets a diverging scale's span).
   `query_semantic_model` flags it in the query it runs, `check_app` in the app's `.dax` files; `check_chart` warns when
-  one value stretches a color scale.
+  one value stretches a color scale. A share of a whole is 0, not blank, where the whole is there:
+  `DIVIDE ( CALCULATE ( [Revenue], <a part> ) + 0, [Revenue] )`; a blank share drops out of every rank, median and comparison.
 - A shown total is the sum of the parts shown: when another panel lists the parts, the card's total is
   `SUMX(VALUES('Owner'[Owner]), [Goal])`, never the measure once at the total (a rounding measure's total isn't its parts' sum).
 - A card that names a window ("2019 to 2025", "to December 2025") gets a query bounded to it: a filter on the date column
