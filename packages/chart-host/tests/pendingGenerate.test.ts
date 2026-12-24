@@ -554,7 +554,9 @@ describe("a generate that died with a server restart", () => {
         expect(m.recoveryFinalMessage("lost-in-restart", "  ")).toBe(m.GENERATION_LOST_IN_RESTART_MESSAGE);
         expect(m.recoveryFinalMessage("lost-in-restart", null)).toBe(m.GENERATION_LOST_IN_RESTART_MESSAGE);
         expect(m.GENERATION_LOST_IN_RESTART_MESSAGE).toMatch(/restart/i);
-        expect(m.GENERATION_LOST_IN_RESTART_MESSAGE).toMatch(/Generate/);
+        // Any app shows it, so it names no button: an app without a "Generate" button told its reader to click one.
+        expect(m.GENERATION_LOST_IN_RESTART_MESSAGE).toMatch(/Try again\.$/);
+        expect(m.GENERATION_LOST_IN_RESTART_MESSAGE).not.toMatch(/\b(click|press)\b|Generate/i);
         // A freemium meter can be charged before the generation's record exists, so the sentence promises nothing.
         expect(m.GENERATION_LOST_IN_RESTART_MESSAGE).not.toMatch(/charg|credit|free/i);
         // The other endings keep their words.

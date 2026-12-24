@@ -418,9 +418,10 @@ export const GENERATION_FAILED_MESSAGE =
     "That chart didn't finish on the server, so there's nothing to show. Generate again.";
 /** The process that was building the chart is gone, so nothing will arrive. Says what happened and what to
  *  do, and claims nothing about a charge: a free-tier meter can be charged before the generation's record
- *  exists, so a restart in between can leave a charge that no record shows. */
+ *  exists, so a restart in between can leave a charge that no record shows. Names no button: every app shows
+ *  this one, and not every app has a "Generate" button. */
 export const GENERATION_LOST_IN_RESTART_MESSAGE =
-    "The charting service restarted while your chart was being built, so nothing was delivered. Click Generate to build it again.";
+    "The charting service restarted while your chart was being built, so nothing was delivered. Try again.";
 /** Neither the generate's answer nor any check reached us. Claims nothing about a charge: behind a
  *  proxy the generate may have arrived when the checks did not. */
 export const RECOVERY_UNREACHABLE_MESSAGE =
