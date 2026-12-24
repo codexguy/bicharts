@@ -363,6 +363,7 @@ export {
 // Every chart's ids are scoped to its host after each render, so same-size charts on one page never share a clip
 // path; the pass is exported for a host that draws outside createChartHost.
 export { scopeChartIds, newIdScope, type IdScopeReport } from "./idScope";
+export { DARK_PAGE_CLASS, MARK_HOVER_FILTER, MARK_HOVER_FILTER_DARK, isDarkPage, markPageTone } from "./hoverTone";
 export {
     decideLabelColor, toRGBA, compositeOver, relativeLuminance, contrastRatio,
     isPillBackdropAlpha, pillBacksGlyph, backingHoldsGlyph, cellSuppressesNormalize, glyphSampleGrid,

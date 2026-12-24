@@ -30,6 +30,7 @@ import { stripJsComments } from "./codeComments";
 // cache and the dynamic loader but no asset, so the runtime entry stays lean.
 import { geoFromCache, geoForData } from "./geoLazy";
 import type { GeoProvinceReport } from "./payload";
+import { DARK_PAGE_CLASS, MARK_HOVER_FILTER, MARK_HOVER_FILTER_DARK, markPageTone } from "./hoverTone";
 import { createMarkResolver, isInsideControl, nextSelection, selectionRuleOf, markKeyOf, planSelectionPaint,
     nextClickedMarks, trackPress, clickWasDrag, clearPress, validRowSet,
     collectGlyphCentersWhere, paintSelectionGlyphs, clearSelectionGlyphs,
@@ -985,7 +986,8 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
    exactly [${ROW_IDX_ATTR}=""] — an ABSENT attribute is a tagged companion layer (an
    anomaly badge, a highlight stroke) and must keep dimming with its datum. */
 .${HOST_CONTAINER_CLASS} .${MARK_CLASS} { cursor: pointer; transition: opacity 120ms ease-in-out, filter 100ms ease-in-out; }
-.${HOST_CONTAINER_CLASS} .${MARK_CLASS}:not([${ROW_IDX_ATTR}=""]):hover { filter: brightness(1.1) drop-shadow(0 0 1.5px rgba(0,0,0,0.5)) !important; }
+.${HOST_CONTAINER_CLASS} .${MARK_CLASS}:not([${ROW_IDX_ATTR}=""]):hover { filter: ${MARK_HOVER_FILTER} !important; }
+.${HOST_CONTAINER_CLASS}.${DARK_PAGE_CLASS} .${MARK_CLASS}:not([${ROW_IDX_ATTR}=""]):hover { filter: ${MARK_HOVER_FILTER_DARK} !important; }
 .${HOST_CONTAINER_CLASS}:not(.${MARKS_INERT_CLASS}):has(.${MARK_CLASS}:not([${ROW_IDX_ATTR}=""]):hover) .${MARK_CLASS}:not(:hover):not([${ROW_IDX_ATTR}=""]) { opacity: 0.55; }
 /* A MARK THAT SELECTS NOTHING DOESN'T LOOK CLICKABLE: no pointer, over the inline cursor generated code
    sets on its marks, and no dimming of the others on hover (the rule above). A control the chart draws keeps its own.
@@ -1827,6 +1829,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
             const seq = ++renderSeq;
             standDownPending?.();                // an earlier draw still in flight no longer owns the container
             stopAnim();                        // contract: stop the old timer before repaint
+            markPageTone(container, [resolved.backgroundColor, resolved.themeBg], resolved.themeFg);   // the hover shade's direction
             followGlyphs(false);                 // the draw's own writes are not marks moving; the paint after it reconnects
             // What the reader was typing in, before anything below takes it. BEFORE the lasso goes: a finished lasso
             // focuses its surface, and removing it first left nothing to remember, so a redraw (a page that re-sends the
@@ -2060,6 +2063,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
         destroy() {
             if (destroyed) return;
             destroyed = true;
+            container.classList?.remove(DARK_PAGE_CLASS);
             standDownPending?.();                // a draw still in flight is nobody's failure now
             stopAnim();
             if (selfRedraw) { selfRedraw.disconnect(); selfRedraw = null; }
