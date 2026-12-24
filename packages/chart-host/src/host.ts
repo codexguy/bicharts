@@ -685,6 +685,19 @@ export function compileRenderFn(code: string, win: any, doc: any, d3: any): Rend
 // gives up is at least a host that can tell the reader something.
 const ASYNC_RENDER_TIMEOUT_MS = 15000;
 
+/** What d3.llmGrid leaves on a container it turned right to left: the dir that was there before. */
+const TABLE_TURNED_ATTR = "data-lch-grid-rtl";
+/** Take a table's turn off its container again: the next chart there may not be a table. */
+const undoTableTurn = (el: HTMLElement): void => {
+    try {
+        const was = el.getAttribute(TABLE_TURNED_ATTR);
+        if (was === null) return;
+        el.removeAttribute(TABLE_TURNED_ATTR);
+        el.style.direction = "";
+        if (was) el.setAttribute("dir", was); else el.removeAttribute("dir");
+    } catch { /* a stand-in or frozen element was never turned */ }
+};
+
 const isThenable = (v: unknown): v is PromiseLike<unknown> =>
     !!v && (typeof v === "object" || typeof v === "function") && typeof (v as any).then === "function";
 
@@ -1000,6 +1013,11 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
    a host SHOULD be able to theme. Found 2026-07-26 in the React demo, on a chart that
    renders perfectly inside Power BI. */
 .${HOST_CONTAINER_CLASS} { line-height: normal; letter-spacing: normal; }
+/* A CHART READS LEFT TO RIGHT, whatever the page does. Its code places text by hand (a name ends at the axis, a figure
+   starts after its bar), and the direction inherited from a page of Arabic or Hebrew hangs each one from its other side:
+   names print over the bars and +2.4% reads 2.4%+. A TABLE still turns around for a reader of a right-to-left language:
+   d3.llmGrid sets the direction on the container itself, which beats this rule. */
+.${HOST_CONTAINER_CLASS} { direction: ltr; }
 /* BACKGROUND MARKS ARE NOT DATA. A mark whose ${ROW_IDX_ATTR} is EMPTY has no rows in the
    CURRENT frame — an animated map's region before its country enters the series. Every
    affordance below therefore skips it: brightening or dimming it manufactures a shade
@@ -1880,6 +1898,8 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
             flushZoom();                         // a pending zoom gesture is read off the old chart first
             if (hasRendered && keepScroll) rememberScroll(container, scrollKey());   // where the reader was, before the clear sends it to the top
             container.innerHTML = "";            // the host owns clearing between renders
+            undoTableTurn(container);
+            container.classList?.add(HOST_CONTAINER_CLASS);      // an older host leaving this element may have taken it
             selfRedraw?.takeRecords();           // ...so that clear is not the chart redrawing itself
             focusTrack?.forget();                // ...and focus across it is focusWas's, given back after the draw
             hasRendered = true;
@@ -2126,6 +2146,8 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
             releaseZoom();
             followGlyphs(false);
             container.innerHTML = "";
+            undoTableTurn(container);
+            container.classList?.remove(HOST_CONTAINER_CLASS);   // the page's own line height and direction come back
             pagePainter.paint(null);
             // The position the glyph layer needed goes back to what the page left, unless the page has changed it since.
             if (glyphPositionWas !== null) {

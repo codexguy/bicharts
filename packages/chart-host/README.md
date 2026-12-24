@@ -263,6 +263,12 @@ useLayoutEffect(() => setW(ref.current.getBoundingClientRect().width), []);
 In React, `useMeasuredSize(ref)` from `@bicharts/chart-host/react` does exactly that and follows
 later resizes: give the element its size in CSS and pass what it measures.
 
+## Right-to-left pages
+
+In a page with `dir="rtl"` (Arabic, Hebrew, Persian) a chart still reads left to right, because its
+axes and labels are placed for that direction: the host's stylesheet sets it on the container you
+give it. A table turns around by itself when `cultureCode` names a right-to-left language.
+
 ## Maps
 
 Geometry is **not** bundled into the entry — the three assets are ~1.3 MB raw, and a bar chart
