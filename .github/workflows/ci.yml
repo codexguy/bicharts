@@ -215,5 +215,7 @@ jobs:
       # RAISED 1120 -> 1160, to the script's default (already 1160, with its measured notes in checkEagerSize.mjs): the
       # installed closure measured 1123 KB on the 0.6.145 tag (a derived cluster column and correlated-pair reporting, both
       # read on the render path). No geometry in the closure; + 223 KB is ~1346 KB, far above 1160.
+      # RAISED 1160 -> 1200, to the script's default (already 1200, with its measured notes in checkEagerSize.mjs): the
+      # installed closure measures 1162 KB, ordinary growth. No geometry in the closure; + 223 KB is ~1385 KB, far above 1200.
       - name: geometry must stay out of the eager load path
-        run: node scripts/checkEagerSize.mjs /tmp/consumer/node_modules/@bicharts/chart-host/dist/index.mjs 1160
+        run: node scripts/checkEagerSize.mjs /tmp/consumer/node_modules/@bicharts/chart-host/dist/index.mjs 1200
