@@ -41,14 +41,14 @@ describe("a mark that names itself", () => {
         expect(box.querySelector(".lch-selcard-caution, .lch-selcard-own")).toBeNull();
     });
 
-    it("keeps the caution on the smallest tile, where the other lines go", () => {
+    it("keeps the amount and the caution on the smallest tile, where the other lines go", () => {
         mark("0,1,2,3", JSON.stringify({ name: NAME, lines: [["Province", "a, b"]], caution: "Beware" }));
         Object.defineProperty(box, "clientWidth", { value: 100 }); Object.defineProperty(box, "clientHeight", { value: 100 });
         const was = [Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth")!, Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!];
         for (const k of ["offsetWidth", "offsetHeight"]) Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get: () => 90 });
         try { cards.onSelect([0, 1, 2, 3]); }
         finally { Object.defineProperty(HTMLElement.prototype, "offsetWidth", was[0]); Object.defineProperty(HTMLElement.prototype, "offsetHeight", was[1]); }
-        expect([...box.querySelector(".lch-selcard")!.children].map(c => c.className.split(" ").pop())).toEqual(["lch-selcard-head", "lch-selcard-caution", "lch-selcard-rows"]);
+        expect([...box.querySelector(".lch-selcard")!.children].map(c => c.className.split(" ").pop())).toEqual(["lch-selcard-head", "lch-selcard-line", "lch-selcard-caution"]);
     });
 
     it("leaves every other selection its heading of today", () => {

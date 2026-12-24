@@ -243,8 +243,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             // it comes second because the amounts are what the card is for.
             for (const line of model.dimensionLines) appendLine(line, `${CARD_CLASS}-line ${CARD_CLASS}-dim`);
         }
-        // THE MARK'S OWN WORDS: its caution under the amounts it is about, then what the mark is made of. The caution is the one
-        // line no tile is too small for. Styled here, not by a class a host has to know: these are sentences, and a host's card
+        // THE MARK'S OWN WORDS: its caution under the amounts it is about, then what the mark is made of. Styled here, not by a class a host has to know: these are sentences, and a host's card
         // styles keep a value on one line.
         if (own?.caution) {
             const c = document.createElement("div");
@@ -268,7 +267,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         const rows = document.createElement("div");
         rows.className = `${CARD_CLASS}-rows`;
         rows.textContent = model.rowsText;
-        el.append(rows);
+        if (model.rowsText) el.append(rows);
 
         makeDraggable(el, head);
         return { el, pin, close };
@@ -292,8 +291,10 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             // the only place with room, and a host need not have one, so rather than say nothing
             // the card sheds its measure lines and keeps what still answers "what did I click".
             // Clipped beats absent; silent is worst of all.
-            // A mark with words of its own keeps them, and the amounts, before the plain columns go.
-            const tries = own ? [() => build({ ...model, dimensionLines: [] }, false, own), () => build(model, true, { ...own, lines: [] })] : [() => build(model, true)];
+            // A mark with words of its own gives up the row count first, then the plain columns, then the list of what it holds. Its
+            // name, its amount and its caution stay: a caution about a total the card doesn't show is half an answer.
+            const short = { ...model, rowsText: "" }, bare = { ...short, dimensionLines: [] };
+            const tries = own ? [() => build(short, false, own), () => build(bare, false, own), () => build(bare, false, { ...own, lines: [] })] : [() => build(model, true)];
             for (const t of tries) {
                 el.remove();
                 built = t();
