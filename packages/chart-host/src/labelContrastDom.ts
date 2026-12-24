@@ -31,6 +31,7 @@ import {
     backingHoldsGlyph, glyphSampleGrid, straddleSampleGrid, straddles, minContrastOver, pickColorOver,
     STRADDLE_PILL_ALPHA, STRADDLE_TARGET_CONTRAST, retonedHalo,
 } from "./labelContrast";
+import { ownStrength, placePlate, platesOf } from "./labelPlates";
 
 /** The groups the shared helpers draw their own boxes in: every control, and the summary card. */
 const OWN_CONTROL = ".lch-control, .lch-card";
@@ -345,24 +346,18 @@ function addPill(tx: SVGGraphicsElement, fill: string): Element | null {
     try {
         const parent = tx.parentNode as Element | null;
         if (!parent || typeof (tx as any).getBBox !== "function") return null;
-        const bb = (tx as any).getBBox();
-        if (!bb || !(bb.width > 0) || !(bb.height > 0)) return null;
         const doc = tx.ownerDocument;
         if (!doc) return null;
         const r = doc.createElementNS("http://www.w3.org/2000/svg", "rect");
-        const px = Math.max(2, bb.height * 0.2), py = 1;
-        r.setAttribute("x", String(+(bb.x - px).toFixed(2)));
-        r.setAttribute("y", String(+(bb.y - py).toFixed(2)));
-        r.setAttribute("width", String(+(bb.width + 2 * px).toFixed(2)));
-        r.setAttribute("height", String(+(bb.height + 2 * py).toFixed(2)));
+        if (!placePlate(r, tx)) return null;
         r.setAttribute("rx", "2");
         r.setAttribute("fill", fill);
         r.setAttribute("fill-opacity", String(STRADDLE_PILL_ALPHA));
         r.setAttribute("pointer-events", "none");
         r.setAttribute("class", LABEL_PILL_CLASS);
         r.setAttribute(LABEL_CONTRAST_DONE_ATTR, "1");
-        const tf = tx.getAttribute("transform");
-        if (tf) r.setAttribute("transform", tf);
+        const seen = ownStrength(tx);
+        if (seen < 1) r.setAttribute("opacity", String(+seen.toFixed(3)));
         parent.insertBefore(r, tx);
         return r;
     } catch {
@@ -387,6 +382,8 @@ export function applyLabelContrast(
     if (!container) { report.skipped = "no-container"; return report; }
     const CAP = opts.cap ?? LABEL_CONTRAST_CAP;
     const pageBg = opts.pageBg || "#ffffff";
+    const plates = platesOf(container, LABEL_CONTRAST_DONE_ATTR, () => { applyLabelContrast(container, opts); });
+    const started = Date.now();
     try {
         // Harvest EVERY filled background shape - <rect> AND <path> - regardless of class.
         // Codegen tags marks for CROSS-FILTER, not contrast-backing: a nested treemap classes
@@ -605,7 +602,10 @@ export function applyLabelContrast(
                 const bgs = sampleBackgrounds(boxed.map(x => x.mk), straddleSampleGrid(tr), pageRGB, effAlpha);
                 if (bgs && straddles(bgs)) {
                     if (minContrastOver(cur, bgs) >= STRADDLE_TARGET_CONTRAST) continue;   // reads everywhere: leave it
-                    const pillEl = addPill(tx, `rgb(${pageRGB[0]}, ${pageRGB[1]}, ${pageRGB[2]})`);
+                    // A label the chart is hiding gets no plate - it would be an empty box - and is judged again when it shows.
+                    const before = { fill: tx.getAttribute("fill"), stroke: tx.getAttribute("stroke") };
+                    const hidden = ownStrength(tx) < 0.05;
+                    const pillEl = hidden ? null : addPill(tx, `rgb(${pageRGB[0]}, ${pageRGB[1]}, ${pageRGB[2]})`);
                     const behind = pillEl
                         ? bgs.map(b => compositeOver([pageRGB[0], pageRGB[1], pageRGB[2], STRADDLE_PILL_ALPHA], b))
                         : bgs;
@@ -613,6 +613,7 @@ export function applyLabelContrast(
                     const pick = pickColorOver(cur, behind);
                     if (!pick.keep) { tx.setAttribute("fill", pick.color); report.fixed++; retoneHalo(tx, pick.color, pillEl ? pageRGB : bgs[0], report); }
                     tx.setAttribute(LABEL_CONTRAST_DONE_ATTR, "1");
+                    if (pillEl || hidden) plates.keep(tx, pillEl, before);
                     continue;
                 }
             }
@@ -631,6 +632,7 @@ export function applyLabelContrast(
             }
             if (pill || d.fix) tx.setAttribute(LABEL_CONTRAST_DONE_ATTR, "1");
         }
+        plates.watch(Date.now() - started);
         return report;
     } catch {
         report.skipped = "error";

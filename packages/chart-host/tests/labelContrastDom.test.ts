@@ -529,6 +529,97 @@ describe("applyLabelContrast - straddles, short pills and covered labels", () =>
         expect(t.getAttribute(LABEL_CONTRAST_DONE_ATTR)).toBe("1");
     });
 
+    // A chart that moves its own labels after the draw: a sunburst zooming to the slice that was clicked. The plates stayed
+    // where the words had been, over other words.
+    const quiet = (ms: number) => new Promise(r => setTimeout(r, ms));
+    const at = (t: any, x: number, y: number, w = 64, h = 14) => {
+        t.getBoundingClientRect = () => box(x, y, w, h); t.getBBox = () => ({ x, y, width: w, height: h });
+        t.setAttribute("x", String(x)); t.setAttribute("y", String(y));
+    };
+
+    it("moves the plate with its words, and takes it away once they rest where they need none", async () => {
+        root().appendChild(solid("#12239e", 124, 0, 200, 300));
+        const t = label("80% threshold", "#252423", 100, 100, 64, 14);
+        root().appendChild(t);
+        applyLabelContrast(container);
+        expect(pills()).toHaveLength(1);
+        at(t, 180, 200);                                         // on its way, wholly over the bar now
+        await quiet(20);
+        expect(pills()).toHaveLength(1);
+        expect(+pills()[0].getAttribute("y")!).toBe(199);        // still under its own words
+        await quiet(400);
+        expect(pills()).toHaveLength(0);
+        expect(t.getAttribute("fill")).toBe(LIGHT_TEXT);         // judged again, on the dark bar alone
+        at(t, 100, 100);                                         // and back
+        await quiet(400);
+        expect(pills()).toHaveLength(1);
+        expect(t.getAttribute("fill")).not.toBe(LIGHT_TEXT);
+        expect(+pills()[0].getAttribute("y")!).toBe(99);
+    });
+
+    it("paints no plate under a label the chart is hiding, and one when it shows", async () => {
+        root().appendChild(solid("#12239e", 124, 0, 200, 300));
+        const t = label("80% threshold", "#252423", 100, 100, 64, 14);
+        t.setAttribute("fill-opacity", "0");
+        root().appendChild(t);
+        applyLabelContrast(container);
+        expect(pills()).toHaveLength(0);
+        t.setAttribute("fill-opacity", "1");
+        await quiet(400);
+        expect(pills()).toHaveLength(1);
+        t.setAttribute("fill-opacity", "0");
+        await quiet(20);
+        expect(pills().every(p => p.getAttribute("opacity") === "0")).toBe(true);
+    });
+
+    it("takes the plate away with a label the chart removes, and doesn't run again on its own writes", async () => {
+        root().appendChild(solid("#12239e", 124, 0, 200, 300));
+        const t = label("80% threshold", "#252423", 100, 100, 64, 14);
+        root().appendChild(t);
+        applyLabelContrast(container);
+        const first = pills()[0];
+        await quiet(400);
+        expect(pills()[0]).toBe(first);                          // nothing moved: the same plate, not a new one
+        t.remove();
+        await quiet(20);
+        expect(pills()).toHaveLength(0);
+    });
+
+    it("a slow chart isn't judged again while it moves, and the next chart in the same container is", async () => {
+        const chart = () => {
+            root().replaceChildren();
+            root().appendChild(solid("#12239e", 124, 0, 200, 300));
+            const t = label("80% threshold", "#252423", 100, 100, 64, 14);
+            root().appendChild(t);
+            return t;
+        };
+        const real = Date.now; let clock = 0;
+        Date.now = () => (clock += 100);                         // every pass takes 100 ms
+        try {
+            const t = chart(); applyLabelContrast(container);
+            at(t, 180, 200); await quiet(400);
+            expect(pills()).toHaveLength(1);                     // too slow to judge again: the plate only follows
+            expect(+pills()[0].getAttribute("y")!).toBe(199);
+        } finally { Date.now = real; }
+        const t = chart(); applyLabelContrast(container);
+        at(t, 180, 200); await quiet(400);
+        expect(pills()).toHaveLength(0);
+        expect(t.getAttribute("fill")).toBe(LIGHT_TEXT);
+    });
+
+    it("keeps a color the chart gives the label itself after the draw", async () => {
+        root().appendChild(solid("#12239e", 124, 0, 200, 300));
+        const t = label("80% threshold", "#eeeeee", 100, 100, 64, 14);
+        root().appendChild(t);
+        applyLabelContrast(container);
+        expect(t.getAttribute("fill")).toBe(DARK_TEXT);
+        t.setAttribute("fill", "#0b5394");                       // reads on a plate of the page's color
+        at(t, 101, 101);
+        await quiet(400);
+        expect(t.getAttribute("fill")).toBe("#0b5394");
+        expect(pills()).toHaveLength(1);
+    });
+
     it("leaves a straddling label alone when its own colour already reads on both surfaces", () => {
         // A pale bar: dark text reads on it and on the page, so there is nothing to fix - and the
         // normalize rule that would repaint a label wholly on the bar does not get to repaint this one.
