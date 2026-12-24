@@ -816,6 +816,8 @@ export interface RenderOptions {
     themeAccent?: string;
     cultureCode?: string;
     allowTooltips?: boolean;
+    /** What a chart with nothing left to draw says. Absent or blank, a host that passes `text` gets the package's own
+     *  sentence in the reader's language; an English reader gets the chart's own. */
     noDataText?: string;
     /** The reader's language for words a chart's own code draws (renderText(strings) from hostText): text(key,
      *  english, vars?, count?) answers the sentence, or the English given. Absent, a chart draws its English; a chart

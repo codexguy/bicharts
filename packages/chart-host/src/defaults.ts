@@ -10,7 +10,8 @@
 //   • HOST fields (width/height/palette/geo/theme/cultureCode/allowTooltips/
 //     noDataText/uiState/setUiState/onSelect): the caller has already computed the
 //     final value; resolveOptions passes it through untouched - except a right-to-left
-//     cultureCode, which gains Latin digits (chartNumberCulture).
+//     cultureCode, which gains Latin digits (chartNumberCulture), and an absent noDataText
+//     for a reader of another language, which gains that language's sentence (noDataTextFor).
 import {
     type RenderOptions,
     type HostSelectionFact,
@@ -56,6 +57,20 @@ function hostExport(save: unknown, formats: unknown, labels?: unknown, note?: un
         ...(exportLabels ? { exportLabels: Object.freeze(exportLabels) } : {}),
         ...(exportNote ? { exportNote } : {}),
     };
+}
+
+// WHAT AN EMPTY CHART SAYS, IN THE READER'S LANGUAGE. A chart with nothing left to draw prints options.noDataText, or an
+// English sentence of its own when the host sent none - so a host that knew the reader's language still showed English over
+// an empty chart. With no sentence from the host, the package's own is given in the reader's language (options.text). The
+// host's sentence always wins. An English reader, and a host with no language, get exactly what the host sent: the chart's
+// own fallback may say more than this one does. A source that throws or answers nothing never costs the reader the chart.
+const NO_DATA_ENGLISH = "No data to display";
+function noDataTextFor(own: string | undefined, text: RenderOptions["text"] | undefined): string | undefined {
+    if ((typeof own === "string" && own.trim() !== "") || typeof text !== "function") return own;
+    try {
+        const said: unknown = text("chart.no_data", NO_DATA_ENGLISH);
+        return typeof said === "string" && said.trim() !== "" && said !== NO_DATA_ENGLISH ? said : own;
+    } catch { return own; }
 }
 
 // A DARK CANVAS GETS A DARK LANDMASS. A map's land and no-data regions default to a light grey in the chart itself,
@@ -237,7 +252,7 @@ export function resolveOptions(p: ResolveOptionsInput): RenderOptions {
         // other tag, English first, passes through untouched. See numberCulture.ts.
         cultureCode: chartNumberCulture(p.cultureCode),
         allowTooltips: p.allowTooltips,
-        noDataText: p.noDataText,
+        noDataText: noDataTextFor(p.noDataText, p.text),
         text: p.text,
         // A finite number, or a string that is numeric once trimmed, is clamped to DIM_OPACITY_MIN-1; anything else (absent,
         // blank, a boolean, an array, an object) stays undefined so the stylesheet - and a page's own CSS override - still

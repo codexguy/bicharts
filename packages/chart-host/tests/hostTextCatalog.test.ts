@@ -46,6 +46,8 @@ const ENGLISH: Record<string, string | Record<string, string>> = {
     "review.decline": "No thanks",
     "review.accept": "Apply",
     "summary.warning": "Warning: {message}",
+    // What a chart with nothing left to draw says when the host sent no sentence of its own (resolveOptions).
+    "chart.no_data": "No data to display",
     // The point map's place-role decisions (pointRoleFactText), every key the wording reads.
     ...POINT_ROLE_FACT_ENGLISH,
     // The deterministic (trivial) charts' words, read at render time through RenderOptions.text.
