@@ -19,6 +19,7 @@
 
 import { formatSourceDate, type SourceFormats } from "./sourceDateFormat";
 import { chartNumberCulture } from "./numberCulture";
+import { rowIdxsFromMark } from "./selection";
 
 export const KEYBOARD_STAMP = "// bic:keyboard-marks";
 const STAMP_RE = /^[ \t]*\/\/[ \t]*bic:keyboard-marks\b/;
@@ -202,7 +203,7 @@ export function installKeyboard(env: KeyboardEnv): KeyboardHandle {
 
     const marksNow = (): HTMLElement[] =>
         Array.from(container.querySelectorAll<HTMLElement>(env.markSelector))
-            .filter(m => !m.closest(env.skipSelector) && (m.getAttribute("data-row-idx") ?? "") !== "");
+            .filter(m => !m.closest(env.skipSelector) && rowIdxsFromMark(m).length > 0);
     const wired = (el: Element) => el.hasAttribute(WIRED_ATTR);
     const wire = (el: HTMLElement, tabindex: string, role: string) => {
         // An element the chart made focusable itself keeps its own tab stop and role.

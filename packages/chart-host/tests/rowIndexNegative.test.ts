@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createChartHost } from "../src/host";
 import { createFilter, bindFilter, payloadRowReader, LINKED_HOVER_CLASS } from "../src/filterScope";
 import { MARK_SELECTED_CLASS } from "../src/contract";
+import { KEYBOARD_STAMP } from "../src/keyboardMarks";
 
 // A NEGATIVE ROW INDEX NAMES NO ROW, wherever a mark is read. A chart that tags its marks from an `indexOf` writes
 // "-1" for a miss. The click, the selection paint, a note's placement and the linked hover each read the attribute
@@ -104,6 +105,12 @@ describe("a mark tagged with a negative row index", () => {
         mark("-1,1").dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
         const hovered = Array.from(el.querySelectorAll(`.${LINKED_HOVER_CLASS}`)).map(m => m.getAttribute("data-row-idx"));
         expect(hovered).toEqual(["-1,1"]);
+    });
+
+    it("the keyboard steps over a mark that names no row", () => {
+        mount(["-1", "0", "1"], { code: `${KEYBOARD_STAMP}\n${CHART}` });
+        // The first mark with a row is the chart's tab stop; the -1 mark is no stop at all.
+        expect([mark("-1"), mark("0"), mark("1")].map(m => m.getAttribute("tabindex"))).toEqual([null, "0", "-1"]);
     });
 
     it("a note goes to the mark that names only its row: the -1 beside it is not a second row", () => {
