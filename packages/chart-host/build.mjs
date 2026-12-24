@@ -126,6 +126,10 @@ const result = await build({
     // /*! … */ blocks, and the banner guarantees the credit is in every entry regardless of
     // which chunk the data lands in.
     legalComments: "inline",
+    // Letters are written as themselves, not as \uXXXX codes: six bytes for each accented, Cyrillic, Arabic or Chinese letter,
+    // which made the chart-type names half as large again as their source. Every file here is an ES module, and a browser reads
+    // a module as UTF-8 whatever the server says of it.
+    charset: "utf8",
     banner: {
         js: "/*! @bicharts/chart-host — Apache-2.0. Bundled reference data: GeoNames "
           + "(https://www.geonames.org/) CC BY 4.0; Natural Earth and US Census/TIGER "
