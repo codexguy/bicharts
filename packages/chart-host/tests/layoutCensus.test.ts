@@ -64,6 +64,14 @@ describe("censusLayout: texts", () => {
         expect([at("Sales", [363, 50, 40, 15]), at("Sales", [-3, 50, 40, 15])]).toEqual([1, 1]);
     });
 
+    it("the sliver of room beside the last letter is not a letter: under an eighth of the line past the edge is whole", () => {
+        const at = (words: string, r: R) => censusLayout(draw(svg(text(words, r))), NO_LIMIT).cut;
+        // A number set flush right in a table cell, its box 1.6 px past the cell: every digit shows.
+        expect([at("412K", [373.6, 50, 28, 16]), at("412K", [374.5, 50, 28, 16]), at("-44K", [-1.6, 50, 28, 16])]).toEqual([0, 1, 0]);
+        // A script that can fill its box gets no such room.
+        expect(at("\u65e5\u672c", [373.6, 50, 28, 16])).toBe(1);
+    });
+
     it("counts an ellipsis as shortened, whether the chart wrote it or the browser drew it", () => {
         const c = draw(svg(text("A long na…", [10, 10, 60, 12])) + `<div style="overflow-x:hidden;overflow-y:hidden;text-overflow:ellipsis" data-box="0,100,60,14" data-ink="0,100,140,14">a long cell</div>`);
         expect(censusLayout(c, NO_LIMIT)).toMatchObject({ texts: 2, shortened: 2, cut: 0 });
@@ -99,6 +107,14 @@ describe("censusLayout: texts", () => {
         expect(censusLayout(draw(svg(text("CO", [10, 10, 40, 14]) + text("CO", [10, 10, 40, 14]))), NO_LIMIT).overlapping).toBe(0);
         const fold = `<div style="overflow-y:auto;overflow-x:hidden" data-box="0,0,400,200"><i data-box="10,192,60,16">Row 9</i></div><span data-box="10,201,90,14">rows 1 to 9</span>`;
         expect(censusLayout(draw(fold), NO_LIMIT).overlapping).toBe(0);
+    });
+
+    it("a small label in the empty room of a very large one is clear of it, and one across its digits isn't", () => {
+        const card = (y: number, big = "4.32K") => censusLayout(draw(svg(text(big, [40, 0, 320, 160]) + text("Total cost", [150, y, 90, 16]))), NO_LIMIT).overlapping;
+        // The digits stand from 35 to 125; the box runs from 0 to 160.
+        expect([card(4), card(136), card(70), card(112)]).toEqual([0, 0, 2, 2]);
+        // A comma or a descender reaches down into that room.
+        expect(card(136, "4,320")).toBe(2);
     });
 
     it("doesn't compare slanted labels, whose upright boxes cross while the words don't", () => {

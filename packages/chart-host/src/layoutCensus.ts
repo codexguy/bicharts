@@ -55,6 +55,10 @@ const OVERLAP_HEIGHT_SHARE = 0.38;
 const OVERLAP_MIN_WIDTH_PX = 2;
 // Capitals start about a fifth of the way down their line.
 const LETTER_ROOM_SHARE = 0.22;
+// Plain letters and digits leave a sliver of their box empty at each end, so a number set flush in a cell can pass its edge whole.
+const SIDE_ROOM_SHARE = 0.12;
+// From here up, the empty room of the larger of two texts can hold the whole of the smaller one.
+const MUCH_LARGER = 1.5;
 const UNSEEN_TAGS = new Set(["title", "desc", "script", "style", "defs", "option", "select", "textarea"]);
 
 interface Box { l: number; t: number; r: number; b: number; }
@@ -90,8 +94,9 @@ function slanted(el: any): boolean {
 }
 
 /**
- * How far a text's box can pass an edge on each side before a letter does: the empty room above plain capitals and digits, and
- * below words with no descender. It turns with the text. An accent, or a script that fills its line, gets no such room.
+ * How far a text's box can pass an edge on each side before a letter does: the empty room above plain capitals and digits,
+ * below words with no descender, and a sliver at each end. It turns with the text. An accent, or a script that fills its line,
+ * gets no such room.
  */
 function roomAround(el: any, b: Box, words: string): Box {
     const room: Box = { l: TOLERANCE_PX, t: TOLERANCE_PX, r: TOLERANCE_PX, b: TOLERANCE_PX };
@@ -102,6 +107,8 @@ function roomAround(el: any, b: Box, words: string): Box {
     const line = onSide ? b.r - b.l : b.b - b.t;
     const above = Math.max(TOLERANCE_PX, line * LETTER_ROOM_SHARE);
     const below = /[gjpqy,;()[\]{}|_@$Q]/.test(words) ? TOLERANCE_PX : above;
+    const ends = Math.max(TOLERANCE_PX, line * SIDE_ROOM_SHARE);
+    if (onSide) room.t = room.b = ends; else room.l = room.r = ends;
     if (!onSide) { room.t = above; room.b = below; }
     // Turned clockwise, the tops of the letters point right; turned the other way, left.
     else if (m.b > 0) { room.r = above; room.l = below; }
@@ -190,7 +197,14 @@ function overlapCount(boxes: TextBox[], outOfTime: () => boolean): { count: numb
             if (hit.has(i) && hit.has(j)) continue;
             const b = byTop[j];
             const w = Math.min(a.r, b.r) - Math.max(a.l, b.l), h = Math.min(a.b, b.b) - b.t;
-            if (w <= OVERLAP_MIN_WIDTH_PX || h < OVERLAP_HEIGHT_SHARE * Math.min(a.b - a.t, b.b - b.t)) continue;
+            const ha = a.b - a.t, hb = b.b - b.t;
+            if (w <= OVERLAP_MIN_WIDTH_PX || h < OVERLAP_HEIGHT_SHARE * Math.min(ha, hb)) continue;
+            // A big number's box holds a small label above or below its digits: only the digits can be in the label's way.
+            if (Math.max(ha, hb) >= MUCH_LARGER * Math.min(ha, hb)) {
+                const [big, small] = ha > hb ? [a, b] : [b, a];
+                const room = roomAround(big.el, big, big.text);
+                if (Math.min(big.b - room.b, small.b) - Math.max(big.t + room.t, small.t) < OVERLAP_HEIGHT_SHARE * Math.min(ha, hb)) continue;
+            }
             // A halo is the same words drawn twice in one place.
             if (a.text === b.text && Math.abs(a.l - b.l) < 2 && Math.abs(a.t - b.t) < 2) continue;
             if (a.el.contains?.(b.el) || b.el.contains?.(a.el)) continue;
