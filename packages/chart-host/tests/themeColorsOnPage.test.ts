@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { themeColorsOnPage, THEME_COLOR_HIDDEN, THEME_COLOR_TARGET } from "../src/themeColorsOnPage";
 import { resolveOptions } from "../src/defaults";
-import { resolveAutoColorScale } from "../src/autoRamp";
+import { autoRampMinStep, resolveAutoColorScale } from "../src/autoRamp";
 import { contrastRatio, relativeLuminance, toRGBA } from "../src/labelContrast";
 import { deltaEHex, hexToLab } from "../src/deltaE";
 
@@ -59,6 +59,17 @@ describe("themeColorsOnPage - a theme color the page nearly hides", () => {
             if (K("#ffffff", page) <= 1.1) continue;
             on(page).forEach((c, i) => expect(K(c, page), `${PBI[i]} on ${page} became ${c}`).toBeGreaterThanOrEqual(THEME_COLOR_HIDDEN));
         }
+    });
+
+    it("leaves an automatic color scale in order: its low end is always the one nearer the page", () => {
+        for (const page of ["#F4F1EA", "#E6E6E6", "#A0A0A0", "#0B1F3A", "#1B1B1B", "#000000"]) for (const accent of PBI.slice(0, 8)) {
+            const { low, high } = resolveAutoColorScale({ palette: [accent], backgroundColor: page });
+            expect(K(high, page), `${accent} on ${page}: ${low} to ${high}`).toBeGreaterThan(K(low, page));
+            expect(autoRampMinStep(low, high, page), `${accent} on ${page}`).toBeGreaterThanOrEqual(2.3);
+        }
+        // the ends a reader picked are theirs
+        const o = resolveOptions({ palette: PBI, backgroundColor: "#0B1F3A", colorScaleLow: "#12239e", colorScaleHigh: "#6b007b" });
+        expect([o.colorScaleLow, o.colorScaleHigh]).toEqual(["#12239e", "#6b007b"]);
     });
 
     it("reaches every chart: the palette, the accent and the automatic color scale it is handed", () => {
