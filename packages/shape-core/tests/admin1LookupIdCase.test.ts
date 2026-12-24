@@ -56,11 +56,13 @@ describe.skipIf(!HOSTED || !fs.existsSync(HOSTED))("every hosted province center
         const doc = JSON.parse(fs.readFileSync(HOSTED!, "utf8")) as Admin1LookupDoc;
         registerAdmin1Lookup(doc);
         const lines = String((doc as any).centers || "").split("\n").filter(Boolean);
+        const undrawn = new Set(String((doc as any).isoCodes || "").split("\n").filter(l => /^[^|]+\|$/.test(l)).map(l => l.slice(0, -1)));
         const missed: string[] = [];
         for (const line of lines) {
             const [pid, lon, lat] = line.split("|");
             const c = provinceCenter(pid);
-            if (!c || c[0] !== +lon || c[1] !== +lat) missed.push(pid);
+            // An id is a code the data can carry too, unless ISO gives that code to an area the map doesn't draw.
+            if (!c || c[0] !== +lon || c[1] !== +lat || (!isKnownProvinceId(pid) && !undrawn.has(pid))) missed.push(pid);
         }
         expect(lines.length).toBeGreaterThan(3000);
         expect(missed.slice(0, 20), `${missed.length} of ${lines.length} centers unreachable`).toEqual([]);
