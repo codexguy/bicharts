@@ -164,6 +164,20 @@ describe("restoring", () => {
         expect(reads).toEqual([KEY]);
     });
 
+    it("a reset right after a persisted view came back clears it, and an untouched chart clears nothing", () => {
+        const saved = JSON.stringify({ k: 4, x: -200, y: -100, key: KEY });
+        const { host, persistZoom, node } = fakeHost({ remember: true, node: fakeNode({ k: 1, x: 0, y: 0 }), persisted: saved });
+        host.zoomWatchKey = KEY;
+        captureCurrentZoom(host);                       // nothing was put back yet: a click on the unzoomed chart
+        expect(persistZoom).not.toHaveBeenCalled();
+        restoreZoomForRender(fakeD3(), host, { behaviors: [fakeBehavior([])], release: () => undefined }, KEY);
+        node.__zoom = { k: 1, x: 0, y: 0 };            // the reader resets before any other gesture
+        captureCurrentZoom(host);
+        expect(persistZoom.mock.calls).toEqual([[""]]);
+        captureCurrentZoom(host);
+        expect(persistZoom).toHaveBeenCalledTimes(1);
+    });
+
     it("the session tier wins over the persisted one (the persisted copy can lag a fresh gesture)", () => {
         const applied: any[] = [];
         const { host, reads } = fakeHost({

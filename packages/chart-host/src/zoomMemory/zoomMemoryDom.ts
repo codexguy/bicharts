@@ -179,6 +179,7 @@ export function restoreZoomForRender(d3: any, host: ZoomMemoryHost, capture: Zoo
         if (!d3 || !d3.zoomIdentity || typeof d3.select !== "function") return;
         const t = constrainToBehavior(d3, behavior, node, state);
         d3.select(node).call(behavior.transform, t);
+        restoredKeys.set(host, key);
         host.log("zoom-restored", { k: round(t.k), x: round(t.x), y: round(t.y), key });
     } catch (e) {
         // A failed restore must never cost the reader the chart itself.
@@ -213,6 +214,10 @@ export function attachZoomWatcher(host: ZoomMemoryHost, key: string): void {
     host.zoomWatchAttached = true;
     host.log("zoom-watcher-attached", {});
 }
+
+/** The chart whose view this host put back. A view read from the store is not in liveZoomState, so without this a reader who
+ *  opens a saved chart and resets it would find the old view again at the next redraw. */
+const restoredKeys = new WeakMap<ZoomMemoryHost, string>();
 
 const WATCHED_EVENTS = ["wheel", "pointerup", "pointercancel", "click", "dblclick", "keyup"];
 // The listeners attachZoomWatcher put on, per host object, so they can be taken off again when the hook moves to a new
@@ -251,8 +256,9 @@ export function captureCurrentZoom(host: ZoomMemoryHost): void {
         // still be a remembered view, and the persisted copy would keep being rewritten every time
         // somebody undid their zoom.
         if (isIdentity(t)) {
-            if (host.liveZoomState) {
+            if (host.liveZoomState || restoredKeys.get(host) === key) {
                 host.liveZoomState = null;
+                restoredKeys.delete(host);
                 persist(host, "");
                 host.log("zoom-forgotten", { key });
             }
