@@ -233,7 +233,12 @@ const BELGIAN_ONLY = new Set(("antwerp;antwerpen;anvers;amberes;antwerpia;east f
 const BELGIAN_SHARED = new Set("limburg;limbourg;limburgo;luxembourg;luxemburg;luxemburgo;lussemburgo".split(";"));
 /** A name without its "Province of", "Provincie", "Province de". */
 const bareProvince = (name: string) => normalizePlaceName(name).replace(/^(province|provincie|provincia|provinz)( (of|de|du|d|di|del))? /, "");
-/** This many of them in a column, and a shared name beside them is not guessed. */
+/** Its three regions, which the map does draw. They back up a province's name; alone they say nothing, since Luxembourg beside them may be the country. */
+const BELGIAN_REGION = new Map<string, string>([["brussels", "BRU"], ["bruxelles", "BRU"], ["brussel", "BRU"], ["brussels capital region", "BRU"], ["brussels capital", "BRU"],
+    ["bruxelles capitale", "BRU"], ["region de bruxelles capitale", "BRU"], ["brussels hoofdstedelijk gewest", "BRU"], ["brussel hoofdstad", "BRU"], ["brussel hoofdstedelijk gewest", "BRU"],
+    ["flanders", "VLG"], ["vlaanderen", "VLG"], ["flandre", "VLG"], ["flandern", "VLG"], ["vlaams gewest", "VLG"], ["flemish region", "VLG"], ["region flamande", "VLG"],
+    ["wallonia", "WAL"], ["wallonie", "WAL"], ["wallonien", "WAL"], ["waals gewest", "WAL"], ["walloon region", "WAL"], ["region wallonne", "WAL"]]);
+/** This many Belgian names in a column, a province's among them, and a shared name beside them is not guessed. */
 const BELGIAN_MIN_NAMES = 2;
 
 /**
@@ -241,12 +246,16 @@ const BELGIAN_MIN_NAMES = 2;
  * provinces, which it doesn't draw. A row that names its country is read there, as ever. Says no to every name once the lookup has them.
  */
 export function unsureProvinceNames(names: Iterable<string>): (name: string, country?: string | null) => boolean {
-    const belgian = new Set<string>();
+    const own = new Set<string>(), regions = new Set<string>(), shared = new Set<string>();
     if (state.lookup && !provinceIdForIsoCode("BE-VAN")) for (const name of names) {
-        const bare = bareProvince(name);
-        if (BELGIAN_ONLY.has(bare)) belgian.add(bare);
+        const bare = bareProvince(name), region = BELGIAN_REGION.get(bare);
+        if (BELGIAN_ONLY.has(bare)) own.add(bare);
+        else if (region) regions.add(region);
+        else if (BELGIAN_SHARED.has(bare)) shared.add(bare.startsWith("lim") ? "limburg" : "luxembourg");
     }
-    return belgian.size < BELGIAN_MIN_NAMES ? () => false : (name, country) => !(country && countryIso2(country)) && BELGIAN_SHARED.has(bareProvince(name));
+    // Both shared names beside a Belgian province are two more of its ten.
+    const belgian = own.size > 0 && (own.size + regions.size >= BELGIAN_MIN_NAMES || shared.size === 2);
+    return !belgian ? () => false : (name, country) => !(country && countryIso2(country)) && BELGIAN_SHARED.has(bareProvince(name));
 }
 
 /** Shapes since split, whose own name is no division today. A row under that name is the WHOLE beside its parts. Listed, because the name

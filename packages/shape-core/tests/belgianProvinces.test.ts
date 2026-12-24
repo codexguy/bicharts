@@ -50,6 +50,16 @@ describe.skipIf(!doc)("Belgian provinces, which the map doesn't draw", () => {
         expect(join(["Bruxelles", "Wallonie", "Luxembourg"]).iso[2]).toBe("LU-L");     // Belgium's regions, not its provinces
     });
 
+    it("needs only one Belgian province where a region of Belgium, or both shared names, stand beside it", () => {
+        const colored = (names: string[]) => names.filter((_, i) => join(names).iso[i] !== null);
+        expect(colored(["Antwerp", "Brussels", "Limburg"])).toEqual(["Brussels"]);
+        expect(colored(["Namur", "Bruxelles-Capitale", "Luxembourg"])).toEqual(["Bruxelles-Capitale"]);
+        expect(colored(["Antwerpen", "Limburg", "Luxemburg"])).toEqual([]);
+        expect(colored(["Hainaut", "Vlaanderen", "Limbourg"])).toEqual(["Vlaanderen"]);
+        expect(colored(["Antwerp", "Utrecht", "Gelderland", "Limburg"])).toEqual(["Utrecht", "Gelderland", "Limburg"]);     // one Belgian name among Dutch ones
+        expect(colored(["Flanders", "Wallonia", "Limburg", "Luxembourg"])).toEqual(["Flanders", "Wallonia", "Limburg", "Luxembourg"]);
+    });
+
     it("still goes by the country where a row names it", () => {
         const names = ["Hainaut", "Namur", "Luxembourg", "Limburg"], countries = ["Belgium", "Belgium", "Luxembourg", "Netherlands"];
         expect(buildProvinceIsoColumn(names.map((province, i) => ({ province, country: countries[i] })), { provinceKind: "admin1-name" }).iso).toEqual([null, null, "LU-L", "NL-LI"]);
