@@ -108,6 +108,19 @@ describe("the province join in the render payload", () => {
         expect(p.geoUnmatched).toEqual({ count: 1, examples: ["Nowhere"] });
     });
 
+    it("names the places a map left off because several share the name, beside the ones nobody knows", () => {
+        clearAdmin1LookupForTests();
+        registerAdmin1Lookup({ version: 1, cities: "vancouver|CA|02|600|49|-123||CA-BC\nvancouver|US|WA|190|46|-122||US-WA\ntoronto|CA|08|2700|43|-79||CA-ON", admin1: "CA.08|ontario|", crosswalk: "CA.08|CA-ON" });
+        const rows = ["Vancouver", "Toronto", "Vancouver", "Atlantis"].map((City, i) => ({ City, Sales: i }));
+        const p = buildRenderPayload(cols("City", "Sales"), rows, { column: "City", kind: "city-name", grain: "admin1", region: "north-america", join: buildProvinceIsoColumn });
+        expect(iso(p)).toEqual([null, "CA-ON", null, null]);
+        expect(p.geoUnmatched).toEqual({ count: 3, examples: ["Atlantis", "Vancouver"] });
+        expect(p.geoUnmatchedDistinct).toBe(2);
+        // Only shared names: they are named too, not only counted.
+        const only = buildRenderPayload(cols("City", "Sales"), rows.slice(0, 2), { column: "City", kind: "city-name", grain: "admin1", region: "north-america", join: buildProvinceIsoColumn });
+        expect(only.geoUnmatched).toEqual({ count: 1, examples: ["Vancouver"] });
+    });
+
     it("places a coordinate table through the registered geometry, finding the longitude by name", () => {
         const p = buildRenderPayload(cols("Store", "Lat", "Long", "Sales"), [
             { Store: "a", Lat: 5, Long: 2, Sales: 1 }, { Store: "b", Lat: 5, Long: 15, Sales: 2 }, { Store: "c", Lat: 50, Long: 50, Sales: 3 },

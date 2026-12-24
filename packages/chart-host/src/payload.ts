@@ -102,7 +102,7 @@ export type ProvinceJoin = (
     rows: Array<{ province?: unknown; city?: unknown; country?: unknown; lat?: unknown; lon?: unknown }>,
     opts: { provinceKind?: string | null; deriveProvinces?: boolean; locate?: (lat: number, lon: number) => string | null },
 ) => { iso: (string | null)[]; source: ("province" | "coordinates" | "city" | null)[]; unmatched: string[]; matchedRows: number;
-       totalRows: number; ambiguousRows: number; ambiguousExamples: string[]; unplacedPoints: number;
+       totalRows: number; ambiguousRows: number; ambiguousExamples: string[]; ambiguousDistinct?: number; unplacedPoints: number;
        groups?: GeoProvinceReport["groups"]; shared?: GeoProvinceReport["shared"]; wholes?: GeoProvinceReport["wholes"] };
 
 /** A geo binding. A province map adds `grain: "admin1"`, its continent and `join`; the province value, a blank province's
@@ -403,8 +403,10 @@ export function buildRenderPayload(
             lon: lonCol ? r[lonCol] : undefined,
         })), { provinceKind: isProvince ? kind : null, deriveProvinces: geo.deriveProvinces, locate: locate ?? undefined });
         geoIso = built.iso;
-        geoUnmatched = { count: built.totalRows - built.matchedRows, examples: built.unmatched.slice(0, 8) };
-        geoUnmatchedDistinct = built.unmatched.length;
+        // A name several places share is off the map like one nobody knows, and only its name tells the reader what to fix (a country column).
+        const shared = built.ambiguousExamples.filter(n => !built.unmatched.includes(n));
+        geoUnmatched = { count: built.totalRows - built.matchedRows, examples: [...built.unmatched, ...shared].slice(0, 8) };
+        geoUnmatchedDistinct = built.unmatched.length + Math.max(shared.length, built.ambiguousDistinct ?? 0);
         const sources = { province: 0, coordinates: 0, city: 0 };
         for (const s of built.source) if (s) sources[s]++;
         geoProvince = { sources, ambiguousRows: built.ambiguousRows, ambiguousExamples: built.ambiguousExamples, unplacedPoints: built.unplacedPoints,

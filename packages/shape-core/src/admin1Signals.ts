@@ -94,6 +94,8 @@ export interface ProvinceIsoColumn {
     /** Rows whose city matched more than one province under the tie-break: counted, never guessed. */
     ambiguousRows: number;
     ambiguousExamples: string[];
+    /** How many such names in all: the examples stop at eight. */
+    ambiguousDistinct?: number;
     /** Rows with coordinates that landed in no province (and had no city to fall back on). */
     unplacedPoints: number;
     /** Ids that stand for several whole shapes (England), with their name and those shapes: the map draws each as one area. */
@@ -215,6 +217,7 @@ export function buildProvinceIsoColumn(
     });
     return {
         iso, source, unmatched, matchedRows, totalRows: rows.length, ambiguousRows, ambiguousExamples, unplacedPoints,
+        ...(ambiguousSeen.size ? { ambiguousDistinct: ambiguousSeen.size } : {}),
         ...(Object.keys(groups).length ? { groups } : {}), ...(Object.keys(shared).length ? { shared } : {}),
         ...(Object.keys(wholes).length ? { wholes } : {}),
     };
