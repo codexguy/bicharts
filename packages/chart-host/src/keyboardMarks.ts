@@ -149,8 +149,11 @@ export interface MarkNameData {
 /** The most pieces of a mark read out: a name, not the whole of a wide table row. */
 const NAME_PIECES = 6;
 const SAYS_SOMETHING = /[\p{L}\p{N}]/u;
-/** Words rather than a figure: "Backorder 1.09K" names a mark, "12%" and "1.2K" do not. */
-const NAMES_SOMETHING = /\p{L}{2}|[^\p{Script=Latin}\P{L}]/u;
+/** Words rather than a figure: "Backorder 1.09K" names a mark, "12%", "1.2K" and "12 days" do not. */
+const HAS_A_WORD = /\p{L}{2}|[^\p{Script=Latin}\P{L}]/u;
+/** A number and its unit: "12 days", "1,234 USD", "1,2 Mio.". Still a figure, whatever the unit's language. */
+const NUMBER_AND_UNIT = /^[^\p{L}\p{N}]*\p{N}[\p{N}\p{P}\p{S}\s]*[\p{L}\p{M}]*[^\p{L}\p{N}]*$/u;
+const namesSomething = (w: string) => HAS_A_WORD.test(w) && !NUMBER_AND_UNIT.test(w);
 const NOT_READ = new Set(["title", "desc", "style", "script", "defs"]);
 
 /** The words an element draws, a piece per label, in page order. A label cut to its room ("San Franci...") is read whole:
@@ -189,41 +192,48 @@ const sameValue = (a: unknown, b: unknown) => a === b || (isDate(a) && isDate(b)
 const timeOf = (c: unknown, v: unknown): number =>
     isDate(v) ? v.getTime() : isDateColumn(c) && typeof v === "string" ? Date.parse(v) : NaN;
 
-/** The first and last cell of a date column over some rows; null when no cell is a date. */
-function dateSpan(c: unknown, i: number, rows: Iterable<ReadonlyArray<unknown>>): { from: unknown; to: unknown; ms: number } | null {
-    let lo = Infinity, hi = -Infinity, from: unknown = null, to: unknown = null;
-    for (const row of rows) {
-        const t = timeOf(c, row?.[i]);
-        if (t < lo) { lo = t; from = row[i]; }
-        if (t > hi) { hi = t; to = row[i]; }
+/** A date column of a table read once, as times (NaN where a cell is no date), with the span it runs over and each date
+ *  as already printed: a chart asks for the same cells for every one of its marks. */
+interface TableTimes { times: Float64Array; ms: number; read: Map<string, string | undefined> }
+const tableTimes = new WeakMap<object, Map<number, TableTimes>>();
+function timesOf(c: unknown, i: number, rows: MarkNameData["rows"]): TableTimes {
+    let cols = tableTimes.get(rows);
+    if (!cols) tableTimes.set(rows, cols = new Map());
+    let t = cols.get(i);
+    if (!t) {
+        const times = Float64Array.from(rows, row => timeOf(c, row?.[i]));
+        let lo = Infinity, hi = -Infinity;
+        for (const at of times) { if (at < lo) lo = at; if (at > hi) hi = at; }
+        cols.set(i, t = { times, ms: hi >= lo ? hi - lo : 0, read: new Map() });
     }
-    return hi >= lo ? { from, to, ms: hi - lo } : null;
-}
-// A table's own span of each date column, read once per table.
-const tableSpans = new WeakMap<object, Map<number, number>>();
-function tableSpan(c: unknown, i: number, rows: MarkNameData["rows"]): number {
-    let spans = tableSpans.get(rows);
-    if (!spans) tableSpans.set(rows, spans = new Map());
-    if (!spans.has(i)) spans.set(i, dateSpan(c, i, rows)?.ms ?? 0);
-    return spans.get(i)!;
+    return t;
 }
 
 /** What a group of rows says of itself: each value they ALL hold, and the dates they run between when those are a part of the
  *  table's (a week's candle, a month's point; a line over the whole table is not told apart by its dates). A figure or a
  *  short value ("17", "true", "C") is read with its column's name, since alone it says nothing. */
-function sharedParts(rows: MarkNameData["rows"], data: MarkNameData): { raw: string; said: string }[] {
+function sharedParts(at: readonly number[], data: MarkNameData): { raw: string; said: string }[] {
+    const cell = (r: number, i: number) => data.rows[r][i];
     const out: { raw: string; said: string }[] = [];
     (data.columns || []).forEach((c, i) => {
         if (out.length >= NAME_PIECES) return;
         const read = (v: unknown) => rowNameParts([c], [v], data.culture, data.formats)[0];
-        const v = rows[0][i], dated = !Number.isNaN(timeOf(c, v));
-        if (rows.every(r => sameValue(r[i], v))) {
+        const v = cell(at[0], i), dated = isDate(v) || isDateColumn(c);
+        if (at.every(r => sameValue(cell(r, i), v))) {
             const raw = read(v), name = typeof c === "string" ? c : (c as any)?.name;
             if (raw) out.push({ raw, said: name && !dated && (typeof v !== "string" || raw.length <= 3) ? `${name}: ${raw}` : raw });
         } else if (dated) {
-            const span = dateSpan(c, i, rows);
-            if (!span || span.ms * 2 > tableSpan(c, i, data.rows)) return;
-            const a = read(span.from), b = read(span.to);
+            const { times, ms, read: printed } = timesOf(c, i, data.rows);
+            const day = (r: number) => {
+                const k = `${times[r]} ${data.culture ?? ""}`;
+                if (!printed.has(k)) printed.set(k, read(cell(r, i)));
+                return printed.get(k);
+            };
+            if (Number.isNaN(times[at[0]])) return;
+            let from = at[0], to = at[0];
+            for (const r of at) { if (times[r] < times[from]) from = r; if (times[r] > times[to]) to = r; }
+            if ((times[to] - times[from]) * 2 > ms) return;
+            const a = day(from), b = day(to);
             if (a && b) out.push({ raw: a, said: a === b ? a : `${a} \u2013 ${b}` });
         }
     });
@@ -241,25 +251,25 @@ function sharedParts(rows: MarkNameData["rows"], data: MarkNameData): { raw: str
  * Shared so every host names a mark the same way.
  */
 export function markNameOf(mark: Element, data: MarkNameData, peers?: MarkPeers | null): string | null {
-    const at = [...new Set(rowIdxsFromMark(mark))];
-    const rows = at.map(i => data.rows?.[i]).filter(r => r != null);
-    if (at.length < 2) return rowNameOf(data.columns, rows[0], data.culture, data.formats);
+    const all = [...new Set(rowIdxsFromMark(mark))];
+    if (all.length < 2) return rowNameOf(data.columns, data.rows?.[all[0]], data.culture, data.formats);
+    const at = all.filter(i => data.rows?.[i] != null);
     const tip = parseMarkTip(mark.getAttribute(MARK_TIP_ATTR));
     if (tip) return tip.name;
     const own = wordsOf(mark);
-    if (own.some(w => NAMES_SOMETHING.test(w))) return own.join(", ");
+    if (own.some(namesSomething)) return own.join(", ");
     const beside = own.length ? own : [...new Set((peers?.(mark) ?? []).flatMap(wordsOf))];
-    const names = beside.filter(w => NAMES_SOMETHING.test(w));
-    const shared = rows.length ? sharedParts(rows, data) : [];
+    const names = beside.filter(namesSomething);
+    const shared = at.length ? sharedParts(at, data) : [];
     const said = names.join("\n").toLowerCase();
     const parts = [...names, ...shared.filter(s => !said.includes(s.raw.toLowerCase())).map(s => s.said)];
     for (const w of beside) if (!parts.includes(w) && !shared.some(s => s.raw === w)) parts.push(w);
     if (names.length || shared.length) return parts.slice(0, NAME_PIECES).join(", ");
-    if (!rows.length) return parts.length ? parts.join(", ") : null;
+    if (!at.length) return parts.length ? parts.join(", ") : null;
     const count = (n: number) => {
         try { return n.toLocaleString(chartNumberCulture(data.culture) || undefined); } catch { return String(n); }
     };
-    const vars = { selected: count(rows.length), total: count(data.rows.length) };
+    const vars = { selected: count(at.length), total: count(data.rows.length) };
     const held = data.text ? data.text("card.rows", "{selected} of {total} rows", vars, data.rows.length)
         : `${vars.selected} of ${vars.total} rows`;
     return [...parts, held].join(", ");

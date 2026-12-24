@@ -70,6 +70,13 @@ describe("a mark for several rows", () => {
         expect(draw(`svg("rect", ${M("2,3")}); svg("text", { "data-row-idx": "2,3" }, "1.3K");`).names()).toEqual(["Miami, United, 1.3K"]);
     });
 
+    it("a figure and its unit are no name, in any language", () => {
+        for (const w of ["12 days", "1,234 USD", "1,2 Mio.", "1.2\u4e07", "\u20ac 1.2K"])
+            expect(draw(`const g = svg("g", ${M("0,1")}); svg("text", {}, ${JSON.stringify(w)}, g);`).names()).toEqual([`San Francisco, Delta, ${w}`]);
+        for (const w of ["2 of 4 stores", "Delta 12"])
+            expect(draw(`const g = svg("g", ${M("0,1")}); svg("text", {}, ${JSON.stringify(w)}, g);`).names()).toEqual([w]);
+    });
+
     it("is read by how many rows it holds when they share nothing, never as one of them", () => {
         const { names } = draw(`svg("rect", ${M("0,2")});`);
         expect(names()).toEqual(["2 of 4 rows"]);
@@ -130,6 +137,10 @@ it("a group over part of the table's dates says which, so one week's candle is t
     expect(named([9, 7, 8])).toBe("Jan 8, 2024 \u2013 Jan 10, 2024, AAPL Inc");
     expect(named(rows.map((_, i) => i))).toBe("AAPL Inc");
     expect(named([0, 29])).toBe("AAPL Inc");
+    // a first row with no date of its own, and dates given as Date objects
+    const some = rows.map((r, i) => [i === 3 ? null : new Date(r[0] as string), r[1], r[2]]);
+    expect(named([1, 2, 3], some)).toBe("Jan 2, 2024 \u2013 Jan 3, 2024, AAPL Inc");
+    expect(named([3, 1, 2], some)).toBe("AAPL Inc");
 });
 
 it("dates the rows share are read as the reader's date", () => {
