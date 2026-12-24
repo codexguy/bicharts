@@ -1784,9 +1784,13 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
         } catch { /* a lasso that cannot install is a chart without one, never a render that failed */ }
     }
 
-    const LOGO = 'image[href^="data:image/"], image[*|href^="data:image/"]';
+    // Read from the attributes, never by a namespaced selector (`*|href`): a DOM without a browser may refuse to parse one,
+    // and it throws inside the render.
+    const isLogo = (el: Element) => el.localName === "image" && [el.getAttribute("href"), el.getAttribute("xlink:href"),
+        el.getAttributeNS("http://www.w3.org/1999/xlink", "href")].some(h => !!h && h.startsWith("data:image/"));
+    const hasLogo = (el: Element) => isLogo(el) || Array.from(el.querySelectorAll("image")).some(isLogo);
     function plateLogos() {
-        if (destroyed || config.logoPlate === false || !container.querySelector(LOGO)) return;
+        if (destroyed || config.logoPlate === false || !hasLogo(container)) return;
         const named = typeof labelContrastOpts === "object" ? labelContrastOpts.pageBg : undefined;
         const bg = named || (resolved as any).backgroundColor || (resolved as any).themeBg;
         import("./logoPlate")
@@ -1806,7 +1810,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
     let notesHeld = (config.annotations ?? []).length > 0;
     const takesMarks = (n: Node) => n.nodeType === 1
         && (!!(n as Element).classList?.contains(MARK_CLASS) || !!(n as Element).querySelector?.(`.${MARK_CLASS}`));
-    const takesLogo = (n: Node) => n.nodeType === 1 && ((n as Element).matches(LOGO) || !!(n as Element).querySelector(LOGO));
+    const takesLogo = (n: Node) => n.nodeType === 1 && hasLogo(n as Element);
     const lassoLost = () => !!lasso?.surface && !lasso.surface.isConnected;
     const repaintAfterChart = () => {
         if (destroyed) return;
