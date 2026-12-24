@@ -4,7 +4,7 @@
 
 import { buildProvinceIsoColumn, countryColumnIndex, admin1LookupRegistered, coordinateAxisOfWords } from "@bicharts/shape-core";
 import { loadAdmin1Lookup, needsAdmin1Lookup, ADMIN1_LOOKUP_PATH } from "./admin1LookupLoader";
-import { geoKeyFor, provinceLocator } from "./provinceGeo";
+import { geoKeyFor, provinceLocator, provincesDrawnBy } from "./provinceGeo";
 import { setProvinceFrame } from "./geoLazy";
 import { provinceFrame } from "./provinceFrame";
 import type { GeoBinding } from "./payload";
@@ -70,6 +70,7 @@ export function provinceBinding(
     const lat = named(/^(lat|latitude)$/), lon = named(/^(lon|lng|long|longitude)$/);
     const localLat = localized("lat"), localLon = localized("lon");
     const usePair = localLat !== null && localLon !== null;
+    const drawn = opts.geo ? provincesDrawnBy(opts.geo) : undefined;
     return {
         column: res.geoColumn, kind: res.geoKind, grain: "admin1", region: res.geoRegion || null,
         fallback: {
@@ -78,7 +79,7 @@ export function provinceBinding(
             lat: lat ?? (usePair ? localLat : null), lon: lon ?? (usePair ? localLon : null),
         },
         deriveProvinces: opts.deriveProvinces,
-        join: buildProvinceIsoColumn,
+        join: (rows, o) => buildProvinceIsoColumn(rows, { ...o, drawn }),
         locate: opts.geo ? provinceLocator(opts.geo) : null,
     };
 }

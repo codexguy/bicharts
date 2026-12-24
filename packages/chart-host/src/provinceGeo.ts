@@ -162,6 +162,19 @@ export function provinceLocator(geo: any, snapDeg: number = PROVINCE_SNAP_DEG): 
     return locate;
 }
 
+const drawnBy = new WeakMap<object, (id: string) => boolean>();
+
+/** Whether a geometry draws a province id. Built once per geometry object and reused. */
+export function provincesDrawnBy(geo: any): (id: string) => boolean {
+    let has = drawnBy.get(geo);
+    if (!has) {
+        const ids = new Set<string>();
+        for (const f of (geo?.features ?? []) as any[]) if (f?.properties?.kind !== "border" && f?.id !== null && f?.id !== undefined) ids.add(String(f.id));
+        drawnBy.set(geo, has = id => ids.has(id));
+    }
+    return has;
+}
+
 /** Forget in-flight loads. Tests only. */
 export function resetProvinceGeoForTests(): void {
     inflight.clear();

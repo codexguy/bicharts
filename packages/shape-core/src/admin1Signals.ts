@@ -151,7 +151,7 @@ export function countryColumnIndex(cols: ReadonlyArray<{ name: string; geoKind?:
  */
 export function buildProvinceIsoColumn(
     rows: ReadonlyArray<{ province?: unknown; city?: unknown; country?: unknown; lat?: unknown; lon?: unknown }>,
-    opts: { provinceKind?: string | null; deriveProvinces?: boolean; locate?: (lat: number, lon: number) => string | null } = {},
+    opts: { provinceKind?: string | null; deriveProvinces?: boolean; locate?: (lat: number, lon: number) => string | null; drawn?: (provinceId: string) => boolean } = {},
 ): ProvinceIsoColumn {
     const derive = opts.deriveProvinces !== false;
     const iso: (string | null)[] = new Array(rows.length);
@@ -165,6 +165,9 @@ export function buildProvinceIsoColumn(
     const divisions = new Map<string, Map<string, string>>();   // province id -> division -> its name as first written
     const groups: Record<string, ProvinceGroup> = {};
     const byName = opts.provinceKind === "admin1-name";
+    // A place can be known and still not be on THIS map: London, on a map of North America, is Greater London. Its row colors nothing, so it is
+    // named with the unmatched ones. An area made of several shapes needs them all.
+    const onMap = (pid: string) => !opts.drawn || (provinceGroup(pid)?.members ?? [pid]).every(opts.drawn);
 
     rows.forEach((r, i) => {
         iso[i] = null; source[i] = null;
@@ -172,7 +175,7 @@ export function buildProvinceIsoColumn(
         const pv = r.province === null || r.province === undefined ? "" : String(r.province).trim();
         if (pv) {
             const pid = provinceIdForValue(pv, opts.provinceKind, country);
-            if (pid) {
+            if (pid && onMap(pid)) {
                 iso[i] = pid; source[i] = "province"; matchedRows++;
                 const group = provinceGroup(pid);
                 if (group) groups[pid] = group;
@@ -196,7 +199,7 @@ export function buildProvinceIsoColumn(
             const key = cv.toLowerCase() + "\u0001" + (country ?? "");
             let res = cityCache.get(key);
             if (!res) { res = resolveCityAdmin1(cv, { country }); cityCache.set(key, res); }
-            if (res.status === "resolved" && res.provinceId) { iso[i] = res.provinceId; source[i] = "city"; matchedRows++; return; }
+            if (res.status === "resolved" && res.provinceId && onMap(res.provinceId)) { iso[i] = res.provinceId; source[i] = "city"; matchedRows++; return; }
             if (res.status === "ambiguous") {
                 ambiguousRows++;
                 if (!ambiguousSeen.has(key)) { ambiguousSeen.add(key); if (ambiguousExamples.length < 8) ambiguousExamples.push(cv); }

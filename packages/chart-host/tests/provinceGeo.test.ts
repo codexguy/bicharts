@@ -5,6 +5,7 @@ import {
 } from "../src/provinceGeo";
 import { clearGeoCache, geoFromCache, registerGeo } from "../src/geoLazy";
 import { buildRenderPayload } from "../src/payload";
+import { provinceBinding } from "../src/provinceHost";
 import { registerAdmin1Lookup, clearAdmin1LookupForTests, buildProvinceIsoColumn } from "@bicharts/shape-core";
 import { readFileSync } from "node:fs";
 import { join as pjoin } from "node:path";
@@ -119,6 +120,21 @@ describe("the province join in the render payload", () => {
         // Only shared names: they are named too, not only counted.
         const only = buildRenderPayload(cols("City", "Sales"), rows.slice(0, 2), { column: "City", kind: "city-name", grain: "admin1", region: "north-america", join: buildProvinceIsoColumn });
         expect(only.geoUnmatched).toEqual({ count: 1, examples: ["Vancouver"] });
+    });
+
+    it("names a place that lies outside the drawn map, instead of counting it as placed", () => {
+        clearAdmin1LookupForTests();
+        registerAdmin1Lookup({ version: 1, cities: "westtown|AA|01|500|5|2||AA-1\nlondon|GB|ENG|8900|51|0||GB-X-greater-london", admin1: "AA.01|west|\nAA.02|east|\nGB.ENG|england|\nAA.09|both|",
+            crosswalk: "AA.01|AA-1\nAA.02|AA-2", groups: "GB-G-eng|England|GB.ENG|GB-ENG|0|51|GB-X-greater-london;GB-X-south-east\nAA-G-all|Both|AA.09||2|5|AA-1;AA-2" });
+        const bind = (column: string, kind: string) => provinceBinding({ geoColumn: column, geoKind: kind, geoRegion: "europe", geoGrain: "admin1" }, cols(column, "Sales"), { deriveProvinces: true, geo: GEO })!;
+        const cities = buildRenderPayload(cols("City", "Sales"), ["Westtown", "London"].map((City, i) => ({ City, Sales: i })), bind("City", "city-name"));
+        expect(iso(cities)).toEqual(["AA-1", null]);
+        expect(cities.geoUnmatched).toEqual({ count: 1, examples: ["London"] });
+        // A province, and an area made of several, go by the same rule: drawn whole or named.
+        const places = buildRenderPayload(cols("Province", "Sales"), ["East", "England", "Both"].map((Province, i) => ({ Province, Sales: i })), bind("Province", "admin1-name"));
+        expect(iso(places)).toEqual(["AA-2", null, "AA-G-all"]);
+        expect(places.geoUnmatched).toEqual({ count: 1, examples: ["England"] });
+        expect(Object.keys(places.geoProvince!.groups!)).toEqual(["AA-G-all"]);
     });
 
     it("places a coordinate table through the registered geometry, finding the longitude by name", () => {
