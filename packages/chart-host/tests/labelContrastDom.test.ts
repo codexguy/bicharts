@@ -450,7 +450,7 @@ describe("applyLabelContrast - a shape painted OVER a label is not its backgroun
         const r = applyLabelContrast(container);
         expect(r.pillsBoosted).toBe(0);
         expect(veil.getAttribute("fill-opacity")).toBe("0.18");
-        expect(t.getAttribute("fill")).toBe(LIGHT_TEXT); // judged against the tile it really sits on
+        expect(t.getAttribute("fill")).toBe(DARK_TEXT); // judged against the tile it really sits on: white reaches 3.2 there
         expect(r.paintedOver).toBe(1);
     });
 
