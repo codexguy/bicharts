@@ -128,9 +128,8 @@ function ownClip(el: Element): Box | null {
     try {
         const ref = /url\(\s*["']?#([^"')]+)/.exec((el as any).style?.clipPath || el.getAttribute("clip-path") || "");
         if (!ref) return null;
-        const id = ref[1], clips = Array.from(el.ownerDocument.getElementsByTagName("clipPath")).filter(c => c.id === id);
-        const clip = clips[0], m = (el as SVGGraphicsElement).getScreenCTM?.();
-        if (!clip || !m || Math.abs(m.b) > 1e-6 || Math.abs(m.c) > 1e-6 || clip.getAttribute("clipPathUnits") === "objectBoundingBox") return null;
+        const clip = el.ownerDocument.getElementById(ref[1]), m = (el as SVGGraphicsElement).getScreenCTM?.();
+        if (!clip || clip.tagName !== "clipPath" || !m || Math.abs(m.b) > 1e-6 || Math.abs(m.c) > 1e-6 || clip.getAttribute("clipPathUnits") === "objectBoundingBox") return null;
         const out: Box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
         for (const c of Array.from(clip.children) as SVGGraphicsElement[]) {
             if (clip.getAttribute("transform") || c.getAttribute("transform") || typeof c.getBBox !== "function") return null;
