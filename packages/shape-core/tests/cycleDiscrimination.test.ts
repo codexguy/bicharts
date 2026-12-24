@@ -74,6 +74,16 @@ describe("cycleDiscrimination", () => {
         expect(e[0].totalEta2).toBeGreaterThan(0.9);
     });
 
+    it("reads a six-day week as six days", () => {
+        const r = noise(6), openDays = (x: (string | number)[]) => new Date(x[0] as string).getUTCDay() !== 0;
+        const e = profile(daily(364, d => 100 + (d === 6 ? 30 : 0) + r()).filter(openDays)).cycleDiscrimination!;
+        expect(e[0].cycle).toBe("weekday");
+        expect(e[0].periods).toBe(306);
+        expect(e[0].totalEta2).toBeGreaterThan(0.9);
+        const flat = profile(daily(364, () => 100 + r()).filter(openDays)).cycleDiscrimination!;
+        expect(flat[0].averageGapPct).toBeLessThan(2);
+    });
+
     it("says nothing when the dates can't tell, and forgets what an earlier read said", () => {
         expect(profile(daily(12, d => d)).cycleDiscrimination).toBeUndefined();
         const weekly = Array.from({ length: 40 }, (_, i) => [iso(start + i * 7 * DAY), "A", i]);

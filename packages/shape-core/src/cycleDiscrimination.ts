@@ -45,9 +45,10 @@ export function measureCycles(stamps: (number | null)[], values: (number | null)
         seen.add(day);
     }
     const out: CycleDiscriminationEntry[] = [];
-    // The days a week holds here: seven, or five for a business that closes on weekends.
+    // The days a week holds here: seven, six for a shop that closes on Sundays, or five for a business that closes on
+    // weekends. A window of six is one day longer (its two ends count half), so it runs from one Monday to the next.
     const week = new Set([...days.values()].map(p => p.place)).size;
-    if (week >= 5) push(out, "weekday", ordered(days), week, w => w[w.length - 1].at - w[0].at < 7);
+    if (week >= 5) push(out, "weekday", ordered(days), week, w => w[w.length - 1].at - w[0].at <= (week % 2 === 0 ? 7 : 6));
 
     // A first or last month that the data cuts short has a small total, not a quiet month.
     let ms = ordered(months);
