@@ -9,7 +9,7 @@
 // Every figure is opaque to the source values: an enum, percentages and small counts.
 
 import { resolveCityAdmin1, countryIso2, admin1CodesForName, provinceIdForAdmin1Code, provinceIdForIsoCode, provinceGroup, type ProvinceGroup, admin1LookupRegistered,
-    isShapeNameCode, isWholeOfSplitShape, divisionCountOfShape } from "./admin1Lookup";
+    isShapeNameCode, isWholeOfSplitShape, divisionCountOfShape, unsureProvinceNames } from "./admin1Lookup";
 import { countryRegion } from "./geoExtent";
 import { normalizePlaceName } from "./geoCountryNames";
 import { toGeoIso, hasAnyToken, CITY_NAME_TOKENS, NAME_KIND_MIN_DISTINCT } from "./geoDetector";
@@ -165,6 +165,7 @@ export function buildProvinceIsoColumn(
     const divisions = new Map<string, Map<string, string>>();   // province id -> division -> its name as first written
     const groups: Record<string, ProvinceGroup> = {};
     const byName = opts.provinceKind === "admin1-name";
+    const unsure = unsureProvinceNames(byName ? rows.map(r => (r.province === null || r.province === undefined ? "" : String(r.province))) : []);
     // A place can be known and still not be on THIS map: London, on a map of North America, is Greater London. Its row colors nothing, so it is
     // named with the unmatched ones. An area made of several shapes needs them all.
     const onMap = (pid: string) => !opts.drawn || (provinceGroup(pid)?.members ?? [pid]).every(opts.drawn);
@@ -174,7 +175,7 @@ export function buildProvinceIsoColumn(
         const country = r.country === null || r.country === undefined || String(r.country).trim() === "" ? null : String(r.country).trim();
         const pv = r.province === null || r.province === undefined ? "" : String(r.province).trim();
         if (pv) {
-            const pid = provinceIdForValue(pv, opts.provinceKind, country);
+            const pid = unsure(pv, country) ? null : provinceIdForValue(pv, opts.provinceKind, country);
             if (pid && onMap(pid)) {
                 iso[i] = pid; source[i] = "province"; matchedRows++;
                 const group = provinceGroup(pid);
@@ -293,6 +294,7 @@ export function measureAdmin1Columns(
         }
         if (distinct.size < 3) return;
         let codeHits = 0, nameHits = 0, nameAmbiguous = 0;
+        const unsure = unsureProvinceNames(distinct.keys());
         const pids = new Set<string>(), ccs = new Map<string, number>();
         distinct.forEach((n, v) => {
             const coded = provinceIdForIsoCode(v);
@@ -301,6 +303,7 @@ export function measureAdmin1Columns(
                 ccs.set(ccOfProvince(pid), (ccs.get(ccOfProvince(pid)) || 0) + n);
                 return;
             }
+            if (unsure(v, countryOf.get(v))) return;
             const cand = new Set(admin1CodesForName(v, countryOf.get(v)).map(provinceIdForAdmin1Code).filter((x): x is string => !!x));
             if (cand.size === 1) {
                 nameHits++; const pid = [...cand][0]; pids.add(pid);

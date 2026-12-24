@@ -224,6 +224,31 @@ export function provinceIdForAdmin1Code(code: string | null | undefined): string
     return state.lookup.provinceOfCode.get(code) ?? null;
 }
 
+// Belgium is drawn by its three regions, so its provinces have no shape, and two of them share a name with a place that has one: Limburg (also
+// Dutch) and Luxembourg (also the country). The names only Belgium has tell which is meant.
+const BELGIAN_ONLY = new Set(("antwerp;antwerpen;anvers;amberes;antwerpia;east flanders;oost vlaanderen;flandre orientale;ostflandern;flandes oriental;fiandre orientali;"
+    + "west flanders;west vlaanderen;flandre occidentale;westflandern;flandes occidental;fiandre occidentali;flemish brabant;vlaams brabant;brabant flamand;flamisch brabant;"
+    + "brabante flamenco;brabante fiammingo;walloon brabant;waals brabant;brabant wallon;wallonisch brabant;brabante valon;brabante vallone;hainaut;henegouwen;hennegau;henao;"
+    + "liege;luik;luttich;lieja;liegi;namur;namen").split(";"));
+const BELGIAN_SHARED = new Set("limburg;limbourg;limburgo;luxembourg;luxemburg;luxemburgo;lussemburgo".split(";"));
+/** A name without its "Province of", "Provincie", "Province de". */
+const bareProvince = (name: string) => normalizePlaceName(name).replace(/^(province|provincie|provincia|provinz)( (of|de|du|d|di|del))? /, "");
+/** This many of them in a column, and a shared name beside them is not guessed. */
+const BELGIAN_MIN_NAMES = 2;
+
+/**
+ * Which names of ONE COLUMN of provinces are left unmatched although the map has a place of that name: Limburg and Luxembourg beside Belgian
+ * provinces, which it doesn't draw. A row that names its country is read there, as ever. Says no to every name once the lookup has them.
+ */
+export function unsureProvinceNames(names: Iterable<string>): (name: string, country?: string | null) => boolean {
+    const belgian = new Set<string>();
+    if (state.lookup && !provinceIdForIsoCode("BE-VAN")) for (const name of names) {
+        const bare = bareProvince(name);
+        if (BELGIAN_ONLY.has(bare)) belgian.add(bare);
+    }
+    return belgian.size < BELGIAN_MIN_NAMES ? () => false : (name, country) => !(country && countryIso2(country)) && BELGIAN_SHARED.has(bareProvince(name));
+}
+
 /** Shapes since split, whose own name is no division today. A row under that name is the WHOLE beside its parts. Listed, because the name
  *  alone can't say: Congo's Équateur and Ghana's Volta also share a shape with newer divisions, and are themselves still one of them. */
 export const SPLIT_SHAPES = new Set(["AO-CCU", "CD-BN", "CD-KA", "CD-KW", "CD-OR", "ET-SN", "GH-BA", "GU-X-guam", "KE-200", "KE-300", "KE-400", "KE-500",

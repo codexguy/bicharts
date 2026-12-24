@@ -41,7 +41,7 @@ import { ADMIN1_PACKED, ZIP3_PACKED, COUNTRY_PACKED } from "./geoPointTables.gen
 // a STATIC import, so it ships in every bundle. That is the point — see the note below.
 import { CITY_PACKED } from "./geoPointCities.generated";
 import { countryIso3, iso2ToIso3 } from "./geoCountryNames";
-import { admin1LookupRegistered, resolveCityAdmin1, resolveProvinceValue, provinceCenter } from "./admin1Lookup";
+import { admin1LookupRegistered, resolveCityAdmin1, resolveProvinceValue, provinceCenter, unsureProvinceNames } from "./admin1Lookup";
 import type { GeoRegion } from "./geoExtent";
 // ONE notion of "this cell is empty", shared with the role classifier — see matchQuality.
 import { isBlankLike } from "./matchQuality";
@@ -966,9 +966,12 @@ export function buildGeoPointColumns(
     let matchedRows = 0, ambiguousRows = 0;
     let coarsest: GeoPointPrecision | null = null;
 
+    // A province name that would be a guess here places nothing; the row still goes by its city, and is named with what it says.
+    const text = (v: any) => (v === null || v === undefined ? "" : String(v));
+    const unsure = unsureProvinceNames(rows.map(r => text(r.state)));
     for (let i = 0; i < rows.length; ++i) {
         const r = rows[i];
-        const hit = resolveGeoPoint({ ...r, mapKind, region });
+        const hit = resolveGeoPoint({ ...r, ...(unsure(text(r.state), text(r.country)) ? { state: null } : {}), mapKind, region });
         if (isGeoPointAmbiguity(hit)) {
             // v2 rule: multiple possible matches → NOT plotted, reported as info. Null
             // coordinates on purpose — that is also what keeps OLDER generated chart code
