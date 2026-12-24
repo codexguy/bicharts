@@ -303,7 +303,7 @@ export {
     type SelectionCardModel, type SelectionCardLine, type SelectionCardOptions,
 } from "./selectionCard";
 // A mark that says what it is (one map shape holding several of the data's divisions): the words a host's own tooltip and card use for it.
-export { MARK_TIP_ATTR, parseMarkTip, selectedMarkName, type MarkTip } from "./markTip";
+export { MARK_TIP_ATTR, parseMarkTip, selectedMarkName, selectedMarkTip, type MarkTip } from "./markTip";
 // The text a reader sees, in the reader's language: a host passes `chartHostStrings(cultureCode)` ("@bicharts/chart-host/strings") or its own source
 // as HostServices.strings and to the card; none passed reads English.
 export {

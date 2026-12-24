@@ -29,6 +29,28 @@ describe("a mark that names itself", () => {
         expect(card([3, 1, 0, 2])).toEqual({ title: NAME, rest: before.rest });
     });
 
+    it("lists what it is made of and says its caution under the amount, once each", () => {
+        const text = "Katanga: may count twice", list = "Haut-Katanga, Haut-Lomami, Lualaba and 1 more";
+        mark("0,1,2,3", JSON.stringify({ name: NAME, lines: [["Sales", "total 100"], ["Province", list]], caution: text }));
+        cards.onSelect([0, 1, 2, 3]);
+        const el = box.querySelector<HTMLElement>(".lch-selcard")!, kids = [...el.children].map(c => c.className.split(" ").pop());
+        expect(kids).toEqual(["lch-selcard-head", "lch-selcard-line", "lch-selcard-caution", "lch-selcard-own", "lch-selcard-rows"]);
+        expect(el.querySelector(".lch-selcard-caution")!.textContent).toBe(text);
+        expect(el.querySelector(".lch-selcard-own")!.textContent).toBe("Province: " + list);
+        cards.onSelect([4]);
+        expect(box.querySelector(".lch-selcard-caution, .lch-selcard-own")).toBeNull();
+    });
+
+    it("keeps the caution on the smallest tile, where the other lines go", () => {
+        mark("0,1,2,3", JSON.stringify({ name: NAME, lines: [["Province", "a, b"]], caution: "Beware" }));
+        Object.defineProperty(box, "clientWidth", { value: 100 }); Object.defineProperty(box, "clientHeight", { value: 100 });
+        const was = [Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth")!, Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!];
+        for (const k of ["offsetWidth", "offsetHeight"]) Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get: () => 90 });
+        try { cards.onSelect([0, 1, 2, 3]); }
+        finally { Object.defineProperty(HTMLElement.prototype, "offsetWidth", was[0]); Object.defineProperty(HTMLElement.prototype, "offsetHeight", was[1]); }
+        expect([...box.querySelector(".lch-selcard")!.children].map(c => c.className.split(" ").pop())).toEqual(["lch-selcard-head", "lch-selcard-caution", "lch-selcard-rows"]);
+    });
+
     it("leaves every other selection its heading of today", () => {
         mark("0,1,2,3", TIP); mark("4"); mark("5");
         expect(card([4]).title).toBe("Kinshasa");

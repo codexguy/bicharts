@@ -23,7 +23,7 @@
 
 import { computeSelectionCard, countText, type SelectionCardModel } from "./selectionCard";
 import { hostText, type StringSource } from "./hostText";
-import { selectedMarkName } from "./markTip";
+import { selectedMarkTip, type MarkTip } from "./markTip";
 import type { SourceFormats } from "./sourceDateFormat";
 
 export interface SelectionCardsDeps {
@@ -62,6 +62,8 @@ const CARD_CLASS = "lch-selcard";
  *  annotating the chart and started replacing it. Past this the card sheds its measure lines
  *  and keeps the header and the row count, which still answers "what did I just click". */
 const MAX_TILE_FRACTION = 0.3;
+/** A mark's own sentences wrap here, so on a wide tile they don't stretch the card across the chart. */
+const SENTENCE_WIDTH = "240px";
 
 /** What build() hands back: the card plus the two controls show() has to wire. Returned as
  *  a record rather than fished back out of the DOM with querySelector - a selector is a
@@ -71,6 +73,9 @@ interface BuiltCard {
     pin: HTMLButtonElement;
     close: HTMLButtonElement;
 }
+
+/** What a mark says of itself beyond its name (markTip.ts), less the amounts the card already shows. */
+type OwnWords = Pick<MarkTip, "lines" | "caution">;
 
 interface CardHandle {
     el: HTMLElement;
@@ -175,7 +180,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
     /** Build the DOM. Text is set through textContent, never innerHTML: every string here comes
      *  from the reader's own data, and a column called `<img onerror=...>` is a value someone
      *  can type. */
-    function build(model: SelectionCardModel, compact: boolean): BuiltCard {
+    function build(model: SelectionCardModel, compact: boolean, own?: OwnWords): BuiltCard {
         const el = document.createElement("div");
         el.className = CARD_CLASS;
 
@@ -238,6 +243,27 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             // it comes second because the amounts are what the card is for.
             for (const line of model.dimensionLines) appendLine(line, `${CARD_CLASS}-line ${CARD_CLASS}-dim`);
         }
+        // THE MARK'S OWN WORDS: its caution under the amounts it is about, then what the mark is made of. The caution is the one
+        // line no tile is too small for. Styled here, not by a class a host has to know: these are sentences, and a host's card
+        // styles keep a value on one line.
+        if (own?.caution) {
+            const c = document.createElement("div");
+            c.className = `${CARD_CLASS}-caution`;
+            c.textContent = own.caution;
+            c.style.borderInlineStart = "2.5px solid #d97706";
+            c.style.paddingInlineStart = "6px";
+            c.style.margin = "4px 0 2px";
+            c.style.maxWidth = SENTENCE_WIDTH;
+            el.insertBefore(c, el.querySelector(`.${CARD_CLASS}-dim`));
+        }
+        for (const [label, value] of own?.lines ?? []) {
+            appendLine({ label, valueText: value } as SelectionCardModel["lines"][number], `${CARD_CLASS}-line ${CARD_CLASS}-dim ${CARD_CLASS}-own`);
+            const row = el.lastElementChild as HTMLElement, val = row.lastElementChild as HTMLElement;
+            row.style.display = "block";
+            row.style.maxWidth = SENTENCE_WIDTH;
+            val.style.whiteSpace = "normal";
+            if (!label) row.firstElementChild!.remove(); else row.firstElementChild!.append(" ");
+        }
 
         const rows = document.createElement("div");
         rows.className = `${CARD_CLASS}-rows`;
@@ -248,12 +274,12 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         return { el, pin, close };
     }
 
-    function show(model: SelectionCardModel): void {
+    function show(model: SelectionCardModel, own?: OwnWords): void {
         clearTransient();
 
         // Measure at full content, THEN decide whether it fits. Deciding first and measuring
         // after is how everything always fits and the question can never be answered.
-        let built = build(model, false);
+        let built = build(model, false, own);
         let el: HTMLElement = built.el;
         el.style.visibility = "hidden";
         container.append(el);
@@ -266,11 +292,16 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             // the only place with room, and a host need not have one, so rather than say nothing
             // the card sheds its measure lines and keeps what still answers "what did I click".
             // Clipped beats absent; silent is worst of all.
-            el.remove();
-            built = build(model, true);
-            el = built.el;
-            el.style.visibility = "hidden";
-            container.append(el);
+            // A mark with words of its own keeps them, and the amounts, before the plain columns go.
+            const tries = own ? [() => build({ ...model, dimensionLines: [] }, false, own), () => build(model, true, { ...own, lines: [] })] : [() => build(model, true)];
+            for (const t of tries) {
+                el.remove();
+                built = t();
+                el = built.el;
+                el.style.visibility = "hidden";
+                container.append(el);
+                if ((el.offsetWidth || 0) * (el.offsetHeight || 0) <= tile * MAX_TILE_FRACTION) break;
+            }
             log("selcard-compact", { area, tile });
         }
 
@@ -332,8 +363,14 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             }
             if (!model) { clearTransient(); return; }
             // ONE MARK THAT NAMES ITSELF is headed by its name: the reader clicked one thing, and "4 marks" would count its rows.
-            const own = selectedMarkName(container, rowIdxs);
-            if (own) model = { ...model, header: own };
+            // It also says what it is made of, and what to beware of. Its amount is on the card already, as the card's own line.
+            const tip = selectedMarkTip(container, rowIdxs);
+            const amounts = new Set((deps.getPayload()?.columns ?? []).filter((c: any) => c?.isMeasure).map((c: any) => c.name));
+            const own: OwnWords | undefined = tip ? { caution: tip.caution, lines: tip.lines.filter(([label]) => !amounts.has(label)) } : undefined;
+            if (tip) {
+                const said = new Set(own!.lines.map(l => l[0]));
+                model = { ...model, header: tip.name, dimensionLines: model.dimensionLines.filter(l => !said.has(l.label)) };
+            }
             // A COLUMN THE CLASSIFIER WITHHELD leaves no other trace. Coordinates
             // get no line because a total of latitudes is not an answer - correct, and invisible
             // from the card, which is exactly the kind of absence that costs someone an afternoon
@@ -342,7 +379,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             if (model.suppressedColumns.length) {
                 log("selcard-not-aggregatable", { columns: model.suppressedColumns.join(", ") });
             }
-            show(model);
+            show(model, own);
         },
         clear: clearAll,
         destroy(): void {
