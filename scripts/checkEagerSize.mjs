@@ -133,9 +133,15 @@ import { resolve, dirname, join } from "node:path";
 // made-up sample rows for a kept component's picture (built from its roles only) and one more chart-type name in every
 // supported language. No geometry is in the closure; closure (~1171 KB) + the smallest map asset (223 KB) is ~1394 KB, far
 // above 1180.
+//
+// 1180 -> 1200 KB, deliberately, as ordinary growth, measured first: 1170 KB built from the last release, 1194 KB now, and no one
+// piece of it is large. Province names and codes read with their country, and a click's card that says what its mark says of itself,
+// about 10 KB; a style's own background and text color, about 5 KB; the plate that keeps a label readable, about 6 KB; the one
+// color a chart is judged on and the call that loads the logo plate, about 3 KB (the plate itself loads late). All of it runs in a
+// render or a click. No geometry is in the closure; closure (~1194 KB) + the smallest map asset (223 KB) is ~1417 KB, far above 1200.
 // ─────────────────────────────────────────────────────────────────────────────────────────
 const entry = resolve(process.argv[2] ?? "packages/chart-host/dist/index.mjs");
-const limitKB = Number(process.argv[3] ?? 1180);
+const limitKB = Number(process.argv[3] ?? 1200);
 
 // The map GEOMETRY modules — the thing this guard is actually about.
 //
