@@ -49,6 +49,10 @@ export const HOST_CONTRACT_VERSION = "1.32.0";
 // reports what it did, and a host that draws on its own calls applyLogoPlates from "@bicharts/chart-host/logo-plate".
 // chartPageColor (new export) is the one color a chart's text and marks are judged on. Additive: a chart without a picture loads
 // and draws exactly what it did.
+// Also in 1.32.0: HOW DID THE DRAWING COME OUT? onLayoutCensus (new, optional) reports, after a render, how much text is cut or
+// overlaps, how much of the frame the marks use, and whether a few extreme marks squeeze the rest: numbers only, never a label or
+// a value. A host that draws on its own calls it from "@bicharts/chart-host/layout-census". Additive: a host that doesn't ask pays
+// nothing.
 // 1.31.0 (2026-12-18): NO AXIS PIN, DECLARED. NO_AXIS_PIN_ATTR on an element the chart draws says the chart needs no copy of
 // its x axis pinned to the frame's edge while the page scrolls: a chart that stacks several panels and lets the page scroll
 // (a one-column phone layout) has that axis in one panel only, and the copy lands over another. The host's pin pass then
