@@ -78,7 +78,7 @@ describe("licensing — the repo says one thing about rights, everywhere", () =>
         }
         expect(hits, `Apache-2.0 is the licence of this repo; these files disagree:\n${hits.join("\n")}`)
             .toEqual([]);
-    });
+    }, 60_000);   // it reads every file in the repo: slow on a busy machine, and its speed is not what is tested
 
     it("a third-party template folder ships the MIT licence its headers name", () => {
         for (const d of THIRD_PARTY_MIT) {

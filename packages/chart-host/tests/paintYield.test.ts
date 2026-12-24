@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeAll } from "vitest";
 import { yieldForPaint, PAINT_YIELD_FALLBACK_MS } from "../src/paintYield";
 
 // A busy indicator raised right before a synchronous render is only seen if the browser paints a frame in between.
@@ -72,8 +72,10 @@ describe("yieldForPaint", () => {
         expect(resolved).toBe(true);
     });
 
-    it("is exported from the package entry", async () => {
-        const entry = await import("../src/index");
+    // Loading the whole package takes seconds on a busy machine; that time is not what is tested.
+    let entry: typeof import("../src/index");
+    beforeAll(async () => { entry = await import("../src/index"); }, 60_000);
+    it("is exported from the package entry", () => {
         expect(typeof entry.yieldForPaint).toBe("function");
         expect(entry.PAINT_YIELD_FALLBACK_MS).toBe(PAINT_YIELD_FALLBACK_MS);
     });
