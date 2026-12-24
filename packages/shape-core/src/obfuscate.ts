@@ -1,6 +1,6 @@
 // THE STAND-IN MAKER. A table goes in; a STAND-IN comes out with the same shape and statistical nature - the same
 // rows, columns, order, blanks, distinct counts, frequencies, hierarchies, ranks, correlations and date rhythm - whose
-// labels, magnitudes and dates identify nothing. A chart chosen and written for the stand-in fits the real table, so
+// labels, magnitudes and dates are changed, but for the columns listed below as kept. A chart chosen and written for the stand-in fits the real table, so
 // a reader can share the stand-in (or its shape) and draw the code that comes back over the real rows.
 //
 // WHAT IT IS NOT. A stand-in keeps the PATTERN: someone who knows the real data can recognize a curve, a lone outlier
@@ -13,8 +13,9 @@
 //   seed and the word, lengths kept, redrawn on a collision), so each distinct value maps to one masked value, and
 //   counts, frequencies, blanks, word frequencies and every hierarchy carry over. A sorted column's masks are dealt in
 //   sorted order, so the column stays sorted. A masked word never carries four characters of a real label.
-// - Ordered labels shape-core recognizes (months, weekdays, quarters, tiers): kept. They identify nothing and they
-//   drive the shape.
+// - Ordered labels shape-core recognizes by their words (months, weekdays, quarters, tiers): kept. They are common words
+//   and they drive the shape. A numbered list (`1 - Smith`) is ordered by its numbers alone, and its words can be
+//   anyone's name: the numbers are kept and the words masked.
 // - Places (a geoKind): shuffled within the column's own places, a country only with countries of its own region, so
 //   the map still draws and its region shares hold.
 // - Measures: scaled by one seeded factor per column in 1.1-1.5 and rounded to the column's own precision (a factor
@@ -236,6 +237,8 @@ function isDetectorWord(word: string): boolean {
 const WORD_RUN = /[\p{L}\p{M}\p{Nd}]+/gu;
 const IS_WORD = /^[\p{L}\p{M}\p{Nd}]+$/u;
 const HAS_WORD_CHAR = /[\p{L}\p{Nd}]/u;
+/** A numbered list's number with its separator, as ordinalDetector reads one: `1 - `, `2.`, `3) `. */
+const LIST_NUMBER = /^\s*[0-9]+\s*[.)-]\s*/;
 /** Words split as nameWords splits them (camelCase too), with every separator kept in place. */
 function nameParts(name: string): string[] {
     const parts: string[] = [];
@@ -371,7 +374,7 @@ export function obfuscate(table: ObfuscateTable, options: ObfuscateOptions): Obf
     const profile = ingest({ kind: "grid", header, rows: table.rows }, { dedup: false, locale }).columns;
 
     // ---- classify each column ----
-    type Plan = { transform: StandInTransform; reason?: string; nums?: Array<number | null>; axis?: "lat" | "lon" };
+    type Plan = { transform: StandInTransform; reason?: string; nums?: Array<number | null>; axis?: "lat" | "lon"; numbered?: boolean };
     const plans: Plan[] = header.map((name, j) => {
         const c = profile[j];
         const vs = cells(j);
@@ -381,11 +384,12 @@ export function obfuscate(table: ObfuscateTable, options: ObfuscateOptions): Obf
         if (c?.formatSignature === "BOOLEAN" || (c?.dataType === "String" && isBooleanText(vs))) {
             return { transform: "keep", reason: "true/false" };
         }
-        if (c?.ordinalPattern) return { transform: "keep", reason: "ordered labels" };
         const distinctText = [...new Set(vs.filter(v => !isBlank(v)).map(v => String(v)))];
-        if (c?.dataType === "String" && distinctText.length <= 64 && detectOrdinalDomain(distinctText, locale)) {
-            return { transform: "keep", reason: "ordered labels" };
-        }
+        const ordered = c?.ordinalPattern
+            ?? (c?.dataType === "String" && distinctText.length <= 64 ? detectOrdinalDomain(distinctText, locale)?.pattern : undefined);
+        // The one order read from numbers and not from known words: the words are masked, whoever they name.
+        if (ordered === "numeric_rank_prefix") return { transform: "mask", numbered: true };
+        if (ordered) return { transform: "keep", reason: "ordered labels" };
         // A year number is a date even when the table holds one year (ingest reads a single value as no axis).
         const yearColumn = hasYearName(name) && vs.every(v => isBlank(v) || yearsIn(v).length === 1 && String(v).trim() === String(yearsIn(v)[0]));
         if (c?.isTemporal || yearColumn) {
@@ -413,7 +417,12 @@ export function obfuscate(table: ObfuscateTable, options: ObfuscateOptions): Obf
     const leak = new Set<string>();
     // A window of pure format (`----`) identifies nothing and a mask keeps it, so only windows with a letter or digit.
     const addLeak = (s: string) => windowsOf(s).forEach(w => { if (HAS_WORD_CHAR.test(w)) leak.add(w); });
-    plans.forEach((p, j) => { if (p.transform === "mask") for (const v of cells(j)) if (!isBlank(v)) addLeak(String(v)); });
+    // A numbered list's values, each split into the number it keeps and the words it masks. By value, not by column, so
+    // the same text in another column still gets the same mask.
+    const leadOf = new Map<string, string>();
+    plans.forEach((p, j) => { if (p.numbered) for (const v of cells(j)) if (!isBlank(v)) leadOf.set(String(v), String(v).match(LIST_NUMBER)?.[0] ?? ""); });
+    const wordsOf = (v: string) => v.slice(leadOf.get(v)?.length ?? 0);
+    plans.forEach((p, j) => { if (p.transform === "mask") for (const v of cells(j)) if (!isBlank(v)) addLeak(wordsOf(String(v))); });
     if (opts.names === "mask") for (const h of header) for (const part of nameParts(h)) if (!isDetectorWord(part)) addLeak(part);
     const wordMap = new Map<string, string>();
     const usedWords = new Set<string>();
@@ -452,12 +461,12 @@ export function obfuscate(table: ObfuscateTable, options: ObfuscateOptions): Obf
         wordMap.clear(); usedWords.clear(); maskedText.clear();
         const bad: string[] = [];
         for (const v of textValues) {
-            const m = v.replace(WORD_RUN, w => maskWord(w, "v", false));
-            maskedText.set(v, m);
+            const m = wordsOf(v).replace(WORD_RUN, w => maskWord(w, "v", false));
+            maskedText.set(v, (leadOf.get(v) ?? "") + m);
             if (leaks(m)) bad.push(v);
         }
         if (bad.length === 0) break;
-        for (const v of bad) for (const w of v.match(WORD_RUN) ?? []) bump.set("v" + w, (bump.get("v" + w) ?? 0) + 64);
+        for (const v of bad) for (const w of wordsOf(v).match(WORD_RUN) ?? []) bump.set("v" + w, (bump.get("v" + w) ?? 0) + 64);
     }
     const maskValue = (s: string) => maskedText.get(s) ?? s.replace(WORD_RUN, w => maskWord(w, "v", false));
 
@@ -528,7 +537,7 @@ export function obfuscate(table: ObfuscateTable, options: ObfuscateOptions): Obf
         for (const j of members.columns) {
             const live = plans[j].nums!.filter((x): x is number => x !== null);
             const [lo, hi] = minMax(live);
-            const pct = /%/.test(String((profile[j] as any)?.modelFormat ?? "")) || /pct|percent/i.test(header[j]);
+            const pct = /%/.test(String((profile[j] as any)?.modelFormat ?? "")) || /%|pct|percent/i.test(header[j]);
             const bound = lo >= 0 && hi <= 1 ? 1 : (lo >= 0 && hi <= 100 && pct ? 100 : Infinity);
             if (hi * f > bound) f = bound / hi;
         }

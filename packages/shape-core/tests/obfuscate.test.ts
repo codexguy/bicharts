@@ -782,3 +782,44 @@ describe("finding 8: masked names keep the words the engine reads", () => {
         expect(flags(standIn)).toEqual(flags(real));
     });
 });
+
+describe("a numbered list: the number is the order, the words after it can be anyone's name", () => {
+    const names = ["Harrowgate", "Pellworth", "Tamsin Oake", "Brindlemoor", "Quillfeather"];
+    const list = (sep: string, labels: string[] = names, header = "Manager"): ObfuscateTable => ({
+        header: [header, "Amount"],
+        rows: Array.from({ length: 40 }, (_, i) => [`${(i % labels.length) + 1}${sep}${labels[i % labels.length]}`, String(4100 + i * 173)]),
+    });
+
+    it("every written form keeps its numbers and hides its words, under a plain name or an identifier's", () => {
+        for (const sep of [" - ", ". ", ".", ") ", "-"]) for (const header of ["Manager", "ManagerID"]) for (const seed of ["one", "two", "three"]) {
+            const real = list(sep, names, header);
+            const { standIn, key } = obfuscate(real, { seed });
+            const at = `${header} "${sep}" ${seed}`;
+            expect(key.columns[0].transform, at).toBe("mask");
+            standIn.rows.forEach((r, i) => {
+                expect(String(r[0]).startsWith(`${(i % 5) + 1}${sep}`), at).toBe(true);
+                for (const w of names.join(" ").split(" ")) expect(String(r[0]), at).not.toContain(w);
+            });
+            expect(new Set(col(standIn, 0)).size, at).toBe(5);
+            expect(readings(standIn)[0], at).toEqual(readings(real)[0]);
+            expect(restoreRows(standIn, parseKey(serializeKey(key))).rows, at).toEqual(real.rows);
+        }
+    });
+
+    it("a numbered scale of common words stays: 1. Low, 2. Medium, 3. High", () => {
+        const real = list(". ", ["Low", "Medium", "High"], "Priority");
+        const { standIn, key } = obfuscate(real, { seed: "one" });
+        expect(key.columns[0].transform).toBe("keep");
+        expect(col(standIn, 0)).toEqual(col(real, 0));
+    });
+});
+
+describe("a percent named with its sign", () => {
+    it("stays within 0-100, as one named Pct or Percent does", () => {
+        for (const name of ["Completion %", "% Complete", "CompletionPct", "Percent Complete"]) for (const seed of ["one", "two", "three"]) {
+            const real: ObfuscateTable = { header: ["Task", name], rows: Array.from({ length: 60 }, (_, i) => [`T-${i}`, String((i * 37) % 101)]) };
+            const top = Math.max(...col(obfuscate(real, { seed }).standIn, 1).map(Number));
+            expect(top, `${name} ${seed}`).toBeLessThanOrEqual(100);
+        }
+    });
+});
