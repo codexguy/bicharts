@@ -27,6 +27,7 @@ import {
     DIM_OPACITY_MIN,
 } from "./contract";
 import { toRGBA, compositeOver, relativeLuminance } from "./labelContrast";
+import { themeColorsOnPage } from "./themeColorsOnPage";
 
 import { resolveAutoColorScale } from "./autoRamp";
 import { chartNumberCulture } from "./numberCulture";
@@ -154,11 +155,13 @@ const numberOr = (raw: unknown, dflt: number) => {
 
 export function resolveOptions(p: ResolveOptionsInput): RenderOptions {
     const exp = hostExport(p.saveFile, p.exportFormats, p.exportLabels, p.exportNote);
+    const theme = themeColorsOnPage(p);
     return {
         // ---- host fields: pass through exactly as supplied ----
         width: p.width,
         height: p.height,
-        palette: p.palette,
+        // As supplied, except a color this page nearly hides (themeColorsOnPage.ts): a stronger one of the same hue.
+        palette: theme.palette,
         geoUnmatched: p.geoUnmatched,
         geo: p.geo,
         geoPoint: p.geoPoint,
@@ -226,7 +229,7 @@ export function resolveOptions(p: ResolveOptionsInput): RenderOptions {
         themeBg: p.themeBg,
         themeFg: p.themeFg,
         isHighContrast: p.isHighContrast,
-        themeAccent: p.themeAccent,
+        themeAccent: theme.themeAccent,
         // NOT A PASS-THROUGH FOR A RIGHT-TO-LEFT READER. A chart's own code formats its numbers with this tag, and an
         // Arabic tag formats Arabic-Indic digits beside the Latin ones every other number in the chart prints. So a
         // right-to-left tag gains Latin digits, and Arabic the Gregorian calendar its data is in (`ar-SA` ->

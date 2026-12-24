@@ -30,6 +30,7 @@
 
 import { hexToLab, labToHex, deltaE2000, type Lab } from "./deltaE";
 import { SAME_SHADE_DELTA_E } from "./colourSpread";
+import { themeColorsOnPage } from "./themeColorsOnPage";
 
 /**
  * Classes the automatic ramp must keep apart. A binned legend rarely carries more than seven, and
@@ -124,8 +125,9 @@ let memoValue: AutoColorScale = { low: "", high: "" };
  */
 export function resolveAutoColorScale(p: AutoColorScaleInput): AutoColorScale {
     const canvas = autoRampCanvas(p);
-    const palette = Array.isArray(p.palette) ? p.palette : [];
-    const key = [canvas, p.isHighContrast ? 1 : 0, p.themeAccent ?? "", p.themeFg ?? "", palette.join(",")].join("|");
+    const theme = themeColorsOnPage(p);   // the colors the chart is handed, so the ramp ends in the one its bars are drawn in
+    const palette = Array.isArray(theme.palette) ? theme.palette : [];
+    const key = [canvas, p.isHighContrast ? 1 : 0, theme.themeAccent ?? "", p.themeFg ?? "", palette.join(",")].join("|");
     if (key === memoKey) return memoValue;
 
     const bg = hexToLab(canvas)!;
@@ -135,8 +137,8 @@ export function resolveAutoColorScale(p: AutoColorScaleInput): AutoColorScale {
         return !!lab && deltaE2000(lab, bg) >= MIN_ACCENT_VS_CANVAS;
     };
     const candidates = p.isHighContrast
-        ? [normHex(p.themeAccent), normHex(p.themeFg)]
-        : [...palette.map(normHex), normHex(p.themeAccent), normHex(p.themeFg)];
+        ? [normHex(theme.themeAccent), normHex(p.themeFg)]
+        : [...palette.map(normHex), normHex(theme.themeAccent), normHex(p.themeFg)];
     const accent = candidates.find(usable) ?? FALLBACK_ACCENT;
     const A = hexToLab(accent)!;
 

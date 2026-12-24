@@ -613,6 +613,8 @@ export type ColorScaleScope = "" | "frame" | "self";
 export interface RenderOptions {
     width: number;
     height: number;
+    // The host's colors, in its order. One the page nearly hides (contrast under 2) arrives stronger, in the same hue; never on a
+    // white page or in high contrast (themeColorsOnPage.ts).
     palette: string[];
     // Geo choropleths: {count, examples} of unresolved regions, and `distinct`, the exact number of distinct
     // unresolved values (examples stops at 8, so a note can say "Dalian, Ningbo, Yantian and 9 more"); absent from
