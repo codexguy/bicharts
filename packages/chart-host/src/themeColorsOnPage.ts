@@ -63,9 +63,10 @@ function pageOf(p: ThemeColorsInput): [number, number, number] {
     return page;
 }
 
-let memoKey = "", memo: { palette: any; themeAccent: any } | null = null;
+let memoKey = "", memo: { palette: string[] | null; themeAccent: any } | null = null;   // null: nothing changed; a null palette: only the accent did
 
-/** The palette and the accent a chart is handed. Both come back as they were given when the page hides neither. */
+/** The palette and the accent a chart is handed. Both come back as they were given when the page hides neither. A changed palette is
+ *  one array for every caller with the same input: don't edit it. */
 export function themeColorsOnPage<T extends ThemeColorsInput>(p: T): { palette: T["palette"]; themeAccent: T["themeAccent"] } {
     const same = { palette: p.palette, themeAccent: p.themeAccent };
     if (p.isHighContrast) return same;
@@ -73,7 +74,8 @@ export function themeColorsOnPage<T extends ThemeColorsInput>(p: T): { palette: 
     if (contrastRatio(page, 1) <= WHITE_PAGE_MAX_CONTRAST) return same;
     const given = Array.isArray(p.palette) ? p.palette : [];
     const key = JSON.stringify([page, given, p.themeAccent]);
-    if (memo && key === memoKey) return memo.palette === null ? same : memo;
+    const answer = () => memo ? { palette: (memo.palette ?? p.palette) as T["palette"], themeAccent: memo.themeAccent } : same;
+    if (key === memoKey) return answer();
 
     const solid = (c: unknown) => { const v = typeof c === "string" ? toRGBA(c) : null; return v && v[3] === 1 ? v.slice(0, 3) : null; };
     const against = (rgb: readonly number[]) => contrastRatio(relativeLuminance([rgb[0], rgb[1], rgb[2]]), page);
@@ -82,31 +84,30 @@ export function themeColorsOnPage<T extends ThemeColorsInput>(p: T): { palette: 
     const order = [...colors.keys()], now = new Map<string, string>();
     colors.forEach((rgb, hex) => { if (against(rgb) >= THEME_COLOR_HIDDEN) now.set(hex, hex); });
     const kept = now.size;
-    // away from the page, except on a page so gray that white itself falls short of the target: there, darker
-    const step = contrastRatio(page, 1) < THEME_COLOR_TARGET ? -0.01 : 0.01;
+    // Toward black or white, whichever the page leaves more room to. A gray page has room on both sides, so there a color that would
+    // end up like another goes the other way.
+    const more = contrastRatio(page, 1) < contrastRatio(page, 0) ? -0.01 : 0.01;
     colors.forEach((rgb, hex) => {
         if (now.has(hex)) return;
         const c = toOklch(rgb);
-        let best = hex, apart = -1;
-        for (let L = c.L; L >= 0 && L <= 1; L += step) {
+        let best = hex, room = -1;   // room 1: it can be told from every other color
+        for (const step of [more, -more]) for (let L = c.L; room < 1 && L >= 0 && L <= 1; L += step) {
             const to = fromOklch({ L, C: c.C, h: c.h });
             if (against(to) < THEME_COLOR_TARGET) continue;
-            // the nearest color that reads and can still be told from the others; when none can, the one furthest from them
             const h = hexOf(to);
-            let room = 1;
+            let r = 1;
             now.forEach((drawn, was) => {
                 const want = order.indexOf(was) < LEAD ? KEEP_APART : KEEP_APART / 2;
-                room = Math.min(room, deltaEHex(h, drawn) / Math.min(want, deltaEHex(hex, was)));
+                r = Math.min(r, deltaEHex(h, drawn) / Math.min(want, deltaEHex(hex, was)));
             });
-            if (room > apart) { best = h; apart = room; }
-            if (room >= 1) break;
+            if (r > room) { best = h; room = r; }
         }
         now.set(hex, best);
     });
     memoKey = key;
-    if (kept === colors.size) { memo = { palette: null, themeAccent: null }; return same; }
+    if (kept === colors.size) { memo = null; return same; }
     const drawn = <C>(c: C): C => { const v = solid(c); const to = v && now.get(hexOf(v)); return to && to !== hexOf(v!) ? (to as unknown as C) : c; };
-    const palette = given.some(c => drawn(c) !== c) ? given.map(drawn) : p.palette;
+    const palette = given.some(c => drawn(c) !== c) ? given.map(drawn) : null;
     memo = { palette, themeAccent: drawn(p.themeAccent) };
-    return memo as any;
+    return answer();
 }

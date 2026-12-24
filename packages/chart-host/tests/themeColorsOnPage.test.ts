@@ -55,10 +55,29 @@ describe("themeColorsOnPage - a theme color the page nearly hides", () => {
         const navy = on("#0B1F3A");
         expect(on("rgb(11, 31, 58)")).toEqual(navy);
         expect(themeColorsOnPage({ palette: PBI, backgroundColor: "transparent", themeBg: "#0B1F3A" }).palette).toEqual(navy);
-        for (let g = 0; g < 256; g += 5) for (const page of [`rgb(${g},${g},${g})`, `rgb(${g},${(g * 7) % 256},${(g * 3) % 256})`]) {
+    });
+
+    it("on every gray page, whatever the theme: nothing stays hidden, and no two of the first ten end up alike", () => {
+        const OFFICE = ["#4472c4", "#ed7d31", "#a5a5a5", "#ffc000", "#5b9bd5", "#70ad47", "#264478", "#9e480e", "#636363", "#997300"];
+        const TABLEAU = ["#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f", "#edc948", "#b07aa1", "#ff9da7", "#9c755f", "#bab0ac"];
+        const wrong: string[] = [];
+        for (const theme of [PBI.slice(0, 10), OFFICE, TABLEAU]) for (let g = 0; g < 256; g++) {
+            const page = `rgb(${g},${g},${g})`, got = on(page, theme);
             if (K("#ffffff", page) <= 1.1) continue;
-            on(page).forEach((c, i) => expect(K(c, page), `${PBI[i]} on ${page} became ${c}`).toBeGreaterThanOrEqual(THEME_COLOR_HIDDEN));
+            const least = Math.min(...got.map(c => K(c, page))), near = nearest(got);
+            if (least < THEME_COLOR_HIDDEN) wrong.push(`${theme[0]} on ${g}: contrast ${least.toFixed(2)}`);
+            if (near < 9.9) wrong.push(`${theme[0]} on ${g}: ${near.toFixed(1)} apart`);
         }
+        expect(wrong).toEqual([]);
+    });
+
+    it("gives the same answer the second time, and to the next caller", () => {
+        const accent = { palette: null, themeAccent: "#12239e", backgroundColor: "#0B1F3A" };
+        const first = themeColorsOnPage(accent).themeAccent;
+        expect(first).not.toBe("#12239e");
+        expect(themeColorsOnPage(accent)).toEqual({ palette: null, themeAccent: first });
+        expect(themeColorsOnPage({ themeAccent: "#12239e", backgroundColor: "#0B1F3A" })).toEqual({ palette: undefined, themeAccent: first });
+        expect(on("#0B1F3A")).toBe(on("#0B1F3A"));   // the same array, so a host can compare
     });
 
     it("leaves an automatic color scale in order: its low end is always the one nearer the page", () => {
