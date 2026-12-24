@@ -101,6 +101,44 @@ describe("applyLabelContrast - the decisions the visual made, now shared", () =>
         expect(container.querySelectorAll(".lch-label-pill")).toHaveLength(0);
     });
 
+    describe("a shape is only where its clip-path shows it", () => {
+        /** A map group clipped to 0..200: its area reaches 0..300, so a label at 220 is beside the map, on the page. */
+        const clippedMap = (fill: string) => {
+            const defs = svg("defs"), cp = svg("clipPath", { id: "frame" }), hole = svg("rect");
+            hole.getBBox = () => box(0, 0, 200, 200);
+            cp.appendChild(hole); defs.appendChild(cp); root().appendChild(defs);
+            const map = svg("g", { "clip-path": "url(#frame)" });
+            map.getScreenCTM = () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
+            const area = svg("path", { fill, d: "M0,0H300V200H0Z" }, box(0, 0, 300, 200));
+            area.getScreenCTM = () => ({ inverse: () => ({}) });
+            area.isPointInFill = (p: { x: number; y: number }) => p.x >= 0 && p.x <= 300 && p.y >= 0 && p.y <= 200;
+            map.appendChild(area); root().appendChild(map);
+        };
+        it("leaves a name beside a clipped map alone: the hidden part of an area is not behind it", () => {
+            clippedMap("#e66c37");
+            const t = text("Rep 7", { fill: "#ffffff" }, box(220, 90, 40, 14));
+            root().appendChild(t);
+            const r = applyLabelContrast(container, { pageBg: "#0B1F3A" });
+            expect(t.getAttribute("fill")).toBe("#ffffff");
+            expect(r.fixed).toBe(0);
+        });
+        it("still judges a name inside the window against the area", () => {
+            clippedMap("#e66c37");
+            const t = text("Rep 8", { fill: "#ffffff" }, box(100, 90, 40, 14));
+            root().appendChild(t);
+            applyLabelContrast(container, { pageBg: "#0B1F3A" });
+            expect(t.getAttribute("fill")).toBe(DARK_TEXT);
+        });
+        it("counts only the shown part of an area under a name on the window's edge", () => {
+            clippedMap("#e66c37");
+            const t = text("Rep 9", { fill: "#ffffff" }, box(190, 90, 40, 14));   // a quarter of it on the map
+            root().appendChild(t);
+            const r = applyLabelContrast(container, { pageBg: "#0B1F3A" });
+            expect(t.getAttribute("fill")).toBe("#ffffff");
+            expect(r.pageMajority).toBe(1);
+        });
+    });
+
     it("boosts a translucent pill above the tile and judges against the boosted stack", () => {
         root().appendChild(svg("rect", { fill: "#e66c37" }, box(0, 0, 300, 200)));
         const pill = svg("rect", { fill: "#ffffff", "fill-opacity": "0.18" }, box(100, 80, 100, 40));
