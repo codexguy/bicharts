@@ -20,8 +20,9 @@
 
 import { isRightToLeft } from "./numberCulture";
 
-const FSI = "⁨";
-const PDI = "⁩";
+// From their numbers: the build writes a letter as itself, and these two cannot be seen in a file.
+const FSI = String.fromCharCode(0x2068);
+const PDI = String.fromCharCode(0x2069);
 
 /** One catalog value: a sentence, or a counted key's plural forms (Intl.PluralRules categories). */
 export type CatalogValue = string | Readonly<Partial<Record<Intl.LDMLPluralRule, string>>>;
