@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { JSDOM } from "jsdom";
 import { applyLabelContrast, LABEL_CONTRAST_DONE_ATTR } from "../src/labelContrastDom";
 import { createChartHost } from "../src/host";
@@ -39,6 +39,11 @@ function text(content: string, attrs: Record<string, string>, rect: DOMRect) {
     t.textContent = content;
     return t;
 }
+
+// A pass that takes long isn't run again for a chart that moves, so a busy machine changes the outcome. The clock stands
+// still here: every pass takes no time, except where a test says otherwise.
+beforeEach(() => { const now = Date.now(); vi.spyOn(Date, "now").mockImplementation(() => now); });
+afterEach(() => { vi.restoreAllMocks(); });
 
 beforeEach(() => {
     dom = new JSDOM("<!doctype html><html><body><div id='c'><svg id='s'></svg></div></body></html>");
@@ -570,6 +575,8 @@ describe("applyLabelContrast - straddles, short pills and covered labels", () =>
     // A chart that moves its own labels after the draw: a sunburst zooming to the slice that was clicked. The plates stayed
     // where the words had been, over other words.
     const quiet = (ms: number) => new Promise(r => setTimeout(r, ms));
+    /** Waits for what a second look at the labels leaves behind, however long the machine takes to get to it. */
+    const settled = (check: () => void) => vi.waitFor(check, { timeout: 4000, interval: 20 });
     const at = (t: any, x: number, y: number, w = 64, h = 14) => {
         t.getBoundingClientRect = () => box(x, y, w, h); t.getBBox = () => ({ x, y, width: w, height: h });
         t.setAttribute("x", String(x)); t.setAttribute("y", String(y));
@@ -585,12 +592,10 @@ describe("applyLabelContrast - straddles, short pills and covered labels", () =>
         await quiet(20);
         expect(pills()).toHaveLength(1);
         expect(+pills()[0].getAttribute("y")!).toBe(199);        // still under its own words
-        await quiet(400);
-        expect(pills()).toHaveLength(0);
+        await settled(() => expect(pills()).toHaveLength(0));
         expect(t.getAttribute("fill")).toBe(LIGHT_TEXT);         // judged again, on the dark bar alone
         at(t, 100, 100);                                         // and back
-        await quiet(400);
-        expect(pills()).toHaveLength(1);
+        await settled(() => expect(pills()).toHaveLength(1));
         expect(t.getAttribute("fill")).not.toBe(LIGHT_TEXT);
         expect(+pills()[0].getAttribute("y")!).toBe(99);
     });
@@ -603,8 +608,7 @@ describe("applyLabelContrast - straddles, short pills and covered labels", () =>
         applyLabelContrast(container);
         expect(pills()).toHaveLength(0);
         t.setAttribute("fill-opacity", "1");
-        await quiet(400);
-        expect(pills()).toHaveLength(1);
+        await settled(() => expect(pills()).toHaveLength(1));
         t.setAttribute("fill-opacity", "0");
         await quiet(20);
         expect(pills().every(p => p.getAttribute("opacity") === "0")).toBe(true);
@@ -640,8 +644,8 @@ describe("applyLabelContrast - straddles, short pills and covered labels", () =>
             expect(+pills()[0].getAttribute("y")!).toBe(199);
         } finally { Date.now = real; }
         const t = chart(); applyLabelContrast(container);
-        at(t, 180, 200); await quiet(400);
-        expect(pills()).toHaveLength(0);
+        at(t, 180, 200);
+        await settled(() => expect(pills()).toHaveLength(0));
         expect(t.getAttribute("fill")).toBe(LIGHT_TEXT);
     });
 
@@ -651,9 +655,10 @@ describe("applyLabelContrast - straddles, short pills and covered labels", () =>
         root().appendChild(t);
         applyLabelContrast(container);
         expect(t.getAttribute("fill")).toBe(DARK_TEXT);
+        const first = pills()[0];
         t.setAttribute("fill", "#0b5394");                       // reads on a plate of the page's color
         at(t, 101, 101);
-        await quiet(400);
+        await settled(() => { expect(pills()).toHaveLength(1); expect(pills()[0]).not.toBe(first); });   // judged again
         expect(t.getAttribute("fill")).toBe("#0b5394");
         expect(pills()).toHaveLength(1);
     });
