@@ -85,6 +85,22 @@ describe("applyLabelContrast - the decisions the visual made, now shared", () =>
         expect(t.getAttribute("fill")).toBe("#252423");
     });
 
+    it("counts a clipped shape only where its clip lets it paint - a zoomed map beside its key", () => {
+        const clip = svg("clipPath", { id: "frame" }), hole = svg("rect");
+        hole.getBBox = () => ({ x: 130, y: 0, width: 300, height: 200 });
+        clip.appendChild(hole);
+        const map = svg("g", { "clip-path": "url(#frame)" }), zoomed = svg("g");
+        map.getScreenCTM = () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
+        map.appendChild(zoomed);
+        zoomed.appendChild(svg("path", { fill: "#4aa3ff" }, box(-400, -200, 900, 700)));   // runs on under the key, unseen
+        const note = text("1 region unmatched", { fill: "#f3f2f1" }, box(8, 90, 100, 12));
+        const name = text("Katanga", { fill: "#f3f2f1" }, box(200, 90, 60, 12));
+        root().append(clip, map, note, name);
+        const r = applyLabelContrast(container, { pageBg: "#1f1f1f" });
+        expect([r.scanned, note.getAttribute("fill"), name.getAttribute("fill")]).toEqual([1, "#f3f2f1", DARK_TEXT]);
+        expect(container.querySelectorAll(".lch-label-pill")).toHaveLength(0);
+    });
+
     it("boosts a translucent pill above the tile and judges against the boosted stack", () => {
         root().appendChild(svg("rect", { fill: "#e66c37" }, box(0, 0, 300, 200)));
         const pill = svg("rect", { fill: "#ffffff", "fill-opacity": "0.18" }, box(100, 80, 100, 40));

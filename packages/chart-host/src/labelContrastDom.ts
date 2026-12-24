@@ -100,7 +100,49 @@ function retoneHalo(tx: Element, newFill: string, behind: [number, number, numbe
     report.halosRetoned++;
 }
 
-type HostRect = { r: DOMRect; fill: string; op: number; area: number; el: Element; ord: number; root: Element | null };
+type Box = { left: number; top: number; right: number; bottom: number };
+type HostRect = { r: Box; fill: string; op: number; area: number; el: Element; ord: number; root: Element | null; clip: Box | null };
+
+/*
+    A SHAPE PAINTS ONLY INSIDE ITS CLIP (an incident: a map zoomed on a dark page). The zoomed provinces ran on under the
+    color key, cut off at the map's edge by a clip-path. Neither a shape's box nor isPointInFill knows of the clip, so the
+    key's white notes were judged against provinces nobody could see there, and got light plates on the dark page.
+
+    The box of every clip an element is under, in screen coordinates; null when nothing clips it or the engine can't say
+    (jsdom, a turned frame, a clip in box units): the shape then counts whole, as it always did. The box of a clip that isn't
+    a rectangle is wider than the clip, never narrower. `known` remembers each ancestor, so a thousand marks cost one look.
+*/
+function clipBox(el: Element | null, container: Element, known: Map<Element, Box | null>): Box | null {
+    if (!el || el === container) return null;
+    const seen = known.get(el);
+    if (seen !== undefined) return seen;
+    const outer = clipBox(el.parentElement, container, known), own = ownClip(el);
+    const box = !own ? outer : !outer ? own : {
+        left: Math.max(own.left, outer.left), top: Math.max(own.top, outer.top),
+        right: Math.min(own.right, outer.right), bottom: Math.min(own.bottom, outer.bottom) };
+    known.set(el, box);
+    return box;
+}
+
+function ownClip(el: Element): Box | null {
+    try {
+        const ref = /url\(\s*["']?#([^"')]+)/.exec((el as any).style?.clipPath || el.getAttribute("clip-path") || "");
+        if (!ref) return null;
+        const id = ref[1], clips = Array.from(el.ownerDocument.getElementsByTagName("clipPath")).filter(c => c.id === id);
+        const clip = clips[0], m = (el as SVGGraphicsElement).getScreenCTM?.();
+        if (!clip || !m || Math.abs(m.b) > 1e-6 || Math.abs(m.c) > 1e-6 || clip.getAttribute("clipPathUnits") === "objectBoundingBox") return null;
+        const out: Box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+        for (const c of Array.from(clip.children) as SVGGraphicsElement[]) {
+            if (clip.getAttribute("transform") || c.getAttribute("transform") || typeof c.getBBox !== "function") return null;
+            const b = c.getBBox(), xs = [m.a * b.x + m.e, m.a * (b.x + b.width) + m.e], ys = [m.d * b.y + m.f, m.d * (b.y + b.height) + m.f];
+            out.left = Math.min(out.left, ...xs); out.right = Math.max(out.right, ...xs);
+            out.top = Math.min(out.top, ...ys); out.bottom = Math.max(out.bottom, ...ys);
+        }
+        return out.right > out.left && out.bottom > out.top ? out : null;
+    } catch {
+        return null;
+    }
+}
 
 /*
     WHICH SAMPLE POINTS LAND INSIDE THE SHAPE'S FILL, not just how many. The count is all the
@@ -111,7 +153,7 @@ type HostRect = { r: DOMRect; fill: string; op: number; area: number; el: Elemen
     detached node), and the caller keeps the bounding-box overlap it already had - so this can
     only ever narrow a backing, never invent one.
 */
-function backedSamples(el: Element, pts: { x: number; y: number }[]): boolean[] | null {
+function backedSamples(el: Element, pts: { x: number; y: number }[], clip: Box | null): boolean[] | null {
     try {
         const ge = el as SVGGeometryElement;
         if (typeof ge.isPointInFill !== "function" || typeof ge.getScreenCTM !== "function") return null;
@@ -122,6 +164,7 @@ function backedSamples(el: Element, pts: { x: number; y: number }[]): boolean[] 
         const inv = m.inverse();
         const hit: boolean[] = [];
         for (let i = 0; i < pts.length; i++) {
+            if (clip && (pts[i].x < clip.left || pts[i].x > clip.right || pts[i].y < clip.top || pts[i].y > clip.bottom)) { hit.push(false); continue; }
             const p = svg.createSVGPoint();
             p.x = pts[i].x; p.y = pts[i].y;
             hit.push(ge.isPointInFill(p.matrixTransform(inv)));
@@ -190,7 +233,7 @@ function sampleBackgrounds(
     const ordered = shapes.slice().sort((a, b) => a.ord - b.ord);
     const masks: boolean[][] = [];
     for (const mk of ordered) {
-        const m = backedSamples(mk.el, pts);
+        const m = backedSamples(mk.el, pts, mk.clip);
         if (m === null) return null;
         masks.push(m);
     }
@@ -271,7 +314,7 @@ function raiseOverOccluders(
         let opaque = 0;
         for (const o of occluders) {
             if (effAlpha(o) < PILL_OPAQUE_ALPHA) continue;
-            const m = backedSamples(o.el, pts);
+            const m = backedSamples(o.el, pts, o.clip);
             if (m === null) return false;
             opaque++;
             for (let i = 0; i < m.length; i++) if (m[i]) covered[i] = true;
@@ -350,11 +393,16 @@ export function applyLabelContrast(
         // TOPMOST visible background under each glyph can be resolved rather than the largest.
         const rects: HostRect[] = [];
         let ord = 0;
+        const clips = new Map<Element, Box | null>();
         const pushShape = (el: Element) => {
             const tag = el.tagName.toLowerCase();
             if (tag !== "rect" && tag !== "path") return;
-            const r = el.getBoundingClientRect();
-            if (r.width <= 0 || r.height <= 0) return;
+            const whole = el.getBoundingClientRect();
+            if (whole.width <= 0 || whole.height <= 0) return;
+            const clip = clipBox(el, container, clips);
+            const r: Box = !clip ? whole : { left: Math.max(whole.left, clip.left), top: Math.max(whole.top, clip.top),
+                right: Math.min(whole.right, clip.right), bottom: Math.min(whole.bottom, clip.bottom) };
+            if (r.right <= r.left || r.bottom <= r.top) return;   // clipped away: it paints nothing
             let fill = el.getAttribute("fill") || "";
             const win: any = container.ownerDocument?.defaultView;
             if ((!fill || fill === "none") && win && typeof win.getComputedStyle === "function") {
@@ -363,7 +411,7 @@ export function applyLabelContrast(
             if (!fill || fill === "none") return;
             const opAttr = el.getAttribute("fill-opacity");
             const op = opAttr === null ? 1 : parseFloat(opAttr);
-            rects.push({ r, fill, op: isFinite(op) ? op : 1, area: r.width * r.height, el, ord: ord++,
+            rects.push({ r, fill, op: isFinite(op) ? op : 1, area: (r.right - r.left) * (r.bottom - r.top), el, clip, ord: ord++,
                          root: paintRoot(el, container) });
         };
         const shapeEls = container.querySelectorAll<SVGGraphicsElement>("rect, path");
@@ -393,7 +441,7 @@ export function applyLabelContrast(
             // or gap, so centre sampling found no background, skipped it, and it stayed
             // default-black while its SAME-colour neighbours flipped. Overlap-area is stable for
             // tiny tiles.
-            const ovArea = (r: DOMRect) =>
+            const ovArea = (r: Box) =>
                 Math.max(0, Math.min(r.right, tr.right) - Math.max(r.left, tr.left)) *
                 Math.max(0, Math.min(r.bottom, tr.bottom) - Math.max(r.top, tr.top));
             const glyphArea = tr.width * tr.height;
@@ -434,7 +482,7 @@ export function applyLabelContrast(
             let unmeasured = 0;
             const under = boxed
                 .map(x => {
-                    const mask = backedSamples(x.mk.el, pts);
+                    const mask = backedSamples(x.mk.el, pts, x.mk.clip);
                     if (mask === null) { unmeasured++; return x; }
                     let inside = 0;
                     const paints = effAlpha(x.mk) >= PILL_MIN_ALPHA;
