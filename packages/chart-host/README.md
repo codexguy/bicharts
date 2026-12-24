@@ -44,6 +44,10 @@ npm install -D @types/d3              # TypeScript only — d3 ships no types
 This package itself has **no runtime dependencies** — the shape profiler is bundled in, and the
 map geometry loads on demand.
 
+**Serve a classic script from a UTF-8 page.** A module (`<script type="module">`) is always read as UTF-8. If your bundler
+makes a classic script instead, the page has to declare its encoding (`<meta charset="utf-8">`): without it the script can
+stop with a syntax error, or chart and place names in other languages are not found.
+
 React is an **optional** peer — a vanilla host never resolves it.
 
 ## React
