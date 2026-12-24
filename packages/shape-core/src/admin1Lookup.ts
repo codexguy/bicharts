@@ -224,6 +224,27 @@ export function provinceIdForAdmin1Code(code: string | null | undefined): string
     return state.lookup.provinceOfCode.get(code) ?? null;
 }
 
+/** Shapes since split, whose own name is no division today. A row under that name is the WHOLE beside its parts. Listed, because the name
+ *  alone can't say: Congo's Équateur and Ghana's Volta also share a shape with newer divisions, and are themselves still one of them. */
+export const SPLIT_SHAPES = new Set(["AO-CCU", "CD-BN", "CD-KA", "CD-KW", "CD-OR", "ET-SN", "GH-BA", "GU-X-guam", "KE-200", "KE-300", "KE-400", "KE-500",
+    "KE-600", "KE-700", "KE-800", "MG-X-vatovavy-fitovinany", "MO-M", "MR-NKC", "US-PR"]);
+
+/** True when a place's code ("CD.~KA", the map's own name for a shape) or its ISO 3166-2 code ("CD-KA") means the whole of a shape since split. */
+export function isWholeOfSplitShape(code: string | null | undefined, provinceId: string): boolean {
+    if (!code || !SPLIT_SHAPES.has(provinceId)) return false;
+    return isShapeNameCode(code) || normalizePlaceName(code) === normalizePlaceName(provinceId);
+}
+
+/** True for a code that stands for the map's own name of a shape, rather than for a division of today. */
+export function isShapeNameCode(code: string): boolean { return /^[A-Z]{2}\.~/.test(code); }
+
+/** How many of today's divisions lie on a shape. */
+export function divisionCountOfShape(provinceId: string): number {
+    let n = 0;
+    state.lookup?.provinceOfCode.forEach((pid, code) => { if (pid === provinceId && !isShapeNameCode(code)) n++; });
+    return n;
+}
+
 /** The shape a CODE in the data means, in any case: an ISO 3166-2 code as ISO assigns it today, or a province id. Null for
  *  a code the lookup doesn't know, and for one whose area the map doesn't draw. */
 export function provinceIdForIsoCode(value: string | null | undefined): string | null {

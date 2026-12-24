@@ -8,7 +8,8 @@
 //     gains the rollup measurements, since the same column can still place bubbles.
 // Every figure is opaque to the source values: an enum, percentages and small counts.
 
-import { resolveCityAdmin1, countryIso2, admin1CodesForName, provinceIdForAdmin1Code, provinceIdForIsoCode, provinceGroup, type ProvinceGroup, admin1LookupRegistered } from "./admin1Lookup";
+import { resolveCityAdmin1, countryIso2, admin1CodesForName, provinceIdForAdmin1Code, provinceIdForIsoCode, provinceGroup, type ProvinceGroup, admin1LookupRegistered,
+    isShapeNameCode, isWholeOfSplitShape, divisionCountOfShape } from "./admin1Lookup";
 import { countryRegion } from "./geoExtent";
 import { normalizePlaceName } from "./geoCountryNames";
 import { toGeoIso, hasAnyToken, CITY_NAME_TOKENS, NAME_KIND_MIN_DISTINCT } from "./geoDetector";
@@ -100,6 +101,9 @@ export interface ProvinceIsoColumn {
     /** Shapes that several DIFFERENT divisions in the data share (Congo's Katanga, since split in four), with the names the data
      *  gives them, in row order. One division spelled two ways is one; cities rolled into a province are never counted. */
     shared?: Record<string, string[]>;
+    /** Of those, the shapes the data ALSO names as a whole ("Katanga" beside its four provinces), with that name: a total over such a
+     *  shape adds the whole to its parts. */
+    wholes?: Record<string, string>;
 }
 
 const onlyUsOf = (ccs: Map<string, number>) => (ccs.size === 1 ? { onlyUs: ccs.has("US") } : {});
@@ -201,11 +205,18 @@ export function buildProvinceIsoColumn(
         }
         if (triedPoint) unplacedPoints++;
     });
-    const shared: Record<string, string[]> = {};
-    divisions.forEach((names, pid) => { if (names.size > 1) shared[pid] = [...names.values()]; });
+    const shared: Record<string, string[]> = {}, wholes: Record<string, string> = {};
+    divisions.forEach((names, pid) => {
+        if (names.size < 2) return;
+        const own = [...names.keys()].find(k => isShapeNameCode(k) || isWholeOfSplitShape(k, pid));
+        if (own && isWholeOfSplitShape(own, pid)) wholes[pid] = names.get(own)!;
+        else if (own && names.size === 2 && divisionCountOfShape(pid) === 1) return;   // the map's spelling of the one division: Dubay, Dubai
+        shared[pid] = [...names.values()];
+    });
     return {
         iso, source, unmatched, matchedRows, totalRows: rows.length, ambiguousRows, ambiguousExamples, unplacedPoints,
         ...(Object.keys(groups).length ? { groups } : {}), ...(Object.keys(shared).length ? { shared } : {}),
+        ...(Object.keys(wholes).length ? { wholes } : {}),
     };
 }
 

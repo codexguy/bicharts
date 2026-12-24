@@ -91,6 +91,8 @@ export interface GeoProvinceReport {
     groups?: Record<string, { name: string; members: string[] }>;
     /** Shapes several divisions in the data share, with their names: provinceFrame writes them on the shape. */
     shared?: Record<string, string[]>;
+    /** Of those, the shapes the data also names as a whole, with that name: written on the shape beside its divisions. */
+    wholes?: Record<string, string>;
 }
 
 /** The province join a host hands a province-map binding: shape-core's buildProvinceIsoColumn. Typed here, not imported,
@@ -101,7 +103,7 @@ export type ProvinceJoin = (
     opts: { provinceKind?: string | null; deriveProvinces?: boolean; locate?: (lat: number, lon: number) => string | null },
 ) => { iso: (string | null)[]; source: ("province" | "coordinates" | "city" | null)[]; unmatched: string[]; matchedRows: number;
        totalRows: number; ambiguousRows: number; ambiguousExamples: string[]; unplacedPoints: number;
-       groups?: GeoProvinceReport["groups"]; shared?: GeoProvinceReport["shared"] };
+       groups?: GeoProvinceReport["groups"]; shared?: GeoProvinceReport["shared"]; wholes?: GeoProvinceReport["wholes"] };
 
 /** A geo binding. A province map adds `grain: "admin1"`, its continent and `join`; the province value, a blank province's
  *  coordinates (through `locate`, from "@bicharts/chart-host/provinces" provinceLocator) and its city are then read in that
@@ -406,7 +408,8 @@ export function buildRenderPayload(
         const sources = { province: 0, coordinates: 0, city: 0 };
         for (const s of built.source) if (s) sources[s]++;
         geoProvince = { sources, ambiguousRows: built.ambiguousRows, ambiguousExamples: built.ambiguousExamples, unplacedPoints: built.unplacedPoints,
-            ...(built.groups ? { groups: built.groups } : {}), ...(built.shared ? { shared: built.shared } : {}) };
+            ...(built.groups ? { groups: built.groups } : {}), ...(built.shared ? { shared: built.shared } : {}),
+            ...(built.wholes ? { wholes: built.wholes } : {}) };
     } else if (geo && geo.column && geo.kind && isJoinGeoKind(geo.kind)) {
         const built = buildGeoIsoColumn(rowObjs.map(r => r[geo.column]), geo.kind as GeoKind);
         geoIso = built.iso;

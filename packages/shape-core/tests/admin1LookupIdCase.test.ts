@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import fs from "node:fs";
 import {
-    registerAdmin1Lookup, clearAdmin1LookupForTests, provinceCenter, isKnownProvinceId, resolveProvinceValue, type Admin1LookupDoc,
+    registerAdmin1Lookup, clearAdmin1LookupForTests, provinceCenter, isKnownProvinceId, resolveProvinceValue, SPLIT_SHAPES, isShapeNameCode, isWholeOfSplitShape, type Admin1LookupDoc,
 } from "../src/admin1Lookup";
 import { resolveGeoPoint } from "../src/geoPoint";
 
@@ -66,5 +66,11 @@ describe.skipIf(!HOSTED || !fs.existsSync(HOSTED))("every hosted province center
         }
         expect(lines.length).toBeGreaterThan(3000);
         expect(missed.slice(0, 20), `${missed.length} of ${lines.length} centers unreachable`).toEqual([]);
+    });
+
+    it("still has every split shape, under its own old name and with a division of today on it", () => {
+        const codes = String((JSON.parse(fs.readFileSync(HOSTED!, "utf8")) as any).crosswalk).split("\n").map(l => l.split("|"));
+        const gone = [...SPLIT_SHAPES].filter(pid => !codes.some(([c, p]) => p === pid && isWholeOfSplitShape(c, pid)) || !codes.some(([c, p]) => p === pid && !isShapeNameCode(c)));
+        expect(gone).toEqual([]);
     });
 });

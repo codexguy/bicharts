@@ -47,6 +47,8 @@ describe("the geometry one render of a province map draws", () => {
         const g = provinceFrame(GEO, d);
         expect(g.features.find((f: any) => f.id === "Z").properties).toEqual({ name: "Z", divisions: ["North", "South"] });
         expect(provinceFrame(g, d)).toEqual(g);
+        const w = provinceFrame(GEO, data(["G", "Z"], { ...ALL, shared: { Z: ["North", "Z"] }, wholes: { Z: "Z" } }));
+        expect(w.features.find((f: any) => f.id === "Z").properties).toEqual({ name: "Z", divisions: ["North", "Z"], whole: "Z" });
     });
 
     it("keeps holes, separate parts and an area that touches itself at a point", () => {

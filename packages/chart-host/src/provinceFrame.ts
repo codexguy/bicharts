@@ -3,7 +3,8 @@
 //   * A NAME THAT MEANS SEVERAL WHOLE SHAPES (England is nine) becomes one shape: its members' outline with the borders between
 //     them gone, so it is one mark to hover, click, label and read out, in every chart, saved ones included. A member the data also
 //     names (Greater London) stays, after it, so the smaller area is drawn on top and can always be reached.
-//   * A SHAPE SEVERAL DIVISIONS SHARE (Congo's Katanga, since split in four) says so: properties.divisions holds their names.
+//   * A SHAPE SEVERAL DIVISIONS SHARE (Congo's Katanga, since split in four) says so: properties.divisions holds their names,
+//     and properties.whole the one of them that names the shape itself ("Katanga" in the same data), whose value the parts repeat.
 //
 // Neighbors in the served files share their border points exactly, so a border between two members is the same edge walked once
 // each way. Those pairs cancel and what is left is the outline: no geometry library, and nothing new to serve.
@@ -95,7 +96,9 @@ export function provinceFrame(geo: any, data: ProvinceFrameData | null | undefin
     // The larger area first, then every other shape: a member with a value of its own lies on top of it.
     const features = [...areas, ...geo.features.filter((f: any) => !gone.has(String(f?.id)))].map((f: any) => {
         const names = f?.properties?.kind === "border" ? undefined : shared[String(f?.id)];
-        return names ? { ...f, properties: { ...f.properties, divisions: names } } : f;
+        if (!names) return f;
+        const whole = report?.wholes?.[String(f.id)];
+        return { ...f, properties: { ...f.properties, divisions: names, ...(whole ? { whole } : {}) } };
     });
     return { ...geo, features };
 }

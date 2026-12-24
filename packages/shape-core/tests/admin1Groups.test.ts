@@ -54,4 +54,26 @@ describe("a shape several divisions share", () => {
         expect(join(["Lualaba", "Lualaba"]).shared).toBeUndefined();
         expect(join(["Lualaba"], "admin1-name", [{ city: "Lubumbashi", country: "CD" }]).shared).toBeUndefined();
     });
+
+    // Katanga is no division today, so its row is the whole. Volta still is one, on a shape it shares with Oti. Dubay is Dubai.
+    const SPLIT = { ...DOC,
+        admin1: [DOC.admin1, "CD.~KA|katanga|", "GH.08|volta|", "GH.16|oti|", "AE.03|dubai|", "AE.~DU|dubay|", "LB.10|bekaa|", "LB.11|baalbek hermel|", "LB.~BI|beqaa|"].join("\n"),
+        crosswalk: [DOC.crosswalk, "CD.~KA|CD-KA", "GH.08|GH-TV", "GH.16|GH-TV", "AE.03|AE-DU", "AE.~DU|AE-DU", "LB.10|LB-BI", "LB.11|LB-BI", "LB.~BI|LB-BI"].join("\n"), isoCodes: ["CD-HK|CD-KA", "CD-LU|CD-KA"].join("\n") };
+    const split = (values: string[], kind?: string) => { clearAdmin1LookupForTests(); registerAdmin1Lookup(SPLIT as any); const { shared, wholes } = join(values, kind); return { shared, wholes }; };
+
+    it("says which of the names is the whole, by name and by its retired code", () => {
+        expect(split(["Lualaba", "Katanga"])).toEqual({ shared: { "CD-KA": ["Lualaba", "Katanga"] }, wholes: { "CD-KA": "Katanga" } });
+        expect(split(["cd-ka", "CD-HK", "CD-KA"], "admin1-code")).toEqual({ shared: { "CD-KA": ["cd-ka", "CD-HK"] }, wholes: { "CD-KA": "cd-ka" } });
+        expect(split(["Lualaba", "Haut-Katanga"]).wholes).toBeUndefined();
+        expect(split(["Katanga", "Katanga"])).toEqual({ shared: undefined, wholes: undefined });
+    });
+
+    it("never calls a division of today the whole because the shape has its name", () => {
+        expect(split(["Volta", "Oti"])).toEqual({ shared: { "GH-TV": ["Volta", "Oti"] }, wholes: undefined });
+        expect(split(["Beqaa", "Baalbek-Hermel"])).toEqual({ shared: { "LB-BI": ["Beqaa", "Baalbek-Hermel"] }, wholes: undefined });
+    });
+
+    it("counts the map's own spelling of its one division once", () => {
+        expect(split(["Dubai", "Dubay"])).toEqual({ shared: undefined, wholes: undefined });
+    });
 });
