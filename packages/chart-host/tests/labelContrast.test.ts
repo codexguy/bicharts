@@ -19,6 +19,7 @@ import {
     DARK_TEXT,
     LIGHT_TEXT,
     MIN_CONTRAST,
+    WHITE_MIN_CONTRAST,
     straddles,
     straddleSampleGrid,
     minContrastOver,
@@ -84,6 +85,38 @@ describe("isPillBackdropAlpha — what may serve as a label backdrop", () => {
         // the boost did. The guard is the only thing standing between them and the canvas.
         expect(toRGBA("transparent")!.slice(0, 3)).toEqual([0, 0, 0]);
         expect(toRGBA("none")!.slice(0, 3)).toEqual([0, 0, 0]);
+    });
+});
+
+// Most labels on a mark are 10 to 13 px, where 3:1 is not enough. White is used where it reaches 4.5:1.
+describe("white on a fill only where it can be read", () => {
+    const ratio = (text: string, fill: string) => {
+        const l = (c: string) => relativeLuminance(toRGBA(c)!.slice(0, 3) as [number, number, number]);
+        return contrastRatio(l(text), l(fill));
+    };
+    const FILLS = ["#e66c37", "#118dff", "#2a9d8f", "#d64550", "#f28e2b", "#59a14f", "#e15759", "#4e79a7", "#12239e", "#6b007b", "#744ec2", "#fff59d", "#76b7b2", "#808080", "#777777", "#ffffff", "#000000"];
+
+    it("takes white where it reaches 4.5, else dark, else the better of the two", () => {
+        for (const fill of FILLS) for (const now of ["#ffffff", "#111111", "#197278"]) {
+            const d = decideLabelColor(now, fill, 1, "#fafafa", MIN_CONTRAST, true);
+            const light = ratio(LIGHT_TEXT, fill), dark = ratio(DARK_TEXT, fill);
+            expect(d.color, `${now} on ${fill}`).toBe(light >= WHITE_MIN_CONTRAST || light > dark ? LIGHT_TEXT : DARK_TEXT);
+            expect(ratio(d.color, fill), `${now} on ${fill}`).toBeGreaterThan(4.2);   // no fill leaves both under this
+        }
+    });
+
+    it("turns weak white dark on a mid orange, and leaves white on a strong blue", () => {
+        expect(decideLabelColor("#ffffff", "#e66c37", 1, "#ffffff", MIN_CONTRAST, true).color).toBe(DARK_TEXT);
+        expect(decideLabelColor("#ffffff", "#12239e", 1, "#ffffff", MIN_CONTRAST, true).color).toBe(LIGHT_TEXT);
+    });
+
+    it("holds the chart's own white to it on a panel, and leaves a color that means something alone", () => {
+        expect(decideLabelColor("#ffffff", "#e66c37", 1, "#ffffff", MIN_CONTRAST, false)).toMatchObject({ fix: true, color: DARK_TEXT });
+        expect(decideLabelColor("#e66c37", "#ffffff", 1, "#ffffff", MIN_CONTRAST, false).fix).toBe(false);
+    });
+
+    it("reads the fill as it is drawn: a fade over a dark page can carry white where the solid color can't", () => {
+        expect(decideLabelColor("#111111", "#e66c37", 0.5, "#1b1b1b", MIN_CONTRAST, true).color).toBe(LIGHT_TEXT);
     });
 });
 

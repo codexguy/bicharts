@@ -372,7 +372,7 @@ export { DARK_PAGE_CLASS, MARK_HOVER_FILTER, MARK_HOVER_FILTER_DARK, isDarkPage,
 export {
     decideLabelColor, toRGBA, compositeOver, relativeLuminance, contrastRatio,
     isPillBackdropAlpha, pillBacksGlyph, backingHoldsGlyph, cellSuppressesNormalize, glyphSampleGrid,
-    DARK_TEXT, LIGHT_TEXT, MIN_CONTRAST, WHITE_TEXT_BG_LUM,
+    DARK_TEXT, LIGHT_TEXT, MIN_CONTRAST, WHITE_MIN_CONTRAST, WHITE_TEXT_BG_LUM,
     PILL_MIN_ALPHA, PILL_OPAQUE_ALPHA, PILL_MIN_COVERAGE, PAGE_MATCH_TOLERANCE,
     BACKING_MAJORITY, GLYPH_SAMPLE_N,
     straddles, straddleSampleGrid, minContrastOver, pickColorOver,

@@ -43,14 +43,16 @@ function parseRGBA(c: string): [number, number, number, number] | null {
 // and the winner degenerates to the opposite slot).
 export const DARK_TEXT = "#111111";
 export const LIGHT_TEXT = "#ffffff";
-// WCAG 3:1 is the AA floor for large/bold text; in-mark data labels are small
-// but bold, so 3.0 is a sensible "hard to read below this" trip point.
+// The trip point for a colour the chart CHOSE: below it, the colour is replaced. Kept at 3:1 so a
+// colour that carries meaning on a card (teal above the median, orange below it) is not taken away
+// for being a little weak.
 export const MIN_CONTRAST = 3.0;
-// Background relative-luminance at/below which we PREFER white text (else black). ~0.5 sits
-// well above the WCAG black/white crossover (~0.18), so saturated mid-tone tiles (red, green,
-// orange, mauve) get WHITE labels — the convention, and what the generated code does — rather
-// than the black that raw max-contrast would pick on them. A readability guard still overrides
-// this preference if the preferred colour would fall below MIN_CONTRAST.
+// WHITE ON A FILL HAS TO READ AT ANY SIZE (WCAG AA for body text). White used to be preferred on
+// every saturated mid-tone down to 3:1, which is the floor for LARGE text, and most labels on a
+// mark are 10 to 13 px: white on a mid orange or teal at 3.1 was hard to read. Now white is used
+// where it reaches this, dark text elsewhere, and the better of the two where neither does.
+export const WHITE_MIN_CONTRAST = 4.5;
+/** @deprecated No longer consulted: WHITE_MIN_CONTRAST decides. Kept because hosts re-export it. */
 export const WHITE_TEXT_BG_LUM = 0.5;
 
 // Opacity band in which a shape can serve as a label BACKDROP (a "pill" painted over the
@@ -283,24 +285,23 @@ export function decideLabelColor(
                   && Math.abs(bgRGB[2] - pageRGB[2]) <= PAGE_MATCH_TOLERANCE;
     const effNormalize = normalize && !bgIsPage;
 
+    const darkC = contrastRatio(relativeLuminance(hexToRGB(DARK_TEXT)), bgLum);
+    const lightC = contrastRatio(relativeLuminance(hexToRGB(LIGHT_TEXT)), bgLum);
+
     // Effective text colour = current text over that background (handles
     // semi-transparent label colours like rgba(255,255,255,0.85)).
     const textRGBA = toRGBA(textColor);
     if (!effNormalize && textRGBA) {
         const txtRGB = compositeOver(textRGBA, bgRGB);
         const cur = contrastRatio(relativeLuminance(txtRGB), bgLum);
-        if (cur >= minContrast) return { fix: false, color: "", reason: "ok" };
+        // White says nothing a dark label wouldn't, so it is held to the higher floor on a card too.
+        const weakWhite = isWhite(textRGBA) && cur < WHITE_MIN_CONTRAST && darkC > cur;
+        if (cur >= minContrast && !weakWhite) return { fix: false, color: "", reason: "ok" };
     }
     // Below threshold / normalize / unparseable text → choose black or white.
-    const darkC = contrastRatio(relativeLuminance(hexToRGB(DARK_TEXT)), bgLum);
-    const lightC = contrastRatio(relativeLuminance(hexToRGB(LIGHT_TEXT)), bgLum);
-    // Conventional pick: WHITE on dark/saturated backgrounds, BLACK on light — NOT raw
-    // max-contrast (which picks black on a saturated red where white reads better and is
-    // expected). Guard: never return a colour that's unreadable when the other clears the floor.
-    let useLight = bgLum <= WHITE_TEXT_BG_LUM;
-    if (useLight && lightC < minContrast && darkC >= minContrast) useLight = false;
-    if (!useLight && darkC < minContrast && lightC >= minContrast) useLight = true;
-    return useLight
+    // White wherever it reads, though dark may read a little better: a dark or saturated tile is
+    // expected to carry white. Where it doesn't, whichever of the two reads better.
+    return lightC >= WHITE_MIN_CONTRAST || lightC > darkC
         ? { fix: true, color: LIGHT_TEXT, reason: "fixed-light" }
         : { fix: true, color: DARK_TEXT, reason: "fixed-dark" };
 }
@@ -428,6 +429,10 @@ export function pickColorOver(
     const d = minContrastOver(DARK_TEXT, bgs), l = minContrastOver(LIGHT_TEXT, bgs);
     const best = d >= l ? { color: DARK_TEXT, contrast: d } : { color: LIGHT_TEXT, contrast: l };
     return best.contrast > cur ? { ...best, keep: false } : { color: String(textColor), contrast: cur, keep: true };
+}
+
+function isWhite(c: RGBA): boolean {
+    return c[3] > 0 && c[0] >= 250 && c[1] >= 250 && c[2] >= 250;
 }
 
 function clamp01(v: number): number {
