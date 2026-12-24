@@ -82,7 +82,7 @@ import { countryFlagsOption, loadFlags, type CountryFlagColumns } from "./flagsL
 import { createAnnotationLayer, ANNOTATION_LAYER_CLASS, type MarkAnnotation, type AnnotationReport } from "./annotations";
 import { rememberFocus, restoreFocus, trackFocus, type FocusMemory, type FocusTracker } from "./focusKeep";
 import { readStylePage, stylePageInForce, stylePagePainter } from "./stylePage";
-import { codeHasKeyboardStamp, installKeyboard, rowNameOf, KEYBOARD_CLASS, WIRED_ATTR, type KeyboardHandle } from "./keyboardMarks";
+import { codeHasKeyboardStamp, installKeyboard, markNameOf, KEYBOARD_CLASS, WIRED_ATTR, type KeyboardHandle } from "./keyboardMarks";
 import { installLasso, lassoEffect, claimParkedLasso, LASSO_OUTLINE_CLASS, type LassoHandle } from "./lasso";
 // TYPES ONLY: the zoom memory is its own entry ("@bicharts/chart-host/zoom-memory"), off the main entry's eager closure.
 import type { ZoomMemoryHook, ZoomCapture } from "./zoomMemory/zoomMemoryDom";
@@ -1525,10 +1525,6 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
     // THE KEYBOARD: Enter or Space on a mark is a click on it, so the chart's own click handlers and the host's
     // selection run exactly as for a pointer; Escape is the reader's clear.
     if (keyboardOn) {
-        const nameOfRow = (m: Element): string | null => {
-            const r = rowIdxsFromMark(m)[0];
-            return rowNameOf(data.columns || [], r == null ? null : data.rows?.[r], resolved.cultureCode);
-        };
         keyboard = installKeyboard({
             container,
             markSelector: clickSel,
@@ -1541,7 +1537,9 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
             },
             clear: clearFromGesture,
             isSelected: m => !!m.classList?.contains(MARK_SELECTED_CLASS),
-            labelOf: nameOfRow,
+            labelOf: (m, peers) => markNameOf(m, {
+                columns: data.columns || [], rows: (data.rows || []) as unknown[][], culture: resolved.cultureCode, text: resolved.text,
+            }, peers),
             keyOf: m => m.getAttribute(ROW_IDX_ATTR) ?? "",
             // A run of marks chosen with Shift and the arrows goes to the lasso as a group, when this chart has one.
             lassoMarks: marks => {

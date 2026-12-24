@@ -19,7 +19,10 @@
 
 import { formatSourceDate, type SourceFormats } from "./sourceDateFormat";
 import { chartNumberCulture } from "./numberCulture";
+import { ROW_IDX_ATTR } from "./contract";
 import { rowIdxsFromMark } from "./selection";
+import { MARK_TIP_ATTR, parseMarkTip } from "./markTip";
+import type { RenderTextFn } from "./hostText";
 
 export const KEYBOARD_STAMP = "// bic:keyboard-marks";
 const STAMP_RE = /^[ \t]*\/\/[ \t]*bic:keyboard-marks\b/;
@@ -66,8 +69,9 @@ export interface KeyboardEnv {
      *  leaving the chart never wipes the reader's selection there. Default true. */
     escapeClears?: boolean;
     isSelected(mark: Element): boolean;
-    /** What a screen reader calls a mark that names nothing itself. */
-    labelOf(mark: Element): string | null;
+    /** What a screen reader calls a mark that names nothing itself. `peers` finds the chart's elements for the same rows
+     *  (markNameOf reads a bar's name from the label beside it). */
+    labelOf(mark: Element, peers: MarkPeers): string | null;
     /** A stable key for a mark across redraws (its rows). */
     keyOf(mark: Element): string;
     /** THE LASSO FROM THE KEYBOARD. Present when the host can send a group of marks as a lasso: true when this chart has
@@ -97,7 +101,13 @@ const isDateColumn = (c: any): boolean => /^datetime/i.test(String(c?.dataType ?
  *  it is. Shared so every host names a mark the same way. */
 export function rowNameOf(columns: ReadonlyArray<unknown>, row: ReadonlyArray<unknown> | null | undefined,
                           culture?: string, formats?: SourceFormats | null): string | null {
-    if (!row) return null;
+    const parts = rowNameParts(columns, row, culture, formats);
+    return parts.length ? parts.join(", ") : null;
+}
+
+function rowNameParts(columns: ReadonlyArray<unknown>, row: ReadonlyArray<unknown> | null | undefined,
+                      culture?: string, formats?: SourceFormats | null): string[] {
+    if (!row) return [];
     const parts: string[] = [];
     (columns || []).forEach((c: any, i: number) => {
         const name = typeof c === "string" ? c : c?.name;
@@ -121,7 +131,138 @@ export function rowNameOf(columns: ReadonlyArray<unknown>, row: ReadonlyArray<un
         }
         parts.push(typeof v === "number" ? inCulture(c2 => v.toLocaleString(c2, { maximumFractionDigits: 2 })) : String(v));
     });
-    return parts.length ? parts.join(", ") : null;
+    return parts;
+}
+
+/** The chart's elements for exactly the rows a mark stands for, in page order, the mark itself left out. */
+export type MarkPeers = (mark: Element) => ReadonlyArray<Element>;
+
+export interface MarkNameData {
+    columns: ReadonlyArray<unknown>;
+    rows: ReadonlyArray<ReadonlyArray<unknown>>;
+    culture?: string;
+    formats?: SourceFormats | null;
+    /** The host's text in the reader's language (RenderOptions.text); English without it. */
+    text?: RenderTextFn | null;
+}
+
+/** The most pieces of a mark read out: a name, not the whole of a wide table row. */
+const NAME_PIECES = 6;
+const SAYS_SOMETHING = /[\p{L}\p{N}]/u;
+/** Words rather than a figure: "Backorder 1.09K" names a mark, "12%" and "1.2K" do not. */
+const NAMES_SOMETHING = /\p{L}{2}|[^\p{Script=Latin}\P{L}]/u;
+const NOT_READ = new Set(["title", "desc", "style", "script", "defs"]);
+
+/** The words an element draws, a piece per label, in page order. A label cut to its room ("San Franci...") is read whole:
+ *  from the full text the label helper keeps on it, or from its own title. */
+function wordsOf(el: Element): string[] {
+    const out: string[] = [];
+    const add = (raw: string | null | undefined, from: Element) => {
+        let said = (raw ?? "").replace(/\s+/g, " ").trim();
+        if (said.includes("\u2026")) {
+            const full = (from as any).__llmFullLabel ?? from.querySelector(":scope > title")?.textContent;
+            if (typeof full === "string" && full.trim()) said = full.replace(/\s+/g, " ").trim();
+        }
+        if (SAYS_SOMETHING.test(said) && !out.includes(said)) out.push(said);
+    };
+    const walk = (e: Element) => {
+        const tag = (e.localName || "").toLowerCase();
+        if (out.length >= NAME_PIECES || NOT_READ.has(tag) || e.getAttribute("aria-hidden") === "true") return;
+        const style = (e as HTMLElement).style;
+        if (style?.display === "none" || style?.visibility === "hidden") return;
+        const own = Array.from(e.childNodes).filter(n => n.nodeType === 3).map(n => n.nodeValue).join(" ");
+        if (tag === "text") {
+            // An SVG label is one piece however many lines it wraps to.
+            const lines = Array.from(e.children).filter(c => !NOT_READ.has((c.localName || "").toLowerCase())).map(c => c.textContent);
+            add([own, ...lines].join(" "), e);
+            return;
+        }
+        add(own, e);
+        for (const c of Array.from(e.children)) walk(c);
+    };
+    walk(el);
+    return out.slice(0, NAME_PIECES);
+}
+
+const sameValue = (a: unknown, b: unknown) => a === b || (isDate(a) && isDate(b) && a.getTime() === b.getTime());
+
+const timeOf = (c: unknown, v: unknown): number =>
+    isDate(v) ? v.getTime() : isDateColumn(c) && typeof v === "string" ? Date.parse(v) : NaN;
+
+/** The first and last cell of a date column over some rows; null when no cell is a date. */
+function dateSpan(c: unknown, i: number, rows: Iterable<ReadonlyArray<unknown>>): { from: unknown; to: unknown; ms: number } | null {
+    let lo = Infinity, hi = -Infinity, from: unknown = null, to: unknown = null;
+    for (const row of rows) {
+        const t = timeOf(c, row?.[i]);
+        if (t < lo) { lo = t; from = row[i]; }
+        if (t > hi) { hi = t; to = row[i]; }
+    }
+    return hi >= lo ? { from, to, ms: hi - lo } : null;
+}
+// A table's own span of each date column, read once per table.
+const tableSpans = new WeakMap<object, Map<number, number>>();
+function tableSpan(c: unknown, i: number, rows: MarkNameData["rows"]): number {
+    let spans = tableSpans.get(rows);
+    if (!spans) tableSpans.set(rows, spans = new Map());
+    if (!spans.has(i)) spans.set(i, dateSpan(c, i, rows)?.ms ?? 0);
+    return spans.get(i)!;
+}
+
+/** What a group of rows says of itself: each value they ALL hold, and the dates they run between when those are a part of the
+ *  table's (a week's candle, a month's point; a line over the whole table is not told apart by its dates). A figure or a
+ *  short value ("17", "true", "C") is read with its column's name, since alone it says nothing. */
+function sharedParts(rows: MarkNameData["rows"], data: MarkNameData): { raw: string; said: string }[] {
+    const out: { raw: string; said: string }[] = [];
+    (data.columns || []).forEach((c, i) => {
+        if (out.length >= NAME_PIECES) return;
+        const read = (v: unknown) => rowNameParts([c], [v], data.culture, data.formats)[0];
+        const v = rows[0][i], dated = !Number.isNaN(timeOf(c, v));
+        if (rows.every(r => sameValue(r[i], v))) {
+            const raw = read(v), name = typeof c === "string" ? c : (c as any)?.name;
+            if (raw) out.push({ raw, said: name && !dated && (typeof v !== "string" || raw.length <= 3) ? `${name}: ${raw}` : raw });
+        } else if (dated) {
+            const span = dateSpan(c, i, rows);
+            if (!span || span.ms * 2 > tableSpan(c, i, data.rows)) return;
+            const a = read(span.from), b = read(span.to);
+            if (a && b) out.push({ raw: a, said: a === b ? a : `${a} \u2013 ${b}` });
+        }
+    });
+    return out;
+}
+
+/**
+ * What a screen reader calls a mark. A mark for ONE row is read as that row (rowNameOf). A mark for SEVERAL rows (a flow
+ * chart's node, a legend entry, a bar over a year of days, a histogram's bin) is never read as one of them, which named
+ * something the mark is not. It is read, in this order, as:
+ *   - what the chart says it is (data-llm-tip);
+ *   - the words drawn in it;
+ *   - the words of the chart's label for the same rows (the name beside a bar), and what its rows have in common;
+ *   - with nothing to say, how many rows it holds, so that a mark which can be pressed still has a name.
+ * Shared so every host names a mark the same way.
+ */
+export function markNameOf(mark: Element, data: MarkNameData, peers?: MarkPeers | null): string | null {
+    const at = [...new Set(rowIdxsFromMark(mark))];
+    const rows = at.map(i => data.rows?.[i]).filter(r => r != null);
+    if (at.length < 2) return rowNameOf(data.columns, rows[0], data.culture, data.formats);
+    const tip = parseMarkTip(mark.getAttribute(MARK_TIP_ATTR));
+    if (tip) return tip.name;
+    const own = wordsOf(mark);
+    if (own.some(w => NAMES_SOMETHING.test(w))) return own.join(", ");
+    const beside = own.length ? own : [...new Set((peers?.(mark) ?? []).flatMap(wordsOf))];
+    const names = beside.filter(w => NAMES_SOMETHING.test(w));
+    const shared = rows.length ? sharedParts(rows, data) : [];
+    const said = names.join("\n").toLowerCase();
+    const parts = [...names, ...shared.filter(s => !said.includes(s.raw.toLowerCase())).map(s => s.said)];
+    for (const w of beside) if (!parts.includes(w) && !shared.some(s => s.raw === w)) parts.push(w);
+    if (names.length || shared.length) return parts.slice(0, NAME_PIECES).join(", ");
+    if (!rows.length) return parts.length ? parts.join(", ") : null;
+    const count = (n: number) => {
+        try { return n.toLocaleString(chartNumberCulture(data.culture) || undefined); } catch { return String(n); }
+    };
+    const vars = { selected: count(rows.length), total: count(data.rows.length) };
+    const held = data.text ? data.text("card.rows", "{selected} of {total} rows", vars, data.rows.length)
+        : `${vars.selected} of ${vars.total} rows`;
+    return [...parts, held].join(", ");
 }
 
 /** Ctrl+Shift+C: Power BI's own clear-selection key, taken on every host so one chord clears everywhere. */
@@ -150,6 +291,8 @@ export function installKeyboard(env: KeyboardEnv): KeyboardHandle {
     let destroyed = false;
     // The elements whose role the host gave (a chart's own role is never changed), so a mark can swap button for image.
     const ownRole = new WeakSet<Element>();
+    // The name the host gave each mark and the rows it was for, so a mark the chart moves to other rows is named again.
+    const given = new WeakMap<Element, { name: string; rows: string | null }>();
     // A RUN OF MARKS FOR THE LASSO: where Shift with an arrow began, and the marks between it and the focused one, each
     // carrying RANGE_ATTR (and aria-selected) so the reader sees and hears the run before Enter sends it.
     let rangeAnchor: HTMLElement | null = null;
@@ -224,13 +367,28 @@ export function installKeyboard(env: KeyboardEnv): KeyboardHandle {
             container.classList?.add(KEYBOARD_CLASS);
             const inert = env.inert();
             const list = marksNow();
+            let byRows: Map<string, Element[]> | null = null;
+            const peers: MarkPeers = mark => {
+                if (!byRows) {
+                    byRows = new Map();
+                    for (const el of Array.from(container.querySelectorAll(`[${ROW_IDX_ATTR}]`))) {
+                        if (el.closest(env.skipSelector)) continue;
+                        const k = el.getAttribute(ROW_IDX_ATTR)!;
+                        const same = byRows.get(k);
+                        if (same) same.push(el); else byRows.set(k, [el]);
+                    }
+                }
+                return (byRows.get(mark.getAttribute(ROW_IDX_ATTR) ?? "") ?? []).filter(el => el !== mark);
+            };
             for (const m of list) {
                 if (!wire(m, "-1", inert ? "img" : "button")) continue;
                 if (inert) m.removeAttribute("aria-pressed");
                 else m.setAttribute("aria-pressed", env.isSelected(m) ? "true" : "false");
+                const was = given.get(m), rows = m.getAttribute(ROW_IDX_ATTR);
+                if (was && was.rows !== rows && m.getAttribute("aria-label") === was.name) m.removeAttribute("aria-label");
                 if (!m.hasAttribute("aria-label") && !m.querySelector(":scope > title")) {
-                    const name = env.labelOf(m);
-                    if (name) m.setAttribute("aria-label", name);
+                    const name = env.labelOf(m, peers);
+                    if (name) { m.setAttribute("aria-label", name); given.set(m, { name, rows }); }
                 }
             }
             const own = list.filter(wired);

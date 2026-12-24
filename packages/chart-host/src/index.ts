@@ -130,8 +130,8 @@ export { createChartHost, compileRenderFn, stripEsmExports, requiredD3Plugins, e
 export { ANNOTATION_CLASS, ANNOTATION_LAYER_CLASS, type MarkAnnotation, type AnnotationReport } from "./annotations";
 // THE KEYBOARD (contract 1.22.0): the stamp a server writes into a chart's code, and the wiring a host that draws charts
 // without createChartHost (the Power BI visual) installs itself; createChartHost installs it for a stamped chart.
-export { KEYBOARD_STAMP, KEYBOARD_CLASS, WIRED_ATTR as KEYBOARD_WIRED_ATTR, codeHasKeyboardStamp, installKeyboard, rowNameOf,
-    type KeyboardEnv, type KeyboardHandle } from "./keyboardMarks";
+export { KEYBOARD_STAMP, KEYBOARD_CLASS, WIRED_ATTR as KEYBOARD_WIRED_ATTR, codeHasKeyboardStamp, installKeyboard, rowNameOf, markNameOf,
+    type KeyboardEnv, type KeyboardHandle, type MarkNameData, type MarkPeers } from "./keyboardMarks";
 // A STYLE'S BACKGROUND AND TEXT COLOR (contract 1.32.0): the header line a server writes into a chart's code, and what it comes
 // to in a host that draws charts without createChartHost (the Power BI visual); createChartHost applies it itself.
 export { STYLE_PAGE_STAMP, STYLE_INK_MIN_CONTRAST, STYLE_PAGE_ATTR, readStylePage, stylePageInForce,
