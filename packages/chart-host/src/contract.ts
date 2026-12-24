@@ -44,6 +44,11 @@ export const HOST_CONTRACT_VERSION = "1.32.0";
 // turns the line off, and a host whose reader set this chart's background says so with backgroundPinned (new, optional), which
 // keeps that background. A host that draws without createChartHost uses readStylePage, stylePageInForce and stylePagePainter.
 // Additive: code without the line, and a host that ignores it, draw as before.
+// Also in 1.32.0: A LOGO ON A DARK PAGE. createChartHost draws a white plate behind a picture the chart carries when too much of
+// it would be lost on its background; the picture is never changed. On by default; logoPlate: false turns it off, onLogoPlate
+// reports what it did, and a host that draws on its own calls applyLogoPlates from "@bicharts/chart-host/logo-plate".
+// chartPageColor (new export) is the one color a chart's text and marks are judged on. Additive: a chart without a picture loads
+// and draws exactly what it did.
 // 1.31.0 (2026-12-18): NO AXIS PIN, DECLARED. NO_AXIS_PIN_ATTR on an element the chart draws says the chart needs no copy of
 // its x axis pinned to the frame's edge while the page scrolls: a chart that stacks several panels and lets the page scroll
 // (a one-column phone layout) has that axis in one panel only, and the copy lands over another. The host's pin pass then
