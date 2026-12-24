@@ -20,6 +20,11 @@
 //    `df.iloc[:, 1]`, `for c in df.columns`) can depend on a column without ever naming it. No name
 //    test can see that use, so for such code every column counts as read and the warning keeps
 //    every name - exactly what a host said before this check existed.
+//  - THE HELPERS PREPENDED TO THE CHART ARE NOT THE CHART (injectedHelpers.ts). Their text is the same
+//    in every chart that carries them, so it says nothing about this chart's columns: only the chart's own
+//    code is searched. A helper the chart CALLS is another matter. One that finds its own column by role
+//    (`d3.llmValueColumn(columns)`) reads a column the chart never names, so calling it, directly or
+//    through another helper, counts as picking by role.
 //  - Code that names NONE of the columns it was written for reads them some way a name test cannot
 //    see - a pattern match on the name, a walk over every column, a stub - so every column counts
 //    as read there too.
@@ -30,8 +35,17 @@
 // about a column the chart needed. A match inside a comment or a title string also keeps the
 // warning, which costs one sentence on a chart that probably mentions the field anyway.
 
+import { stripJsComments } from "./codeComments";
+import { separateInjectedHelpers, type ChartParts } from "./injectedHelpers";
+
 /** True for a name that can be written as a member access (`.X`) in JavaScript or Python. */
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+/**
+ * Helpers that look at a type, or index a pair of their own, and choose no column: they work on the columns or values the
+ * chart hands them. Any other helper whose code matches the test below is taken to choose one.
+ */
+const CHOOSES_NO_COLUMN: ReadonlySet<string> = new Set(["llmUtcDays", "llmValueRamp", "llmContrast"]);
 
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -66,9 +80,36 @@ export function codeReadsColumn(code: string | null | undefined, name: string): 
     return IDENTIFIER.test(name) && new RegExp("\\." + n + "(?![A-Za-z0-9_$])").test(code);
 }
 
-/** Does `code` pick any column by role, type or position, where a name test cannot see the use? */
+/** The helpers `own` reaches, directly or through one another; null when it calls one the code doesn't carry. */
+function helpersReached(own: string, helpers: ReadonlyMap<string, string>): Set<string> | null {
+    const reached = new Set<string>();
+    const todo = [own];
+    while (todo.length) {
+        for (const m of todo.pop()!.matchAll(/\bd3\s*\.\s*(llm\w+)/g)) {
+            if (reached.has(m[1])) continue;
+            const body = helpers.get(m[1]);
+            if (body === undefined) return null;
+            reached.add(m[1]);
+            todo.push(body);
+        }
+    }
+    return reached;
+}
+
+function picksByRole({ own, helpers }: ChartParts): boolean {
+    if (READS_BY_ROLE_OR_POSITION.test(own)) return true;
+    if (helpers.size === 0) return false;
+    const reached = helpersReached(stripJsComments(own), helpers);
+    if (!reached) return true;   // what it does can't be seen from here
+    return [...reached].some(h => !CHOOSES_NO_COLUMN.has(h) && READS_BY_ROLE_OR_POSITION.test(helpers.get(h)!));
+}
+
+/**
+ * Does `code` pick any column by role, type or position, where a name test cannot see the use? Asked of the chart's own code
+ * and of the helpers it calls, never of a helper it only carries.
+ */
 export function codeReadsColumnsByRoleOrPosition(code: string | null | undefined): boolean {
-    return !!code && READS_BY_ROLE_OR_POSITION.test(code);
+    return !!code && READS_BY_ROLE_OR_POSITION.test(code) && picksByRole(separateInjectedHelpers(code));
 }
 
 /**
@@ -81,7 +122,8 @@ export function codeReadsColumnsByRoleOrPosition(code: string | null | undefined
  */
 export function columnsTheCodeReads(code: string | null | undefined, goneNames: readonly string[], writtenFor: readonly string[]): string[] {
     if (!code) return [];
-    if (codeReadsColumnsByRoleOrPosition(code)) return [...goneNames];
-    if (![...writtenFor, ...goneNames].some(n => codeReadsColumn(code, n))) return [...goneNames];
-    return goneNames.filter(n => codeReadsColumn(code, n));
+    const parts = separateInjectedHelpers(code);
+    if (picksByRole(parts)) return [...goneNames];
+    if (![...writtenFor, ...goneNames].some(n => codeReadsColumn(parts.own, n))) return [...goneNames];
+    return goneNames.filter(n => codeReadsColumn(parts.own, n));
 }

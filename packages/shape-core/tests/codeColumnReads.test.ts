@@ -113,3 +113,82 @@ describe("columnsTheCodeReads", () => {
         expect(columnsTheCodeReads("", ["Region"], ["Region"])).toEqual([]);
     });
 });
+
+// A generator prepends its helper library to the chart it writes, and a host stores the two as one text.
+describe("the helpers a generator prepends are not the chart", () => {
+    const UTC_DAYS = `// Normalises date cells. Reads a column's dataType, chooses none.
+d3.llmUtcDays = function (data, options) {
+  var dateCols = [];
+  for (var ci = 0; ci < data.columns.length; ci++) {
+    var col = data.columns[ci];
+    if (col && /date|time/i.test(String(col.dataType || ''))) dateCols.push(ci); // a "}" and a \` here end nothing
+  }
+  return data;
+};
+`;
+    const VALUE_COLUMN = `// Finds the measure when the caller names none.
+d3.llmValueColumn = (function () {
+  function pick(cols) { for (var i = 0; i < cols.length; i++) if (cols[i].isMeasure) return i; return -1; }
+  return function (columns, wanted) { return pick(columns); };
+})();
+d3.llmValueColumn.version = 2;
+`;
+    const BY_NAME = `function render(container, data, options) {
+  data = d3.llmUtcDays(data, options);
+  const iDay = data.columns.findIndex(c => c.name === 'Day'), iSales = data.columns.findIndex(c => c.name === 'Sales');
+}`;
+    const FOR = ["Day", "Sales", "Budget"];
+    // Some hosts store the text with every line's indentation removed, so nothing may depend on line starts.
+    const flat = (code: string) => code.split("\n").map(l => l.trimStart()).join("\n");
+
+    it("a helper that tests a type and chooses no column keeps nothing", () => {
+        for (const code of [UTC_DAYS + BY_NAME, flat(UTC_DAYS + BY_NAME), (UTC_DAYS + BY_NAME).replace(/\n/g, "\r\n")]) {
+            expect(codeReadsColumnsByRoleOrPosition(code)).toBe(false);
+            expect(columnsTheCodeReads(code, ["Budget"], FOR)).toEqual([]);
+            expect(columnsTheCodeReads(code, ["Sales"], FOR)).toEqual(["Sales"]);
+        }
+    });
+
+    it("a helper that chooses a column by role keeps every name, when the chart calls it", () => {
+        const calls = BY_NAME.replace("}", "  const v = d3.llmValueColumn(data.columns);\n}");
+        for (const code of [UTC_DAYS + VALUE_COLUMN + calls, flat(VALUE_COLUMN + UTC_DAYS + calls)])
+            expect(columnsTheCodeReads(code, ["Budget"], FOR)).toEqual(["Budget"]);
+    });
+
+    it("the same helper carried and never called keeps nothing", () => {
+        expect(columnsTheCodeReads(UTC_DAYS + VALUE_COLUMN + BY_NAME, ["Budget"], FOR)).toEqual([]);
+    });
+
+    it("a helper reached through another helper counts as called", () => {
+        const OUTER = "d3.llmCards = function (data) { return d3.llmValueColumn(data.columns); };\n";
+        const calls = BY_NAME.replace("}", "  d3.llmCards(data);\n}");
+        expect(columnsTheCodeReads(UTC_DAYS + VALUE_COLUMN + OUTER + calls, ["Budget"], FOR)).toEqual(["Budget"]);
+        expect(columnsTheCodeReads(UTC_DAYS + VALUE_COLUMN + OUTER + BY_NAME, ["Budget"], FOR)).toEqual([]);
+    });
+
+    it("the chart's own code still counts, inside render and in front of it", () => {
+        const inside = UTC_DAYS + BY_NAME.replace("}", "  const m = data.columns.find(c => c.isMeasure);\n}");
+        const before = UTC_DAYS + "function firstMeasure(cols) { return cols.find(c => c.isMeasure); }\n" + BY_NAME;
+        const between = "const pick = cols => cols.find(c => c.isMeasure);\n" + UTC_DAYS + BY_NAME;
+        for (const code of [inside, before, between, flat(before)]) expect(columnsTheCodeReads(code, ["Budget"], FOR)).toEqual(["Budget"]);
+    });
+
+    it("a column whose name the helper happens to use is not read by the chart", () => {
+        // .columns and .length are the helper's words. As field names they are the reader's.
+        expect(columnsTheCodeReads(UTC_DAYS + BY_NAME.replace(/data\.columns/g, "cols"), ["length"], [...FOR, "length"])).toEqual([]);
+    });
+
+    it("text it cannot take apart, or a helper it cannot see, keeps every name", () => {
+        const open = UTC_DAYS.replace("return data;\n};", "return data;\n");             // the helper never closes
+        expect(columnsTheCodeReads(open + BY_NAME, ["Budget"], FOR)).toEqual(["Budget"]);
+        const unseen = UTC_DAYS + BY_NAME.replace("}", "  d3.llmSomethingNew(data);\n}");
+        expect(columnsTheCodeReads(unseen, ["Budget"], FOR)).toEqual(["Budget"]);
+    });
+
+    it("a helper that ends without a semicolon does not swallow the chart after it", () => {
+        const bare = UTC_DAYS.replace("return data;\n};", "return data;\n}");
+        const own = BY_NAME.replace("}", "  const m = data.columns.find(c => c.isMeasure);\n}");
+        expect(columnsTheCodeReads(bare + own, ["Budget"], FOR)).toEqual(["Budget"]);
+        expect(columnsTheCodeReads(bare + BY_NAME, ["Budget"], FOR)).toEqual([]);
+    });
+});
