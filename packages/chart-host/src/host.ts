@@ -31,7 +31,7 @@ import { stripJsComments } from "./codeComments";
 import { geoFromCache, geoForData } from "./geoLazy";
 import type { GeoProvinceReport } from "./payload";
 import { DARK_PAGE_CLASS, MARK_HOVER_FILTER, MARK_HOVER_FILTER_DARK, markPageTone } from "./hoverTone";
-import { createMarkResolver, isInsideControl, nextSelection, selectionRuleOf, markKeyOf, planSelectionPaint,
+import { createMarkResolver, isInsideControl, rowIdxsFromMark, nextSelection, selectionRuleOf, markKeyOf, planSelectionPaint,
     nextClickedMarks, trackPress, clickWasDrag, clearPress, validRowSet,
     collectGlyphCentersWhere, paintSelectionGlyphs, clearSelectionGlyphs,
     type ClickedMarks, type SelectionRule, type SelectionPaintMode, type GlyphCenter } from "./selection";
@@ -457,9 +457,6 @@ export interface ChartHost {
     initialMark(): Element | null;
     destroy(): void;
 }
-
-const parseRowIdxs = (s: string | null | undefined): number[] =>
-    (s || "").split(",").map(x => parseInt(x, 10)).filter(n => Number.isFinite(n));
 
 /**
  * ONE d3 OBJECT FROM d3 AND ITS PLUGINS - the object a chart is handed as `d3`.
@@ -1116,7 +1113,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
             if (rule !== "any-row") {
                 const list = Array.from(marks);
                 const plan = planSelectionPaint(
-                    list.map(m => ({ key: markKeyOf(m), rows: parseRowIdxs(m.getAttribute(ROW_IDX_ATTR)) })),
+                    list.map(m => ({ key: markKeyOf(m), rows: rowIdxsFromMark(m) })),
                     active ? wanted : [], rule, clickedMarks());
                 list.forEach((m, i) => m.classList?.[plan.on[i] ? "add" : "remove"](MARK_SELECTED_CLASS));
                 // What this paint lit becomes the clicked set, so a Ctrl-click after a restored
@@ -1134,7 +1131,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
                 // A mark represents SEVERAL rows (a legend swatch, an aggregated slice);
                 // it counts as selected when ANY of its rows is in the selection, which is
                 // what makes a legend click light up its own swatch and its marks together.
-                const rows = parseRowIdxs(m.getAttribute(ROW_IDX_ATTR));
+                const rows = rowIdxsFromMark(m);
                 const on = active && rows.some(r => wanted.has(r));
                 m.classList?.[on ? "add" : "remove"](MARK_SELECTED_CLASS);
             }
@@ -1381,7 +1378,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
         }
         // A chart whose selection reaches nothing lights nothing for its own dispatch either; a clear still settles.
         else if (marksInert()) return;
-        else if (d.mark) notify(parseRowIdxs(d.mark.getAttribute?.(ROW_IDX_ATTR)), d.source || "chart", d.mark, true);
+        else if (d.mark) notify(d.mark.getAttribute ? rowIdxsFromMark(d.mark) : [], d.source || "chart", d.mark, true);
         // A selection the chart COMPUTED (a drawn region, a brushed range) has no element to point at, so it
         // carries the row indices themselves. Untrusted, so read through validRowSet; an empty set is a clear.
         // fromChart, like a mark: the chart owns this selection, so an empty click calls its clear slot first.
@@ -1484,7 +1481,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
             clearFromGesture();
             return;
         }
-        const rows = parseRowIdxs(el.getAttribute(ROW_IDX_ATTR));
+        const rows = rowIdxsFromMark(el);
         if (!rows.length) return;
         // Is the thing clicked an axis/group header? That is what makes it eligible to be
         // a period AND what gives the affordance something to light. A legend swatch is
@@ -1522,7 +1519,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
     // selection run exactly as for a pointer; Escape is the reader's clear.
     if (keyboardOn) {
         const nameOfRow = (m: Element): string | null => {
-            const r = parseRowIdxs(m.getAttribute(ROW_IDX_ATTR))[0];
+            const r = rowIdxsFromMark(m)[0];
             return rowNameOf(data.columns || [], r == null ? null : data.rows?.[r], resolved.cultureCode);
         };
         keyboard = installKeyboard({
@@ -1543,12 +1540,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
             lassoMarks: marks => {
                 if (!lasso?.surface || !lasso.surface.isConnected) return false;
                 if (!marks) return true;
-                const rows: number[] = [];
-                for (const m of marks) for (const s of (m.getAttribute(ROW_IDX_ATTR) ?? "").split(",")) {
-                    const r = Number(s);
-                    if (s.trim() !== "" && Number.isInteger(r)) rows.push(r);
-                }
-                return lasso.selectRows(rows);
+                return lasso.selectRows(marks.flatMap(rowIdxsFromMark));
             },
         });
     }

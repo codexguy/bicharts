@@ -31,6 +31,7 @@
 import { CONTROL_CLASS, MARK_CLASS, NOTE_STYLE_ATTR, ROW_IDX_ATTR } from "./contract";
 import { clipWindowOf } from "./fitDom";
 import { LASSO_OUTLINE_CLASS } from "./lasso";
+import { rowIdxsFromMark } from "./selection";
 
 export interface MarkAnnotation {
     /** The column holding the key (with `value`). */
@@ -88,8 +89,6 @@ function shapeTest(mark: Element | null): (x: number, y: number) => boolean {
         try { return g.isPointInFill!({ x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f }); } catch { return true; }
     };
 }
-
-const parseIdxs = (s: string | null) => (s || "").split(",").map(x => parseInt(x, 10)).filter(n => Number.isFinite(n));
 
 /** How specific a mark is for a note's key, least first wins: see the placement in createAnnotationLayer. */
 type Rank = [number, number, number, number];
@@ -274,7 +273,7 @@ export function createAnnotationLayer(container: HTMLElement, onClick?: (a: Mark
         const marksByRow = new Map<number, Element[]>();
         const rowsOf = new Map<Element, Set<number>>();
         for (const m of marks) {
-            const own = new Set(parseIdxs(m.getAttribute(ROW_IDX_ATTR)));
+            const own = new Set(rowIdxsFromMark(m));
             rowsOf.set(m, own);
             for (const r of own) {
                 const at = marksByRow.get(r);

@@ -27,6 +27,7 @@
 import type { ChartHost } from "./host";
 import type { Controls } from "./controls";
 import type { FilterScopeFact } from "./contract";
+import { rowIdxsFromMark } from "./selection";
 
 /** Why a filter changed. */
 export type FilterChangeReason = "click" | "clear" | "page" | "data";
@@ -779,8 +780,7 @@ export function bindFilter(host: ChartHost, filter: Filter, opts: BindFilterOpti
         ensureHoverStyle(el.ownerDocument);
         const markRow = (t: EventTarget | null): number | null => {
             const m = (t as Element | null)?.closest?.(".d3-mark[data-row-idx]");
-            const v = m ? parseInt((m.getAttribute("data-row-idx") ?? "").split(",")[0], 10) : NaN;
-            return Number.isFinite(v) ? v : null;
+            return rowIdxsFromMark(m ?? null)[0] ?? null;
         };
         const over = (e: Event) => {
             const i = markRow(e.target);
@@ -794,8 +794,8 @@ export function bindFilter(host: ChartHost, filter: Filter, opts: BindFilterOpti
         const paintHover = (k: FilterKey | null) => {
             const want = k ? keyString(k) : null;
             el.querySelectorAll(".d3-mark[data-row-idx]").forEach(m => {
-                const idx = parseInt((m.getAttribute("data-row-idx") ?? "").split(",")[0], 10);
-                const r = Number.isFinite(idx) ? opts.rowAt(idx) : null;
+                const idx = rowIdxsFromMark(m)[0];
+                const r = idx === undefined ? null : opts.rowAt(idx);
                 const on = !!want && !!r && keyString(keyOfRow(r, filter.columns)) === want;
                 m.classList.toggle(LINKED_HOVER_CLASS, on);
             });
