@@ -106,6 +106,68 @@ describe("applyLabelContrast - the decisions the visual made, now shared", () =>
         expect(container.querySelectorAll(".lch-label-pill")).toHaveLength(0);
     });
 
+    describe("rows of a scrolling table, cut off above its total", () => {
+        /** A scroller of 0..200, one row's bar and number drawn in its own svg at `top`, and a total under the scroller at 200..240. */
+        const table = (top: number, cut: string) => {
+            const scroller = doc.createElement("div"), total = doc.createElement("div");
+            scroller.setAttribute("style", cut);
+            scroller.getBoundingClientRect = () => box(0, 0, 400, 200);
+            const drawn = (host: HTMLElement, words: string, bar: DOMRect, at: DOMRect) => {
+                const s = svg("svg"), t = text(words, { fill: "#252423" }, at);
+                s.append(svg("rect", { fill: "#252423" }, bar), t);
+                host.appendChild(s);
+                return t;
+            };
+            const row = drawn(scroller, "-704.2K", box(20, top + 10, 180, 20), box(205, top + 12, 60, 16));
+            const sum = drawn(total, "+1.4M", box(200, 210, 180, 20), box(140, 212, 55, 16));
+            container.replaceChildren(scroller, total);
+            return { row, sum };
+        };
+        it.each(["overflow: auto", "overflow-y: scroll", "overflow: hidden"])("a bar that scrolled out of sight is nobody's background (%s)", cut => {
+            const { row, sum } = table(200, cut);
+            const r = applyLabelContrast(container);
+            expect([sum.getAttribute("fill"), row.getAttribute("fill"), r.fixed]).toEqual(["#252423", "#252423", 0]);
+        });
+        it("a row half out of sight counts for the half that shows", () => {
+            const { row, sum } = table(185, "overflow: auto");   // its bar ends at 215, the total's number starts at 212
+            applyLabelContrast(container);
+            expect([sum.getAttribute("fill"), row.getAttribute("fill")]).toEqual(["#252423", "#252423"]);
+        });
+        it("without a scroller two layers still judge each other: a label layer over a layer of marks", () => {
+            const { sum } = table(200, "overflow: visible");
+            applyLabelContrast(container);
+            expect(sum.getAttribute("fill")).toBe(LIGHT_TEXT);
+        });
+        it("a label on its own bar is fixed wherever its row stands", () => {
+            const { row } = table(300, "overflow: auto");
+            row.getBoundingClientRect = () => box(40, 312, 60, 16);
+            applyLabelContrast(container);
+            expect(row.getAttribute("fill")).toBe(LIGHT_TEXT);
+        });
+        it("a layer of labels over a layer of marks in ONE scroller scrolls with it, so a label out of sight is fixed too", () => {
+            const scroller = doc.createElement("div"), marks = svg("svg"), labels = svg("svg");
+            scroller.setAttribute("style", "overflow: auto");
+            scroller.getBoundingClientRect = () => box(0, 0, 400, 200);
+            const seen = text("in sight", { fill: "#252423" }, box(40, 52, 60, 16)), below = text("below", { fill: "#252423" }, box(40, 312, 60, 16));
+            marks.append(svg("rect", { fill: "#252423" }, box(20, 50, 180, 20)), svg("rect", { fill: "#252423" }, box(20, 310, 180, 20)));
+            labels.append(seen, below);
+            scroller.append(marks, labels);
+            container.replaceChildren(scroller);
+            applyLabelContrast(container);
+            expect([seen.getAttribute("fill"), below.getAttribute("fill")]).toEqual([LIGHT_TEXT, LIGHT_TEXT]);
+        });
+        it("a scroller inside the one they share still hides: a table with its total, in a page that scrolls", () => {
+            const { row, sum } = table(200, "overflow: auto");
+            const page = doc.createElement("div");
+            page.setAttribute("style", "overflow: auto");
+            page.getBoundingClientRect = () => box(0, 0, 400, 205);   // the total itself is still below the page's edge
+            page.append(...Array.from(container.children));
+            container.replaceChildren(page);
+            applyLabelContrast(container);
+            expect([sum.getAttribute("fill"), row.getAttribute("fill")]).toEqual(["#252423", "#252423"]);
+        });
+    });
+
     describe("a shape is only where its clip-path shows it", () => {
         /** A map group clipped to 0..200: its area reaches 0..300, so a label at 220 is beside the map, on the page. */
         const clippedMap = (fill: string) => {

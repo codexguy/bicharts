@@ -120,12 +120,48 @@ function clipBox(el: Element | null, container: Element, known: Map<Element, Box
     if (!el || el === container) return null;
     const seen = known.get(el);
     if (seen !== undefined) return seen;
-    const outer = clipBox(el.parentElement, container, known), own = ownClip(el);
-    const box = !own ? outer : !outer ? own : {
-        left: Math.max(own.left, outer.left), top: Math.max(own.top, outer.top),
-        right: Math.min(own.right, outer.right), bottom: Math.min(own.bottom, outer.bottom) };
+    const box = both(ownClip(el), clipBox(el.parentElement, container, known));
     known.set(el, box);
     return box;
+}
+
+/** Where both let something paint; null when neither clips. */
+function both(a: Box | null, b: Box | null): Box | null {
+    return !a ? b : !b ? a : { left: Math.max(a.left, b.left), top: Math.max(a.top, b.top),
+                               right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom) };
+}
+
+/*
+    A SCROLLER HIDES TOO (an incident: a table with its total under the rows). A row scrolled out of sight stood where the total
+    was drawn, so the total's number was judged against that row's dark bar and painted white on a white page, and the row's
+    own number against the total's bar, which showed once the reader scrolled to it.
+
+    The box left of one drawing by the scrollers it does NOT share with the other. What scrolls together stays together: a label on
+    its own bar, in one <svg> or in two layers of one scroller, is judged while its row is out of sight, and is right when it comes.
+*/
+function scrolledApart(el: Element | null, other: Element | null, container: Element, known: Map<Element, Box | null>): Box | null {
+    let box: Box | null = null;
+    for (let n = el; n && n !== container && !n.contains(other); n = n.parentElement) {
+        if (!known.has(n)) known.set(n, ownScroller(n));
+        box = both(box, known.get(n)!);
+    }
+    return box;
+}
+
+/** The box an element cuts its content to, on the axes where it does. */
+function ownScroller(el: Element): Box | null {
+    try {
+        const win = el.ownerDocument?.defaultView;
+        if (!win || typeof win.getComputedStyle !== "function") return null;
+        const cs = win.getComputedStyle(el), cuts = (v: string) => /auto|scroll|hidden|clip/.test(v || cs.overflow || "");
+        const x = cuts(cs.overflowX), y = cuts(cs.overflowY);
+        if (!x && !y) return null;
+        const r = el.getBoundingClientRect();
+        if (!(r.width > 0) || !(r.height > 0)) return null;
+        return { left: x ? r.left : -Infinity, right: x ? r.right : Infinity, top: y ? r.top : -Infinity, bottom: y ? r.bottom : Infinity };
+    } catch {
+        return null;
+    }
 }
 
 function ownClip(el: Element): Box | null {
@@ -230,13 +266,13 @@ function drawnBeneath(shape: HostRect, text: Element, textRoot: Element | null):
 */
 function sampleBackgrounds(
     shapes: HostRect[], pts: { x: number; y: number }[], pageRGB: [number, number, number],
-    effAlpha: (mk: HostRect) => number,
+    effAlpha: (mk: HostRect) => number, clipFor: (mk: HostRect) => Box | null,
 ): [number, number, number][] | null {
     if (pts.length === 0 || shapes.length === 0) return null;
     const ordered = shapes.slice().sort((a, b) => a.ord - b.ord);
     const masks: boolean[][] = [];
     for (const mk of ordered) {
-        const m = backedSamples(mk.el, pts, mk.clip);
+        const m = backedSamples(mk.el, pts, clipFor(mk));
         if (m === null) return null;
         masks.push(m);
     }
@@ -392,7 +428,7 @@ export function applyLabelContrast(
         // TOPMOST visible background under each glyph can be resolved rather than the largest.
         const rects: HostRect[] = [];
         let ord = 0;
-        const clips = new Map<Element, Box | null>();
+        const clips = new Map<Element, Box | null>(), scrolls = new Map<Element, Box | null>();
         const pushShape = (el: Element) => {
             const tag = el.tagName.toLowerCase();
             if (tag !== "rect" && tag !== "path") return;
@@ -451,10 +487,15 @@ export function applyLabelContrast(
             // and counted once per label when it actually paints, so the rule is visible in the
             // telemetry line rather than inferred from a fix that stopped happening.
             const txRoot = paintRoot(tx, container);
+            // A shape that scrolls apart from this label is behind it only where both can be seen - see scrolledApart.
+            const seenOf = (mk: HostRect) => mk.root === txRoot ? null
+                : both(scrolledApart(mk.root, txRoot, container, scrolls), scrolledApart(txRoot, mk.root, container, scrolls));
+            const clipFor = (mk: HostRect) => both(mk.clip, seenOf(mk));
+            const shown = (mk: HostRect) => both(mk.r, seenOf(mk))!;
             let over = 0;
             const occluders: HostRect[] = [];
             const boxed = rects
-                .map(mk => ({ mk, ov: ovArea(mk.r) }))
+                .map(mk => ({ mk, ov: ovArea(mk.r) > 0 ? ovArea(shown(mk)) : 0 }))
                 .filter(x => {
                     if (!(x.ov > 0)) return false;
                     if (drawnBeneath(x.mk, tx, txRoot)) return true;
@@ -481,7 +522,7 @@ export function applyLabelContrast(
             let unmeasured = 0;
             const under = boxed
                 .map(x => {
-                    const mask = backedSamples(x.mk.el, pts, x.mk.clip);
+                    const mask = backedSamples(x.mk.el, pts, clipFor(x.mk));
                     if (mask === null) { unmeasured++; return x; }
                     let inside = 0;
                     const paints = effAlpha(x.mk) >= PILL_MIN_ALPHA;
@@ -599,7 +640,7 @@ export function applyLabelContrast(
             // every one of them; otherwise the label gets a page-coloured pill and the one colour
             // that reads on it.
             if (!pill && unmeasured === 0) {
-                const bgs = sampleBackgrounds(boxed.map(x => x.mk), straddleSampleGrid(tr), pageRGB, effAlpha);
+                const bgs = sampleBackgrounds(boxed.map(x => x.mk), straddleSampleGrid(tr), pageRGB, effAlpha, clipFor);
                 if (bgs && straddles(bgs)) {
                     if (minContrastOver(cur, bgs) >= STRADDLE_TARGET_CONTRAST) continue;   // reads everywhere: leave it
                     // A label the chart is hiding gets no plate - it would be an empty box - and is judged again when it shows.
