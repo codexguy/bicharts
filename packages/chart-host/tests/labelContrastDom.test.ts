@@ -156,6 +156,29 @@ describe("applyLabelContrast - the decisions the visual made, now shared", () =>
             applyLabelContrast(container);
             expect([seen.getAttribute("fill"), below.getAttribute("fill")]).toEqual([LIGHT_TEXT, LIGHT_TEXT]);
         });
+        describe("a bar in a positioned box", () => {
+            /** A dark bar at 250..270 in a box inside a scroller of 0..200, and a label over it from another part of the page. */
+            const over = (position: string, scroller: string, between = "") => {
+                const cut = doc.createElement("div"), mid = doc.createElement("div"), hung = doc.createElement("div"), other = doc.createElement("div"), s = svg("svg"), l = svg("svg"), t = text("Total", { fill: "#252423" }, box(40, 252, 60, 16));
+                cut.setAttribute("style", "overflow: hidden; " + scroller); mid.setAttribute("style", between); hung.setAttribute("style", position);
+                cut.getBoundingClientRect = () => box(0, 0, 400, 200);
+                s.append(svg("rect", { fill: "#252423" }, box(20, 250, 180, 20))); l.append(t);
+                hung.append(s); mid.append(hung); cut.append(mid); other.append(l); container.replaceChildren(cut, other);
+                applyLabelContrast(container);
+                return t.getAttribute("fill");
+            };
+            it.each([
+                ["position: absolute", "", ""], ["position: fixed", "", ""], ["position: fixed", "position: relative", ""], ["position: fixed", "", "position: absolute"],
+            ])("isn't cut by a scroller it doesn't hang on, and shows (%s in %s, %s)", (position, scroller, between) => {
+                expect(over(position, scroller, between)).toBe(LIGHT_TEXT);
+            });
+            it.each([
+                ["", "", ""], ["position: relative", "", ""], ["position: absolute", "position: relative", ""], ["position: absolute", "transform: translate(0)", ""], ["position: fixed", "transform: translate(0)", ""],
+                ["position: absolute", "", "position: relative"], ["position: fixed", "", "transform: translate(0)"], ["position: fixed", "contain: paint", ""], ["position: fixed", "", "will-change: transform"],
+            ])("is cut by the one it hangs on, or that holds what it hangs on (%s in %s, %s)", (position, scroller, between) => {
+                expect(over(position, scroller, between)).toBe("#252423");
+            });
+        });
         it("a scroller inside the one they share still hides: a table with its total, in a page that scrolls", () => {
             const { row, sum } = table(200, "overflow: auto");
             const page = doc.createElement("div");

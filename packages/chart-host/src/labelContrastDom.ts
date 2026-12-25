@@ -138,29 +138,40 @@ function both(a: Box | null, b: Box | null): Box | null {
 
     The box left of one drawing by the scrollers it does NOT share with the other. What scrolls together stays together: a label on
     its own bar, in one <svg> or in two layers of one scroller, is judged while its row is out of sight, and is right when it comes.
+
+    What is positioned hangs on an ancestor of its own, and the scrollers between the two don't cut it.
 */
-function scrolledApart(el: Element | null, other: Element | null, container: Element, known: Map<Element, Box | null>): Box | null {
-    let box: Box | null = null;
+function scrolledApart(el: Element | null, other: Element | null, container: Element, known: Map<Element, Frame>): Box | null {
+    let box: Box | null = null, hangs = "";
     for (let n = el; n && n !== container && !n.contains(other); n = n.parentElement) {
-        if (!known.has(n)) known.set(n, ownScroller(n));
-        box = both(box, known.get(n)!);
+        const f = known.get(n) || ownFrame(n);
+        known.set(n, f);
+        if (hangs === "fixed" ? f.holdsFixed : f.holdsFixed || f.position !== "static") hangs = "";
+        if (hangs) continue;
+        box = both(box, f.cut);
+        if (/absolute|fixed/.test(f.position)) hangs = f.position;
     }
     return box;
 }
 
-/** The box an element cuts its content to, on the axes where it does. */
-function ownScroller(el: Element): Box | null {
+/** `cut`: the box an element cuts its content to, on the axes where it does. `holdsFixed`: whatever is positioned inside hangs on it. */
+interface Frame { cut: Box | null; position: string; holdsFixed: boolean; }
+
+function ownFrame(el: Element): Frame {
+    const none: Frame = { cut: null, position: "static", holdsFixed: false };
     try {
         const win = el.ownerDocument?.defaultView;
-        if (!win || typeof win.getComputedStyle !== "function") return null;
+        if (!win || typeof win.getComputedStyle !== "function") return none;
         const cs = win.getComputedStyle(el), cuts = (v: string) => /auto|scroll|hidden|clip/.test(v || cs.overflow || "");
-        const x = cuts(cs.overflowX), y = cuts(cs.overflowY);
-        if (!x && !y) return null;
+        const set = (v: string | undefined) => !!v && v !== "none";
+        const holdsFixed = set(cs.transform) || set(cs.perspective) || set(cs.filter) || /transform|perspective|filter/.test(cs.willChange || "") || /paint|layout|strict|content/.test(cs.contain || "");
+        const out: Frame = { cut: null, position: cs.position || "static", holdsFixed }, x = cuts(cs.overflowX), y = cuts(cs.overflowY);
+        if (!x && !y) return out;
         const r = el.getBoundingClientRect();
-        if (!(r.width > 0) || !(r.height > 0)) return null;
-        return { left: x ? r.left : -Infinity, right: x ? r.right : Infinity, top: y ? r.top : -Infinity, bottom: y ? r.bottom : Infinity };
+        if (r.width > 0 && r.height > 0) out.cut = { left: x ? r.left : -Infinity, right: x ? r.right : Infinity, top: y ? r.top : -Infinity, bottom: y ? r.bottom : Infinity };
+        return out;
     } catch {
-        return null;
+        return none;
     }
 }
 
@@ -428,7 +439,7 @@ export function applyLabelContrast(
         // TOPMOST visible background under each glyph can be resolved rather than the largest.
         const rects: HostRect[] = [];
         let ord = 0;
-        const clips = new Map<Element, Box | null>(), scrolls = new Map<Element, Box | null>();
+        const clips = new Map<Element, Box | null>(), scrolls = new Map<Element, Frame>();
         const pushShape = (el: Element) => {
             const tag = el.tagName.toLowerCase();
             if (tag !== "rect" && tag !== "path") return;
