@@ -157,14 +157,23 @@ function scrolledApart(el: Element | null, other: Element | null, container: Ele
 /** `cut`: the box an element cuts its content to, on the axes where it does. `holdsFixed`: whatever is positioned inside hangs on it. */
 interface Frame { cut: Box | null; position: string; holdsFixed: boolean; }
 
+/** The styles that make a positioned box inside hang on the element that has them (measured in Chromium; a CSS container doesn't). */
+const HOLDS: [string, RegExp][] = [
+    ...["transform", "translate", "rotate", "scale", "offset-path", "perspective", "filter", "backdrop-filter"].map((p): [string, RegExp] => [p, /^(?!none$)./]),
+    ["transform-style", /preserve-3d/],
+    ["content-visibility", /auto|hidden/],
+    ["contain", /paint|layout|strict|content/],
+    ["will-change", /transform|translate|rotate|scale|offset-path|perspective|filter|contain\b/],
+];
+
 function ownFrame(el: Element): Frame {
     const none: Frame = { cut: null, position: "static", holdsFixed: false };
     try {
         const win = el.ownerDocument?.defaultView;
         if (!win || typeof win.getComputedStyle !== "function") return none;
         const cs = win.getComputedStyle(el), cuts = (v: string) => /auto|scroll|hidden|clip/.test(v || cs.overflow || "");
-        const set = (v: string | undefined) => !!v && v !== "none";
-        const holdsFixed = set(cs.transform) || set(cs.perspective) || set(cs.filter) || /transform|perspective|filter/.test(cs.willChange || "") || /paint|layout|strict|content/.test(cs.contain || "");
+        const holdsFixed = el.localName.toLowerCase() === "foreignobject"
+            || HOLDS.some(([prop, holds]) => holds.test(cs.getPropertyValue(prop)));
         const out: Frame = { cut: null, position: cs.position || "static", holdsFixed }, x = cuts(cs.overflowX), y = cuts(cs.overflowY);
         if (!x && !y) return out;
         const r = el.getBoundingClientRect();

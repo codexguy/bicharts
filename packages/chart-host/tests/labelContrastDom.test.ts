@@ -158,8 +158,8 @@ describe("applyLabelContrast - the decisions the visual made, now shared", () =>
         });
         describe("a bar in a positioned box", () => {
             /** A dark bar at 250..270 in a box inside a scroller of 0..200, and a label over it from another part of the page. */
-            const over = (position: string, scroller: string, between = "") => {
-                const cut = doc.createElement("div"), mid = doc.createElement("div"), hung = doc.createElement("div"), other = doc.createElement("div"), s = svg("svg"), l = svg("svg"), t = text("Total", { fill: "#252423" }, box(40, 252, 60, 16));
+            const over = (position: string, scroller: string, between = "", mid: Element = doc.createElement("div")) => {
+                const cut = doc.createElement("div"), hung = doc.createElement("div"), other = doc.createElement("div"), s = svg("svg"), l = svg("svg"), t = text("Total", { fill: "#252423" }, box(40, 252, 60, 16));
                 cut.setAttribute("style", "overflow: hidden; " + scroller); mid.setAttribute("style", between); hung.setAttribute("style", position);
                 cut.getBoundingClientRect = () => box(0, 0, 400, 200);
                 s.append(svg("rect", { fill: "#252423" }, box(20, 250, 180, 20))); l.append(t);
@@ -175,8 +175,16 @@ describe("applyLabelContrast - the decisions the visual made, now shared", () =>
             it.each([
                 ["", "", ""], ["position: relative", "", ""], ["position: absolute", "position: relative", ""], ["position: absolute", "transform: translate(0)", ""], ["position: fixed", "transform: translate(0)", ""],
                 ["position: absolute", "", "position: relative"], ["position: fixed", "", "transform: translate(0)"], ["position: fixed", "contain: paint", ""], ["position: fixed", "", "will-change: transform"],
+                ["position: absolute", "translate: 1px", ""], ["position: fixed", "", "rotate: 1deg"], ["position: absolute", "scale: 1.01", ""],
+                ["position: absolute", "transform-style: preserve-3d", ""], ["position: fixed", "content-visibility: auto", ""], ["position: absolute", "will-change: translate", ""],
             ])("is cut by the one it hangs on, or that holds what it hangs on (%s in %s, %s)", (position, scroller, between) => {
                 expect(over(position, scroller, between)).toBe("#252423");
+            });
+            it.each(["position: absolute", "position: fixed"])("is cut by the scroller round a drawing whose foreignObject holds it (%s)", position => {
+                expect(over(position, "", "", svg("foreignObject"))).toBe("#252423");
+            });
+            it.each(["container-type: inline-size", "will-change: opacity", "contain: size"])("isn't held by a style that holds nothing (%s)", between => {
+                expect(over("position: absolute", "", between)).toBe(LIGHT_TEXT);
             });
         });
         it("a scroller inside the one they share still hides: a table with its total, in a page that scrolls", () => {
