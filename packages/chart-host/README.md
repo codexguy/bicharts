@@ -179,6 +179,27 @@ A saved view or a link (`useBicUrlState`) names each member on its own (`Country
 order the page makes them), so a lasso saved on the scatter comes back on the scatter; give a member `key` for a name
 that doesn't depend on that order.
 
+### The rows behind a mark
+
+With `rowsBehind`, a click on a mark opens a small card beside it: the mark's name, its amounts and "Show rows", which lists the
+rows the mark was drawn from, inside the chart's own frame. No row leaves the page.
+
+```tsx
+<BicChart code={chart.code} data={data} rowsBehind={{ complete: true, grain: "row", filteredOut: 0 }} />
+```
+
+Say what your page knows about the rows it handed over; the list promises nothing you leave out.
+
+| fact | say it when |
+|---|---|
+| `complete: true` | the chart was given every row of its table; `false` with `sentRows` and `sourceRows` when it was cut |
+| `grain: "row"` | each row is a record; `"group"` when your query sums |
+| `filteredOut: 0` | no filter is on; a filter from the chart's group or from `scopedBy` is noticed for you |
+
+`rowsBehind` on its own turns it on without a promise. Use it for a chart whose `generate_chart` answer carries
+`capabilities.rows.all`; the component chart-mcp writes sets it for you. Where the drawn marks don't together name every row,
+nothing is offered and the click does what it did before.
+
 ## Vanilla
 
 ```js
