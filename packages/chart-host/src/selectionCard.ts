@@ -447,9 +447,10 @@ export function computeSelectionCard(
             column: String(col?.name ?? ""),
             label: measureLineLabel(colAgg, String(col?.name ?? ""), opts.strings),
             value,
-            // A percent or an amount of money reads as its cells do; only a number whose source states no format is written the card's own way.
+            // The card is a glance and has a width to keep: it writes the number its own short way, with the percent or the currency of its column.
             valueText: value == null ? "—"
-                : formatSourceFigure(value, colAgg, positions, rows, c, col, opts.sourceFormats, opts.cultureCode) ?? fmtNumber(value, opts.cultureCode),
+                : formatSourceFigure(value, colAgg, positions, rows, c, col, opts.sourceFormats, opts.cultureCode,
+                                     abs => fmtNumber(abs, opts.cultureCode)) ?? fmtNumber(value, opts.cultureCode),
             sharePct,
             shareText: sharePct == null ? "" : shareText(sharePct, opts.strings),
             aggregation: colAgg,

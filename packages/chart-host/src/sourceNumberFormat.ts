@@ -19,7 +19,17 @@ type Token = { t: "0" | "#" | "?" | "." | "," | "%" | "‰" } | { t: "text"; s: 
 interface Section { tokens: Token[]; when: ((n: number) => boolean) | null; general: boolean }
 
 /** The number as its source shows it, or null when there is no format or it is one this can't read. "" is an answer: a format may show nothing. */
-export function formatSourceNumber(n: number, opts: SourceNumberOptions = {}): string | null {
+export function formatSourceNumber(n: number, opts: SourceNumberOptions = {}): string | null { return shown(n, opts, null); }
+
+/** What a figure changes in the format of the cells it is made of. */
+interface Figure {
+    /** An average falls between the cells, so it may need decimals they don't: up to two. */
+    finer: boolean;
+    /** The digits written another way (shortened, on a card); the format's sign, currency and words stay. */
+    digits?: (abs: number) => string;
+}
+
+function shown(n: number, opts: SourceNumberOptions, figure: Figure | null): string | null {
     const { dialect } = opts, raw = String(opts.format ?? "").trim();
     if (!raw || !dialect || !Number.isFinite(n)) return null;
     try {
@@ -37,7 +47,7 @@ export function formatSourceNumber(n: number, opts: SourceNumberOptions = {}): s
         // The fourth section is for text.
         const sections = split(raw).slice(0, 3).map(s => scan(s, dialect));
         if (sections.some(s => !s)) return null;
-        return render(n, sections as Section[], dialect, marks);
+        return render(n, sections as Section[], dialect, marks, figure);
     } catch { return null; }
 }
 
@@ -55,20 +65,22 @@ export function numberFormatOf(row: number, column: any, formats: SourceFormats 
 const KEEPS_UNIT = new Set(["sum", "average", "min", "max", "median"]);
 
 /** A figure made of the numbers in `rows`, written as they are; null when nothing says how: a count has no unit, nor has the sum of cells of
- *  different kinds, nor has a sum of dates. */
+ *  different kinds, nor has a sum of dates. `digits`: a card's own, shorter way with the number itself. */
 export function formatSourceFigure(value: number, aggregation: string, rows: readonly number[], data: readonly any[][], at: number, column: any,
-                                   formats: SourceFormats | null | undefined, culture?: string): string | null {
+                                   formats: SourceFormats | null | undefined, culture?: string, digits?: (abs: number) => string): string | null {
     if (!KEEPS_UNIT.has(aggregation)) return null;
-    let one: NumberFormatOf | null = null;
+    let one: NumberFormatOf | null = null, between = aggregation === "average" || aggregation === "median";
     for (const r of rows) {
         if (typeof data[r]?.[at] !== "number") continue;
+        // The middle one of an odd number of cells is a cell, and reads as it does.
+        if (aggregation === "median" && data[r][at] === value) between = false;
         const f = numberFormatOf(r, column, formats);
         if (one && (one.dialect !== f.dialect || (one.format ?? "") !== (f.format ?? ""))) return null;
         one = f;
     }
     const format = one?.format?.trim();
     if (!format || /^general$/i.test(format) || (one!.dialect === "excel" && aggregation === "sum" && isExcelDateFormat(format))) return null;
-    return formatSourceNumber(value, { ...one!, culture }) || null;
+    return shown(value, { ...one!, culture }, { finer: between, digits }) || null;
 }
 
 // ---- the reader's separators ----
@@ -186,7 +198,7 @@ function scan(s: string, dialect: SourceFormatDialect): Section | null {
 
 // ---- writing the number ----
 
-function render(n: number, numbers: Section[], dialect: SourceFormatDialect, m: Marks): string | null {
+function render(n: number, numbers: Section[], dialect: SourceFormatDialect, m: Marks, figure: Figure | null): string | null {
     let at = 0, signed = n < 0;
     if (numbers.some(s => s.when)) {
         at = numbers.findIndex(s => s.when?.(n));
@@ -196,16 +208,39 @@ function render(n: number, numbers: Section[], dialect: SourceFormatDialect, m: 
         signed = n < 0 && !(numbers[at].when && !numbers[at].when!(0) && !numbers[at].when!(1));
     } else if (n < 0 && numbers.length > 1 && (dialect === "excel" || numbers[1].tokens.length)) { at = 1; signed = false; }
     else if (n === 0 && numbers.length > 2 && (dialect === "excel" || numbers[2].tokens.length)) at = 2;
-    let drawn = write(n, numbers[at], dialect, m);
+    let drawn = write(n, numbers[at], dialect, m, figure);
     // Rounded to nothing, .NET writes a zero: in the third section, or else the first, and with no sign.
-    if (drawn?.zero && dialect === "dotnet") { signed = false; drawn = write(0, numbers[numbers[2]?.tokens.length ? 2 : 0], dialect, m); }
+    if (drawn?.zero && dialect === "dotnet") { signed = false; drawn = write(0, numbers[numbers[2]?.tokens.length ? 2 : 0], dialect, m, figure); }
     if (!drawn) return null;
     const sign = signed ? m.minus : "";
     return (sign + drawn.text).replace(/\s+/g, " ").trim();
 }
 
-function write(n: number, section: Section, dialect: SourceFormatDialect, m: Marks): { text: string; zero: boolean } | null {
-    const { tokens } = section, isDigit = (t: Token) => t.t === "0" || t.t === "#" || t.t === "?";
+const isDigit = (t: Token) => t.t === "0" || t.t === "#" || t.t === "?";
+
+/** The same format with room for two decimals, shown only where there are any. A format that divides (0.0,,"M") or counts in powers of ten keeps its own. */
+function withDecimals(tokens: Token[]): Token[] {
+    const last = tokens.reduce((at, t, i) => (isDigit(t) ? i : at), -1), dot = tokens.findIndex(t => t.t === ".");
+    if (last < 0 || tokens.some((t, i) => t.t === "exp" || (t.t === "," && (i > last || tokens[i + 1]?.t === ".")))) return tokens;
+    const have = dot < 0 ? 0 : tokens.filter((t, i) => i > dot && isDigit(t)).length, more: Token[] = dot < 0 ? [{ t: "." }] : [];
+    for (let i = have; i < 2; i++) more.push({ t: "#" });
+    return have < 2 ? [...tokens.slice(0, Math.max(last, dot) + 1), ...more, ...tokens.slice(Math.max(last, dot) + 1)] : tokens;
+}
+
+/** The format's words around the digits, and `digits` in their place. Null where the format says more about the number than its unit: a share of a
+ *  hundred, a division, a power of ten, or words among the digits (a phone number). */
+function around(tokens: Token[], digits: string): string | null {
+    const first = tokens.findIndex(isDigit), last = tokens.reduce((at, t, i) => (isDigit(t) ? i : at), -1);
+    if (first < 0 || tokens.some((t, i) => t.t === "%" || t.t === "‰" || t.t === "exp" || (t.t === "text" && i > first && i < last)
+        || (t.t === "," && (i > last || tokens[i + 1]?.t === ".")))) return null;
+    const words = (part: Token[]) => part.map(t => (t.t === "text" ? t.s : "")).join("");
+    return words(tokens.slice(0, first)) + digits + words(tokens.slice(last + 1));
+}
+
+function write(n: number, section: Section, dialect: SourceFormatDialect, m: Marks, figure: Figure | null = null): { text: string; zero: boolean } | null {
+    const short = figure?.digits && !section.general ? around(section.tokens, figure.digits(Math.abs(n))) : null;
+    if (short != null) return { text: short, zero: Math.abs(n) < 0.005 && n !== 0 };
+    const tokens = figure?.finer && !section.general ? withDecimals(section.tokens) : section.tokens;
     const points = tokens.filter(t => t.t === ".").length, exps = tokens.filter(t => t.t === "exp").length;
     if (points > 1 || exps > 1) return null;
     const dot = tokens.findIndex(t => t.t === "."), end = dot < 0 ? tokens.length : dot;
