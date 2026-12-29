@@ -174,7 +174,8 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         // The table's own words read in their own direction, the cut's "…" at their own end; the column still lines up with the panel.
         const own = (e: HTMLElement) => { if (!numeric) { e.dir = "auto"; if (rtl) e.style.textAlign = "right"; } return e; };
         if (header) own(c);
-        if (oneLine || header) c.textContent = text;
+        // In an element of its own, so that it can go undrawn (veil) while the cell keeps its lines.
+        if (oneLine || header) { if (text) { const s = doc.createElement("span"); s.textContent = text; c.append(s); } }
         else {
             // As wide as the frame has room for (fit), then a second line before it loses anything (trim).
             const s = own(style(doc.createElement("div"), { width: "max-content", overflowWrap: "break-word" }));
@@ -307,7 +308,13 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         const now = `${columns.join(",")}|${table.rows.length}`;
         if (now === veiled) return;
         veiled = now;
-        for (const tr of Array.from(table.rows)) Array.from(tr.cells).forEach((c, i) => c.style.setProperty("-webkit-text-fill-color", columns.includes(i) ? "transparent" : ""));
+        for (const tr of Array.from(table.rows)) Array.from(tr.cells).forEach((c, i) => {
+            // A high-contrast theme draws text in its own color whatever the page says, except where the page opts out. The words stay for a screen reader.
+            for (const e of Array.from(c.children) as HTMLElement[]) {
+                e.style.setProperty("-webkit-text-fill-color", columns.includes(i) ? "transparent" : "");
+                e.style.setProperty("forced-color-adjust", columns.includes(i) ? "none" : "");
+            }
+        });
     }
     function cover(): void {
         const heads = Array.from(hr.children) as HTMLElement[], frame = el.getBoundingClientRect(), sc = scroller.getBoundingClientRect();

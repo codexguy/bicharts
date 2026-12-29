@@ -35,6 +35,16 @@ describe("a number as its source shows it", () => {
         [1234567, "#,0", "1,234,567"], [2024, "0", "2024"], [0.256, "P1", "25.6%"], [1234.5, "N0", "1,235"], [-0.001, "0.00", "0.00"], [5.66666666666667, "#,0.###############", "5.666666667"],
     ] as [number, string, string][])("a report: %s in %s is %s", (n, f, want) => expect(net(n, f)).toBe(want));
 
+    it("a report: a number that rounds to nothing is a zero, in the zero section or the first, and has no sign", () => {
+        expect([net(-0.001, "$0.00;($0.00)"), net(-0.001, "$0.00;($0.00);none"), net(0.001, "$0.00;($0.00);none"), net(-0.001, "$0.00;($0.00);"), net(-0.01, "$0.00;($0.00)")])
+            .toEqual(["$0.00", "none", "none", "$0.00", "($0.01)"]);
+        expect(x(-0.001, "$0.00;($0.00)")).toBe("($0.00)");
+    });
+    it("a report: a comma after the decimals and a bracket are left alone, for they may not mean what a sheet means", () => {
+        for (const f of ["#,0.0,", "#,0.0,,", '0.0,,"M"', "[$-409]#,0.00"]) expect(net(1234567, f), f).toBeNull();
+        expect([net(1234567, '0,,.0"M"'), net(1234567, "#,0,"), x(1234567, "#,##0.0,,")]).toEqual(["1.2M", "1,235", "1.2"]);
+    });
+
     it("uses the reader's separators", () => {
         expect([x(1234.5, "#,##0.00", "de-DE"), x(1234.5, "#,##0.0", "es-ES"), x(0.5, "0.0%", "de-DE")]).toEqual(["1.234,50", "1.234,5", "50,0%"]);
     });

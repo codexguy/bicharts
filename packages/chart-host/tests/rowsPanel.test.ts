@@ -450,6 +450,10 @@ it("covers a number the edge cuts, fades a text, at either end, and rests on who
     const end = q(".lch-rows-cut-end")!, start = q(".lch-rows-cut-start")!;
     scrolled(0);
     expect([end.style.display, end.dataset.cut, end.textContent, end.style.left, end.style.width]).toEqual(["block", "covered", "…", "120px", "80px"]);
+    // The number itself isn't drawn, in a high-contrast theme either; its words stay.
+    const value = container.querySelector<HTMLElement>(".lch-rows tbody tr td:nth-child(3)")!.firstElementChild as HTMLElement;
+    expect(value.style.getPropertyValue("-webkit-text-fill-color") + "/" + value.style.getPropertyValue("forced-color-adjust")).toBe("transparent/none");
+    expect(value.textContent).toMatch(/\d/);
     expect(start.style.display).toBe("none");
     scrolled(20);
     expect(end.style.display).toBe("none");

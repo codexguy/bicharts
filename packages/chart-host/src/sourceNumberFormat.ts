@@ -133,6 +133,8 @@ function scan(s: string, dialect: SourceFormatDialect): Section | null {
         }
         if (ch === "\\") { text(s[++i] ?? ""); continue; }
         if (excel && (ch === "_" || ch === "*")) { i++; if (ch === "_") text(" "); continue; }
+        // .NET has no brackets; what a report means by one isn't known here.
+        if (!excel && ch === "[") return null;
         if (excel && ch === "[") {
             const end = s.indexOf("]", i), inside = s.slice(i + 1, end), test = /^(<=|>=|<>|<|>|=)\s*(-?[\d.]+)$/.exec(inside);
             if (end < 0) return null;
@@ -164,14 +166,15 @@ function render(n: number, numbers: Section[], dialect: SourceFormatDialect, m: 
         signed = n < 0 && !(numbers[at].when && !numbers[at].when!(0) && !numbers[at].when!(1));
     } else if (n < 0 && numbers.length > 1 && (dialect === "excel" || numbers[1].tokens.length)) { at = 1; signed = false; }
     else if (n === 0 && numbers.length > 2 && (dialect === "excel" || numbers[2].tokens.length)) at = 2;
-    const drawn = write(n, numbers[at], m);
+    let drawn = write(n, numbers[at], dialect, m);
+    // Rounded to nothing, .NET writes a zero: in the third section, or else the first, and with no sign.
+    if (drawn?.zero && dialect === "dotnet") drawn = write(0, numbers[numbers[2]?.tokens.length ? 2 : 0], dialect, m);
     if (!drawn) return null;
-    // Rounded to nothing, .NET takes the first section and no sign.
     const sign = signed && !(drawn.zero && dialect === "dotnet") ? m.minus : "";
     return (sign + drawn.text).replace(/\s+/g, " ").trim();
 }
 
-function write(n: number, section: Section, m: Marks): { text: string; zero: boolean } | null {
+function write(n: number, section: Section, dialect: SourceFormatDialect, m: Marks): { text: string; zero: boolean } | null {
     const { tokens } = section, isDigit = (t: Token) => t.t === "0" || t.t === "#" || t.t === "?";
     const points = tokens.filter(t => t.t === ".").length, exps = tokens.filter(t => t.t === "exp").length;
     if (points > 1 || exps > 1) return null;
@@ -179,6 +182,8 @@ function write(n: number, section: Section, m: Marks): { text: string; zero: boo
     const lastDigit = tokens.reduce((at, t, i) => (isDigit(t) ? i : at), -1), lastInt = tokens.reduce((at, t, i) => (i < end && isDigit(t) ? i : at), -1);
     const firstInt = tokens.findIndex((t, i) => i < end && isDigit(t));
     if (lastDigit < 0) return { text: m.digits(tokens.map(t => (t.t === "text" ? t.s : t.t === "%" ? "%" : t.t === "‰" ? "‰" : "")).join("")), zero: false };
+    // After the decimals a sheet's comma divides by a thousand, .NET's does nothing, and which of them a report follows isn't known here.
+    if (dialect === "dotnet" && dot >= 0 && tokens.some((t, i) => t.t === "," && i > dot)) return null;
     // A comma between digits groups them; one after the last of them, or before the point, divides by a thousand.
     let shift = 0, grouped = false;
     tokens.forEach((t, i) => {
