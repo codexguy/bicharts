@@ -26,6 +26,7 @@ const show = () => q(".lch-selcard-show-rows") as HTMLButtonElement | null;
 const panel = () => q(".lch-rows");
 const text = (cls: string) => q(`.lch-rows-${cls}`)!.textContent;
 const lines = () => Array.from(container.querySelectorAll<HTMLElement>(".lch-rows tbody tr"));
+const goto = (i: number) => lines()[i].querySelector<HTMLButtonElement>(".lch-rows-goto")!;
 const open = (idx: number[]) => { cards.onSelect(idx); show()!.click(); };
 const key = (el: Element, k: string) => el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
 const flush = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
@@ -122,29 +123,40 @@ describe("going to the rows", () => {
         const goTo = sheet("found"); open([1, 3]);
         expect(lines().map(l => l.firstElementChild!.textContent)).toEqual(["3", "5"]);
         vi.advanceTimersByTime(800);
-        lines()[1].click(); await flush();
+        goto(1).click(); await flush();
         q(".lch-rows-all")!.click(); await flush();
         expect(goTo.mock.calls).toEqual([[[3]], [[1, 3]]]);
     });
+    it("the way to one row is its number: a button that says where it goes, one Tab stop; the line itself is text", async () => {
+        const goTo = sheet("found"); open([1, 3]); vi.advanceTimersByTime(800);
+        expect(goto(0).getAttribute("aria-label")).toBe("Go to row 3 in the sheet");
+        expect([goto(0).tabIndex, goto(1).tabIndex]).toEqual([0, -1]);
+        lines()[0].click(); (lines()[0].lastElementChild as HTMLElement).click(); await flush();
+        expect(goTo).not.toHaveBeenCalled();
+    });
+    it("a line whose sheet row isn't known has nothing to press", () => {
+        mount({ goTo: async () => "found", place: r => (r === 3 ? null : r + 2) }); open([1, 3]);
+        expect(goto(0)).not.toBeNull(); expect(goto(1)).toBeNull();
+    });
     it("takes no press in the first moment", async () => {
         const goTo = sheet("found"); open([1]);
-        vi.advanceTimersByTime(300); lines()[0].click(); await flush();
+        vi.advanceTimersByTime(300); goto(0).click(); await flush();
         expect(goTo).not.toHaveBeenCalled();
     });
     it("says when the table changed, and stops offering", async () => {
         const goTo = sheet("changed"); open([1]);
-        vi.advanceTimersByTime(800); lines()[0].click(); await flush();
+        vi.advanceTimersByTime(800); goto(0).click(); await flush();
         expect(text("said")).toBe("The table has changed since this chart was drawn. Redraw the chart to go to the rows.");
         expect((q(".lch-rows-all") as HTMLButtonElement).disabled).toBe(true);
-        lines()[0].click(); await flush();
+        goto(0).click(); await flush();
         expect(goTo).toHaveBeenCalledTimes(1);
     });
     it("moves by arrow keys and goes on Enter", async () => {
         const goTo = sheet("found"); open([1, 3]);
         vi.advanceTimersByTime(800);
-        lines()[0].focus(); key(lines()[0], "ArrowDown");
-        expect(document.activeElement).toBe(lines()[1]);
-        key(lines()[1], "Enter"); await flush();
+        goto(0).focus(); key(goto(0), "ArrowDown");
+        expect(document.activeElement).toBe(goto(1));
+        goto(1).click(); await flush();
         expect(goTo.mock.calls).toEqual([[[3]]]);
     });
 });
@@ -216,8 +228,8 @@ describe("the one line for a host whose click filters the page", () => {
 });
 
 it("logs counts and cases only, never a value", async () => {
-    payload.rows[0][0] = "Secretville"; mount({ goTo: async () => "found" }); open([0]);
-    vi.advanceTimersByTime(800); lines()[0].click(); await flush();
+    payload.rows[0][0] = "Secretville"; mount({ goTo: async () => "found", place: r => r + 2 }); open([0]);
+    vi.advanceTimersByTime(800); goto(0).click(); await flush();
     expect(logs.map(l => l[0])).toEqual(["rows-panel", "rows-goto", "rows-panel"]);
     expect(JSON.stringify(logs)).not.toContain("Secretville");
 });

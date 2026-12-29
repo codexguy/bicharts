@@ -42,6 +42,8 @@ export const ROWS_PANEL_CLASS = "lch-rows";
 const SETTLE_MS = 700;
 /** Under this frame height, or with room for fewer rows than MIN_ROWS, the panel is the whole frame. */
 const SHORT_FRAME = 220, MAX_FRACTION = 0.6, SEEN_ROWS = 6, MIN_ROWS = 3;
+/** A line of text at the panel's own size, and the narrowest a text column is made before the table scrolls sideways instead. */
+const LINE = 1.35 * 12, MIN_TEXT = 64;
 
 /** A count as the reader groups it: "1,240". */
 export function rowsCount(n: number, culture?: string): string {
@@ -89,7 +91,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         const b = make("button", cls, text);
         b.type = "button";
         return style(b, { font: "inherit", color: "inherit", background: "transparent", border: line, borderRadius: "4px",
-                          minHeight: "24px", padding: "2px 8px", cursor: "pointer", flex: "none" }) as HTMLButtonElement;
+                          minWidth: "24px", minHeight: "24px", padding: "2px 8px", cursor: "pointer", flex: "none" }) as HTMLButtonElement;
     };
 
     // ---- heading: the mark's name as the card says it, and the full count ----
@@ -130,18 +132,19 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     };
 
     // ---- the table ----
+    let pad = 8;
     const table = make("table", "table");
     style(table, { borderCollapse: "separate", borderSpacing: "0", minWidth: "100%" });
     const cell = (tag: "th" | "td", text: string, numeric: boolean, first: boolean, header = false, oneLine = numeric) => {
-        const c = style(doc.createElement(tag), { padding: "3px 8px", textAlign: numeric ? "end" : "start", borderBottom: line, verticalAlign: "top",
+        const c = style(doc.createElement(tag), { padding: `3px ${pad}px`, textAlign: numeric ? "end" : "start", borderBottom: line, verticalAlign: "top",
                                                   fontWeight: header ? "600" : "400", background: colors.background,
                                                   whiteSpace: oneLine || header ? "nowrap" : "normal" });
         if (first) style(c, { position: "sticky", insetInlineStart: "0", zIndex: header ? "3" : "1" });
         if (header) style(c, { position: "sticky", top: "0", zIndex: first ? "3" : "2" });
         if (oneLine || header) c.textContent = text;
         else {
-            // Text gets a second line before it loses anything (trim, once it's laid out).
-            const s = style(doc.createElement("div"), { width: "max-content", maxWidth: "200px", overflowWrap: "break-word" });
+            // As wide as the frame has room for (fit), then a second line before it loses anything (trim).
+            const s = style(doc.createElement("div"), { width: "max-content", overflowWrap: "break-word" });
             s.textContent = text;
             c.append(s);
         }
@@ -158,10 +161,60 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     table.append(thead, tbody, tfoot);
     scroller.append(table);
 
+    /** How wide each text column is drawn, by its place in the line. Decided once, on the first lines. */
+    let widths: Map<number, number> | null = null;
+    /** The text columns share the width the rest leaves: each what it needs, and the longest give way first. Below MIN_TEXT they stop, and the table scrolls sideways. */
+    function fit(from: number): void {
+        const texts = (tr: HTMLTableRowElement) => Array.from(tr.cells).flatMap((c, i) => { const s = c.querySelector<HTMLElement>(":scope > div"); return s ? [[i, s] as const] : []; });
+        const rows = Array.from(tbody.rows).slice(from), room = scroller.clientWidth;
+        if (!widths) {
+            const need = new Map<number, number>();
+            for (const tr of rows) for (const [i, s] of texts(tr)) need.set(i, Math.max(need.get(i) ?? 0, Math.ceil(s.getBoundingClientRect().width)));
+            if (!need.size || !room) return;
+            const sum = (w: number[]) => w.reduce((a, b) => a + b, 0);
+            // The table's own width, not the frame's it is stretched to.
+            table.style.minWidth = "0";
+            const rest = () => room - (table.offsetWidth - sum([...need.values()]));
+            // A little too wide even with the text at its narrowest: closer columns, before a sideways scroll.
+            if (rest() < sum([...need.values()].map(w => Math.min(w, MIN_TEXT)))) {
+                pad = 5;
+                for (const tr of Array.from(table.rows)) for (const c of Array.from(tr.cells)) style(c, { paddingInline: `${pad}px` });
+            }
+            let share = rest();
+            table.style.minWidth = "100%";
+            // A column under a long name is as wide as the name, whatever its text needs.
+            const heads = Array.from(hr.children) as HTMLElement[];
+            const pending = [...need].sort((a, b) => a[1] - b[1]);
+            widths = new Map();
+            pending.forEach(([i, w], k) => {
+                const width = Math.max(MIN_TEXT, Math.min(w, Math.floor(share / (pending.length - k))));
+                widths!.set(i, width);
+                share -= Math.max(width, heads[i] ? textWidth(heads[i]) : 0);
+            });
+        }
+        for (const tr of rows) for (const [i, s] of texts(tr)) { const w = widths.get(i); if (w) s.style.maxWidth = `${w}px`; }
+    }
+    /** The width of a heading's own words. */
+    function textWidth(th: HTMLElement): number {
+        try { const r = doc.createRange(); r.selectNodeContents(th); return Math.ceil(r.getBoundingClientRect().width); } catch { return 0; }
+    }
+    /** When more lines follow, the last one in view is cut through its letters: a line that ends just at the edge reads as the end of the list. */
+    function cut(): void {
+        style(status, { paddingBottom: "4px" });
+        const view = scroller.clientHeight;
+        if (!view || scroller.scrollHeight <= view + 1) return;
+        let at = thead.offsetHeight, best = 0;
+        for (const tr of Array.from(tbody.rows)) {
+            const h = tr.offsetHeight;
+            for (const y of h >= 2 * LINE ? [at + LINE * 0.7, at + LINE * 1.7] : [at + h / 2]) if (y <= view) best = y;
+            if ((at += h) > view) break;
+        }
+        if (best) style(status, { paddingBottom: `${4 + Math.floor(view - best)}px` });
+    }
     /** Text over two lines ends after a whole word, and the whole of it comes up on hover. */
     function trim(from: number): void {
         for (const tr of Array.from(tbody.rows).slice(from)) for (const s of Array.from(tr.querySelectorAll<HTMLElement>("td > div"))) {
-            const most = 2 * 1.35 * 12 + 2, text = s.textContent ?? "";
+            const most = 2 * LINE + 2, text = s.textContent ?? "";
             if (s.offsetHeight <= most) continue;
             const words = text.split(/(?<=\s)/);
             let lo = 0, hi = words.length;
@@ -202,16 +255,26 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     function addRows(from: number, to: number): void {
         for (let i = from; i < to; i++) {
             const row = list.rows[i], tr = doc.createElement("tr");
-            if (placed) { const p = place(row); tr.append(cell("td", p == null ? "" : String(p), true, true)); }
-            list.columns.forEach((c, j) => tr.append(cell("td", list.text(row, c), c.numeric, !placed && j === 0, false, c.numeric || c.date)));
-            if (sheet) {
-                tr.tabIndex = i === 0 ? 0 : -1;
-                tr.style.cursor = "pointer";
-                tr.addEventListener("click", () => void go([row], "one"));
+            if (placed) {
+                // The row's number is the way to it, and looks like one without a pointer over it. The rest of the line is text to read and copy.
+                const p = place(row), td = style(cell("td", "", true, true), { padding: `0 ${pad}px` });
+                if (p != null) {
+                    const b = make("button", "goto", String(p));
+                    style(b, { font: "inherit", color: "inherit", background: "transparent", border: "none", padding: "0 2px",
+                        minWidth: "24px", minHeight: "24px", textAlign: "end", textDecoration: "underline", cursor: "pointer" });
+                    b.type = "button";
+                    b.setAttribute("aria-label", T("rows.goto", "Go to row {n} in the sheet", { n: String(p) }));
+                    b.tabIndex = i === 0 ? 0 : -1;
+                    b.addEventListener("click", () => void go([row], "one"));
+                    td.append(b);
+                }
+                tr.append(td);
             }
+            list.columns.forEach((c, j) => tr.append(cell("td", list.text(row, c), c.numeric, !placed && j === 0, false, c.numeric || c.date)));
             tbody.append(tr);
         }
     }
+    const gotos = () => Array.from(tbody.querySelectorAll<HTMLButtonElement>(`.${ROWS_PANEL_CLASS}-goto`));
     function say(): void {
         const cases = rowsCases(facts, { rows: total, drawn, changed });
         // Plain description has no sign. What a reader could go wrong without has one: the list lacks rows, or can't lead back to them.
@@ -228,7 +291,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         status.append(said);
         status.style.background = caution ? "color-mix(in srgb, #d97706 14%, transparent)" : "";
         if (all) { all.disabled = changed; all.style.opacity = changed ? "0.5" : ""; all.hidden = tooMany; }
-        for (const tr of Array.from(tbody.rows)) if (sheet) tr.style.cursor = changed ? "default" : "pointer";
+        for (const b of gotos()) { b.disabled = changed; style(b, { textDecoration: changed ? "none" : "underline", cursor: changed ? "default" : "pointer" }); }
         tfoot.replaceChildren();
         if (showsTotals(list, cases)) {
             const tr = doc.createElement("tr");
@@ -255,14 +318,16 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
                 drawn += step;
                 addRows(from, drawn);
                 say();
+                fit(from);
                 trim(from);
                 hold();
+                cut();
                 scroller.scrollTop = top;
                 (foot.querySelector("button") ?? title).focus({ preventScroll: true });
             });
             foot.append(more);
         } else if (drawn < total && sheet) foot.append(T("rows.rest", "The rest are in the sheet."));
-        if (tooMany) foot.append(T("rows.too_many", "This Excel can't select separate rows together. Press a row to go to it."));
+        if (tooMany) foot.append(T("rows.too_many", "This Excel can't select separate rows together. Press a row number to go to it."));
         foot.style.display = foot.childNodes.length ? "flex" : "none";
         log("rows-panel", { rows: total, drawn, cases: cases.join(",") });
     }
@@ -279,16 +344,17 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     el.addEventListener("keydown", e => {
         e.stopPropagation();
         if (e.key === "Escape") { e.preventDefault(); close(); return; }
-        const rows = Array.from(tbody.rows), at = rows.indexOf(doc.activeElement as HTMLTableRowElement);
+        // One stop for the Tab key; the arrows go from number to number.
+        const to = gotos(), at = to.indexOf(doc.activeElement as HTMLButtonElement);
         if (at < 0) return;
-        if (e.key === "Enter") { e.preventDefault(); void go([list.rows[at]], "one"); }
-        const next = e.key === "ArrowDown" ? rows[at + 1] : e.key === "ArrowUp" ? rows[at - 1] : undefined;
-        if (next) { e.preventDefault(); rows[at].tabIndex = -1; next.tabIndex = 0; next.focus(); }
+        const next = e.key === "ArrowDown" ? to[at + 1] : e.key === "ArrowUp" ? to[at - 1] : undefined;
+        if (next) { e.preventDefault(); to[at].tabIndex = -1; next.tabIndex = 0; next.focus(); }
     });
 
     addRows(0, drawn);
     say();
     container.append(el);
+    fit(0);
     trim(0);
     hold();
 
@@ -305,6 +371,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     if (whole) style(el, { top: "0", borderTop: "none" });
     else if (rowH > 0) el.style.height = `${Math.min(cap, fixed + heightOf(SEEN_ROWS) + 2)}px`;
     el.dataset.size = whole ? "whole" : "docked";
+    cut();
     title.focus({ preventScroll: true });
     return { el, close };
 }
