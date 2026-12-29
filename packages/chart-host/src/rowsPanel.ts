@@ -170,7 +170,8 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
                                                   fontWeight: header ? "600" : "400", background: colors.background,
                                                   whiteSpace: oneLine || header ? "nowrap" : "normal" });
         if (first) style(c, { position: "sticky", [side]: "0", zIndex: header ? "3" : "1" });
-        if (header) style(c, { position: "sticky", top: "0", zIndex: first ? "3" : "2" });
+        // Two pixels past the edge: on a page drawn at 103% the edge falls between two pixels, and a row on its way out would show there.
+        if (header) style(c, { position: "sticky", top: "-2px", paddingTop: "5px", zIndex: first ? "3" : "2" });
         // The table's own words read in their own direction, the cut's "…" at their own end; the column still lines up with the panel.
         const own = (e: HTMLElement) => { if (!numeric) { e.dir = "auto"; if (rtl) e.style.textAlign = "right"; } return e; };
         if (header) own(c);

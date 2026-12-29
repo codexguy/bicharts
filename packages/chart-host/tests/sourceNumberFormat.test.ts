@@ -38,6 +38,7 @@ describe("a number as its source shows it", () => {
     it("a report: a number that rounds to nothing is a zero, in the zero section or the first, and has no sign", () => {
         expect([net(-0.001, "$0.00;($0.00)"), net(-0.001, "$0.00;($0.00);none"), net(0.001, "$0.00;($0.00);none"), net(-0.001, "$0.00;($0.00);"), net(-0.01, "$0.00;($0.00)")])
             .toEqual(["$0.00", "none", "none", "$0.00", "($0.01)"]);
+        expect([net(-0.4, "0;;zero"), net(-0.4, "#,0;;\\-"), net(-3, "0;;zero")]).toEqual(["zero", "-", "-3"]);
         expect(x(-0.001, "$0.00;($0.00)")).toBe("($0.00)");
     });
     it("a report: a comma after the decimals and a bracket are left alone, for they may not mean what a sheet means", () => {

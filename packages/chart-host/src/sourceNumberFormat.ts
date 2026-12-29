@@ -6,7 +6,7 @@
 // caller then says the number its own way, which is right, where half a format would print another number.
 
 import { chartNumberCulture } from "./numberCulture";
-import { formatSourceDate, isExcelDateFormat, type SourceFormatDialect } from "./sourceDateFormat";
+import { formatSourceDate, isExcelDateFormat, type SourceFormatDialect, type SourceFormats } from "./sourceDateFormat";
 
 export interface SourceNumberOptions {
     format?: string | null;
@@ -39,6 +39,36 @@ export function formatSourceNumber(n: number, opts: SourceNumberOptions = {}): s
         if (sections.some(s => !s)) return null;
         return render(n, sections as Section[], dialect, marks);
     } catch { return null; }
+}
+
+// ---- one format for a cell, and for a figure made of many ----
+
+export interface NumberFormatOf { format: string | null | undefined; dialect: SourceFormatDialect }
+
+/** The format of one number: its cell's, else its column's, else the one the column itself brings, written as a report's model writes it. */
+export function numberFormatOf(row: number, column: any, formats: SourceFormats | null | undefined): NumberFormatOf {
+    const name = String(column?.name ?? ""), format = formats?.ofCell?.(row, name) ?? formats?.byColumn?.[name];
+    return format ? { format, dialect: formats!.dialect } : { format: column?.modelFormat as string | undefined, dialect: "dotnet" };
+}
+
+/** The calculations whose result is still an amount of the same kind as the cells. */
+const KEEPS_UNIT = new Set(["sum", "average", "min", "max", "median"]);
+
+/** A figure made of the numbers in `rows`, written as they are; null when nothing says how: a count has no unit, nor has the sum of cells of
+ *  different kinds, nor has a sum of dates. */
+export function formatSourceFigure(value: number, aggregation: string, rows: readonly number[], data: readonly any[][], at: number, column: any,
+                                   formats: SourceFormats | null | undefined, culture?: string): string | null {
+    if (!KEEPS_UNIT.has(aggregation)) return null;
+    let one: NumberFormatOf | null = null;
+    for (const r of rows) {
+        if (typeof data[r]?.[at] !== "number") continue;
+        const f = numberFormatOf(r, column, formats);
+        if (one && (one.dialect !== f.dialect || (one.format ?? "") !== (f.format ?? ""))) return null;
+        one = f;
+    }
+    const format = one?.format?.trim();
+    if (!format || /^general$/i.test(format) || (one!.dialect === "excel" && aggregation === "sum" && isExcelDateFormat(format))) return null;
+    return formatSourceNumber(value, { ...one!, culture }) || null;
 }
 
 // ---- the reader's separators ----
@@ -168,9 +198,9 @@ function render(n: number, numbers: Section[], dialect: SourceFormatDialect, m: 
     else if (n === 0 && numbers.length > 2 && (dialect === "excel" || numbers[2].tokens.length)) at = 2;
     let drawn = write(n, numbers[at], dialect, m);
     // Rounded to nothing, .NET writes a zero: in the third section, or else the first, and with no sign.
-    if (drawn?.zero && dialect === "dotnet") drawn = write(0, numbers[numbers[2]?.tokens.length ? 2 : 0], dialect, m);
+    if (drawn?.zero && dialect === "dotnet") { signed = false; drawn = write(0, numbers[numbers[2]?.tokens.length ? 2 : 0], dialect, m); }
     if (!drawn) return null;
-    const sign = signed && !(drawn.zero && dialect === "dotnet") ? m.minus : "";
+    const sign = signed ? m.minus : "";
     return (sign + drawn.text).replace(/\s+/g, " ").trim();
 }
 

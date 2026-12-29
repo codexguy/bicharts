@@ -35,6 +35,7 @@ import {
 // header's own job is to say what was clicked "in their own data's words"; that string is the
 // machine's. See sourceDateFormat.ts for why the SOURCE's format is what gets matched.
 import { formatSourceDate, type SourceFormats } from "./sourceDateFormat";
+import { formatSourceFigure } from "./sourceNumberFormat";
 // The card's words in the reader's language when the host passes a text source; English, as before, when it does not.
 import { hostText, isLocalized, type StringSource } from "./hostText";
 // Its numbers in Latin digits for a right-to-left reader, as the chart's own (numberCulture.ts); its words stay in the
@@ -446,7 +447,9 @@ export function computeSelectionCard(
             column: String(col?.name ?? ""),
             label: measureLineLabel(colAgg, String(col?.name ?? ""), opts.strings),
             value,
-            valueText: value == null ? "—" : fmtNumber(value, opts.cultureCode),
+            // A percent or an amount of money reads as its cells do; only a number whose source states no format is written the card's own way.
+            valueText: value == null ? "—"
+                : formatSourceFigure(value, colAgg, positions, rows, c, col, opts.sourceFormats, opts.cultureCode) ?? fmtNumber(value, opts.cultureCode),
             sharePct,
             shareText: sharePct == null ? "" : shareText(sharePct, opts.strings),
             aggregation: colAgg,

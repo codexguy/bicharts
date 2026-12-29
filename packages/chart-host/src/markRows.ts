@@ -9,7 +9,7 @@
 import type { RenderPayload } from "./payload";
 import { computeSelectionCard, isMeasureColumn, type SelectionCardOptions } from "./selectionCard";
 import { formatSourceDate } from "./sourceDateFormat";
-import { formatSourceNumber } from "./sourceNumberFormat";
+import { formatSourceFigure, formatSourceNumber, numberFormatOf } from "./sourceNumberFormat";
 import { chartNumberCulture } from "./numberCulture";
 import { hostText } from "./hostText";
 import { REGION_JOIN_COLUMN } from "./selectionMarker";
@@ -66,9 +66,6 @@ export interface MarkRows {
 export const ROWS_STEP = 50;
 export const ROWS_MAX = 500;
 
-/** The calculations whose result is still an amount of the same kind as the cells. */
-const KEEPS_UNIT = new Set(["sum", "average", "min", "max", "median"]);
-
 const isPlumbing = (name: unknown) => String(name ?? "").startsWith("__");
 
 /** The positions of the rows a selection names, each once and in the source's order. */
@@ -122,27 +119,14 @@ export function markRows(payload: RenderPayload | null | undefined, rowIdxs: rea
     }));
 
     const grouped = numberFormat(opts.cultureCode, true), plain = numberFormat(opts.cultureCode, false);
-    // A column can bring its own format, written as a report's model writes it.
-    const formatOf = (row: number, name: string, col: any) => {
-        const f = opts.sourceFormats, format = f?.ofCell?.(row, name) ?? f?.byColumn?.[name];
-        return format ? { format, dialect: f!.dialect } : { format: col?.modelFormat as string | undefined, dialect: "dotnet" as const };
-    };
 
-    // The card's figures, written as the cells above them are, and never shortened. A count has no unit; nor has the sum of a column whose
-    // listed cells are of different kinds.
+    // The card's figures, written as the cells above them are, and never shortened.
     const totals = new Map<string, RowsTotal>();
     const card = computeSelectionCard(payload, rowIdxs as number[], { ...opts, maxMeasures: all.length });
     for (const l of card?.lines ?? []) {
         if (l.value == null) continue;
-        const at = all.findIndex(c => c?.name === l.column), kinds = new Map<string, ReturnType<typeof formatOf>>();
-        if (KEEPS_UNIT.has(l.aggregation)) for (const r of rows) {
-            if (typeof data[r]?.[at] !== "number") continue;
-            const f = formatOf(r, l.column, all[at]);
-            kinds.set(`${f.dialect}:${f.format ?? ""}`, f);
-        }
-        const one = kinds.size === 1 ? [...kinds.values()][0] : null;
-        const shown = one && !/^\s*general\s*$/i.test(one.format ?? "") ? formatSourceNumber(l.value, { ...one, culture: opts.cultureCode }) : null;
-        totals.set(l.column, { label: l.label, text: shown || grouped(l.value) });
+        const at = all.findIndex(c => c?.name === l.column);
+        totals.set(l.column, { label: l.label, text: formatSourceFigure(l.value, l.aggregation, rows, data, at, all[at], opts.sourceFormats, opts.cultureCode) ?? grouped(l.value) });
     }
 
     const text = (row: number, column: RowsColumn): string => {
@@ -154,7 +138,7 @@ export function markRows(payload: RenderPayload | null | undefined, rowIdxs: rea
             if (shown) return shown;
         }
         if (typeof raw === "number" && Number.isFinite(raw)) {
-            const shown = formatSourceNumber(raw, { ...formatOf(row, column.name, col), culture: opts.cultureCode });
+            const shown = formatSourceNumber(raw, { ...numberFormatOf(row, col, opts.sourceFormats), culture: opts.cultureCode });
             // A year or an id is a number nobody groups; an amount is.
             return shown ?? (isAmount(col) ? grouped : plain)(raw);
         }
