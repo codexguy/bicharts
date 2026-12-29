@@ -39,6 +39,12 @@ describe("clearSpot", () => {
         const over = clearSpot({ x: 250, y: 190 }, s);
         expect(hits(over, [box(297, 197, 6, 6)])).toBe(0);
     });
+    it("hides texts rather than the clicked mark when it can't keep clear of both", () => {
+        // A tile 60 high: the only places off the mark lie over three texts.
+        const mark = box(290, 20, 14, 14), texts = [box(10, 4, 60, 52), box(74, 4, 60, 52), box(138, 4, 60, 52)];
+        const s: Surroundings = { frame: { w: 312, h: 60 }, size: SIZE, at: { x: 297, y: 27 }, picked: [mark], texts: [...texts, box(202, 4, 60, 52)], tips: [], others: [] };
+        expect(hits(clearSpot({ x: 142, y: 24 }, s), [mark])).toBe(0);
+    });
     it("covers least when nothing is free, and never leaves a frame too small for it", () => {
         const wall: Surroundings = { frame: { w: 300, h: 100 }, size: SIZE, at: { x: 150, y: 50 }, picked: [box(140, 40, 20, 20)], texts: [box(0, 0, 300, 100)], tips: [], others: [] };
         const p = clearSpot({ x: 130, y: 62 }, wall);

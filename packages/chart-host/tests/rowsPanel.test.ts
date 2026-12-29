@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createSelectionCards, type SelectionCards, type SelectionCardsDeps, type RowSource, type GoToRows } from "../src/card";
-import { CONTAINER_SLOT_GEO } from "../src/contract";
+import { CONTAINER_SLOT_CLICKED_MARKS, CONTAINER_SLOT_GEO } from "../src/contract";
 import { chartHostStrings } from "../src/strings";
 
 const whole = { marksNameAll: true, grain: "row", complete: true, filteredOut: 0 } as const;
@@ -421,6 +421,39 @@ it("doesn't call rows marks when there are too many names to give", () => {
     mount({}); open([0, 1, 2, 3, 4]);
     expect(text("title")).toBe("5 rows");
     expect(text("said")).toBe("All 5 rows behind these marks.");
+});
+
+it("one clicked mark without a name of its own is still one mark", () => {
+    payload.rows.forEach((r: any, i: number) => { r[0] = `City ${i}`; });
+    mount({});
+    (container as any)[CONTAINER_SLOT_CLICKED_MARKS] = { keys: ["other"], selection: [0, 1, 2, 3, 4] };
+    open([0, 1, 2, 3, 4]);
+    expect(text("title")).toBe("5 rows");
+    expect(text("said")).toBe("All 5 rows behind this mark.");
+    (container as any)[CONTAINER_SLOT_CLICKED_MARKS] = null;
+});
+
+it("in a right-to-left list the headings hold on to the same side as their columns, whatever language a name is in", () => {
+    mount({ ...withSheet, place: r => r + 2 }, { cultureCode: "ar", strings: chartHostStrings("ar") }); open([0, 1]);
+    const first = [q(".lch-rows th")!, q(".lch-rows td")!];
+    expect(first.map(e => [e.style.position, e.style.right, e.style.left])).toEqual([["sticky", "0px", ""], ["sticky", "0px", ""]]);
+});
+
+it("covers a number the edge cuts, fades a text, at either end, and rests on whole columns", () => {
+    // Row numbers stay (0-40); then City 40-120, Revenue 120-220, in a view of 200.
+    mount({ ...withSheet, place: r => r + 2 }); open([0, 1]);
+    const scroller = q(".lch-rows-scroll")!, ths = Array.from(container.querySelectorAll<HTMLElement>(".lch-rows th"));
+    const at = (e: HTMLElement, left: number, right: number) => { e.getBoundingClientRect = () => ({ left, right, top: 0, bottom: 100, width: right - left, height: 100 }) as DOMRect; };
+    for (const [k, v] of [["clientWidth", 200], ["scrollWidth", 220]] as const) Object.defineProperty(scroller, k, { value: v, configurable: true });
+    at(scroller, 0, 200);
+    const scrolled = (x: number) => { at(ths[0], 0, 40); at(ths[1], 40 - x, 120 - x); at(ths[2], 120 - x, 220 - x); scroller.dispatchEvent(new Event("scroll")); };
+    const end = q(".lch-rows-cut-end")!, start = q(".lch-rows-cut-start")!;
+    scrolled(0);
+    expect([end.style.display, end.dataset.cut, end.textContent, end.style.left, end.style.width]).toEqual(["block", "covered", "…", "120px", "80px"]);
+    expect(start.style.display).toBe("none");
+    scrolled(20);
+    expect(end.style.display).toBe("none");
+    expect([start.style.display, start.dataset.cut, start.textContent]).toEqual(["block", "faded", ""]);
 });
 
 it("takes the whole frame when it would lie over the mark that was picked", () => {

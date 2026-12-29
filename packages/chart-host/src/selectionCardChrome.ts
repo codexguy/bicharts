@@ -473,7 +473,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         try {
             const list = markRows(deps.getPayload(), rowIdxs, cardOptions());
             if (!list) return;
-            const open = openRowsPanel({ container, source: deps.rows!, strings: deps.strings, cultureCode: deps.cultureCode, log, hides: top => under(rowIdxs, top) }, list, name, marks, () => {
+            const open = openRowsPanel({ container, source: deps.rows!, strings: deps.strings, cultureCode: deps.cultureCode, log, one: pressedOne(rowIdxs), hides: top => under(rowIdxs, top) }, list, name, marks, () => {
                 panel = null;
                 from.style.visibility = "visible";
                 if (from.isConnected) opener.focus({ preventScroll: true });

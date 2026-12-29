@@ -21,6 +21,8 @@ export interface Surroundings {
 const GAP = 12, EDGE = 6, CLEAR = 4, SPAN = 0.25, STEP = 24;
 /** A place over the picked mark, a text or a hover box is taken only when every place is. */
 const NEVER = 4000;
+/** Where every place covers something, the clicked mark is the last to be hidden: it weighs more than a few texts together. */
+const PICKED = 10;
 
 const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 const grown = (b: Box, by: number): Box => ({ left: b.left - by, top: b.top - by, right: b.right + by, bottom: b.bottom + by });
@@ -31,10 +33,12 @@ export function clearSpot(first: { x: number; y: number }, s: Surroundings): { x
     const { frame, size, at } = s, press: Box = { left: at.x, top: at.y, right: at.x, bottom: at.y };
     const spans = (b: Box) => (b.right - b.left) * (b.bottom - b.top) > SPAN * frame.w * frame.h;
     const small = s.picked.filter(b => !spans(b)), others = s.others.filter(b => !spans(b));
-    const keep = [...(small.length ? small : [press]).map(b => grown(b, CLEAR)), ...s.texts.map(b => grown(b, 2)), ...s.tips.map(b => grown(b, CLEAR))];
+    const mark = (small.length ? small : [press]).map(b => grown(b, CLEAR));
+    const keep = [...s.texts.map(b => grown(b, 2)), ...s.tips.map(b => grown(b, CLEAR))];
     const near = small.length ? small : [press];
     const boxAt = (x: number, y: number): Box => ({ left: x, top: y, right: x + size.w, bottom: y + size.h });
-    const covers = (b: Box) => keep.reduce((sum, k) => { const o = overlap(b, k); return o > 0 ? sum + NEVER + o : sum; }, 0) + 0.5 * others.reduce((sum, k) => sum + overlap(b, k), 0);
+    const hidden = (b: Box, ks: Box[], weight: number) => ks.reduce((sum, k) => { const o = overlap(b, k); return o > 0 ? sum + weight * NEVER + o : sum; }, 0);
+    const covers = (b: Box) => hidden(b, mark, PICKED) + hidden(b, keep, 1) + 0.5 * others.reduce((sum, k) => sum + overlap(b, k), 0);
     const maxX = frame.w - size.w - EDGE, maxY = frame.h - size.h - EDGE;
     const start = covers(boxAt(first.x, first.y));
     if (!start || maxX < EDGE || maxY < EDGE) return first;

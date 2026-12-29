@@ -24,6 +24,8 @@ export interface RowFacts {
     sourceRows?: number;
     /** Rows the reader's own filter or hidden rows kept out; 0 when the host knows of none. */
     filteredOut?: number;
+    /** True when the host knows that a filter is on but not how many rows it keeps out. */
+    filtered?: boolean;
     /** True when the chart's type is reviewed: its marks name every row they are drawn from. Without it no list is offered.
      *  A chart's code can be older than the review, so the drawn marks must bear it out as well (marksCover, selectionCardChrome.ts). */
     marksNameAll?: boolean;
@@ -181,7 +183,7 @@ export function rowsCases(facts: RowFacts | null | undefined, state: { rows: num
     if (state.changed) out.push("changed");
     if (f.complete === false) out.push("partial");
     if (f.grain === "group") out.push("grouped");
-    if ((f.filteredOut ?? 0) > 0) out.push("filtered");
+    if ((f.filteredOut ?? 0) > 0 || f.filtered === true) out.push("filtered");
     if (f.columnsWithheld) out.push("columns");
     if (state.drawn < state.rows) out.push("window");
     if (out.length) return out;

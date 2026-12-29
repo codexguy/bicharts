@@ -37,6 +37,8 @@ export interface RowsPanelDeps {
     strings?: StringSource | null;
     cultureCode?: string;
     log?: (tag: string, detail?: unknown) => void;
+    /** The pick is known to be one mark, named or not. */
+    one?: boolean;
     /** Whether a panel whose top edge is at this page height would hide the picked marks: then it takes the whole frame. */
     hides?: (top: number) => boolean;
 }
@@ -137,6 +139,8 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     const foot = style(make("div", "foot"), { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 8px", padding: "4px 8px" });
     el.append(head, status, scroller, foot);
 
+    // Without a name the pick may be a lasso's: "these marks", unless it is known to be one.
+    const several = marks > 1 || (!name && !deps.one);
     const sentence = (c: RowsCase): string => {
         switch (c) {
             case "changed": return T("rows.case.changed", "The table has changed since this chart was drawn. Redraw the chart to go to the rows.");
@@ -147,23 +151,25 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
             case "filtered": return T("rows.case.filtered", "A filter is on. Rows it hides aren't in the chart or in this list.");
             case "columns": return T("rows.case.columns", "Only the columns sent to the chart are listed.");
             case "window": return lines ? T("rows.case.window.lines", "Showing {drawn} of {all} lines.", { drawn: N(drawn), all: N(total) }, total) : T("rows.case.window", "Showing {drawn} of {all} rows.", { drawn: N(drawn), all: N(total) }, total);
-            case "all": return marks > 1 || !name
+            case "all": return several
                 ? T("rows.case.all.marks", { one: "The only row behind these marks.", other: "All {n} rows behind these marks." }, { n: N(total) }, total)
                 : T("rows.case.all", { one: "The only row behind this mark.", other: "All {n} rows behind this mark." }, { n: N(total) }, total);
-            default: return marks > 1 || !name ? T("rows.case.unknown.marks", { one: "The only row the chart has for these marks.", other: "All {n} rows the chart has for these marks." }, { n: N(total) }, total)
+            default: return several ? T("rows.case.unknown.marks", { one: "The only row the chart has for these marks.", other: "All {n} rows the chart has for these marks." }, { n: N(total) }, total)
                 : T("rows.case.unknown", { one: "The only row the chart has for this mark.", other: "All {n} rows the chart has for this mark." }, { n: N(total) }, total);
         }
     };
 
     // ---- the table ----
     let pad = 8;
+    // The side the held columns stand on. By name, not "inline-start": a heading takes the direction of its own words, and would hold on to the other side.
+    const side = rtl ? "right" : "left";
     const table = make("table", "table");
     style(table, { borderCollapse: "separate", borderSpacing: "0", minWidth: "100%" });
     const cell = (tag: "th" | "td", text: string, numeric: boolean, first: boolean, header = false, oneLine = numeric) => {
         const c = style(doc.createElement(tag), { padding: `3px ${pad}px`, textAlign: numeric ? "end" : "start", borderBottom: line, verticalAlign: "top",
                                                   fontWeight: header ? "600" : "400", background: colors.background,
                                                   whiteSpace: oneLine || header ? "nowrap" : "normal" });
-        if (first) style(c, { position: "sticky", insetInlineStart: "0", zIndex: header ? "3" : "1" });
+        if (first) style(c, { position: "sticky", [side]: "0", zIndex: header ? "3" : "1" });
         if (header) style(c, { position: "sticky", top: "0", zIndex: first ? "3" : "2" });
         // The table's own words read in their own direction, the cut's "…" at their own end; the column still lines up with the panel.
         const own = (e: HTMLElement) => { if (!numeric) { e.dir = "auto"; if (rtl) e.style.textAlign = "right"; } return e; };
@@ -262,16 +268,61 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
             s.title = text;
         }
     }
+    /** How many columns stay in view on a sideways scroll. */
+    let held = 1;
     /** The row number and the name stay in view on a sideways scroll, while they leave the rest most of the width. */
     function hold(): void {
         if (!placed) return;
         const w = (hr.children[0] as HTMLElement).offsetWidth, n = (hr.children[1] as HTMLElement | undefined)?.offsetWidth ?? 0;
         const on = w > 0 && w + n <= container.clientWidth * 0.5;
+        held = on ? 2 : 1;
         for (const tr of Array.from(table.rows)) {
             const c = tr.children[1] as HTMLElement | undefined;
-            if (c) style(c, on ? { position: "sticky", insetInlineStart: `${w}px`, zIndex: tr === hr ? "3" : "1" } : { insetInlineStart: "auto" });
+            if (c) style(c, on ? { position: "sticky", [side]: `${w}px`, zIndex: tr === hr ? "3" : "1" } : { [side]: "auto" });
         }
     }
+
+    // ---- a column the edge cuts ----
+    // Half a number reads as another number. So a number or a date that isn't whole in view is covered, with "…" in its heading; a text fades out.
+    // One cover at each end: on the way from one column to the next, and at the far end of the scroll, the first free column is cut as well.
+    const covers = [false, true].map(end => {
+        const c = style(make("div", end ? "cut-end" : "cut-start"), { position: "absolute", display: "none", boxSizing: "border-box", overflow: "hidden", zIndex: "4",
+            pointerEvents: "none", whiteSpace: "nowrap", fontWeight: "600", padding: "3px 4px", textAlign: end ? "start" : "end" });
+        c.setAttribute("aria-hidden", "true");
+        el.append(c);
+        return c;
+    });
+    /** At rest the first free column starts beside the ones that stay. */
+    function snap(): void {
+        const heads = Array.from(hr.children) as HTMLElement[];
+        const stay = heads.slice(0, held).reduce((w, h) => w + h.offsetWidth, 0), wide = scroller.scrollWidth > scroller.clientWidth + 1;
+        scroller.style.setProperty("scroll-snap-type", wide ? "x mandatory" : "none");
+        scroller.style.setProperty("scroll-padding-inline-start", `${stay}px`);
+        heads.forEach((h, i) => h.style.setProperty("scroll-snap-align", wide && i >= held ? "none start" : "none"));
+        cover();
+    }
+    function cover(): void {
+        const heads = Array.from(hr.children) as HTMLElement[], frame = el.getBoundingClientRect(), sc = scroller.getBoundingClientRect();
+        const wide = scroller.scrollWidth > scroller.clientWidth + 1;
+        const inner = { left: sc.left + scroller.clientLeft, right: sc.left + scroller.clientLeft + scroller.clientWidth };
+        const last = heads[Math.min(held, heads.length) - 1]?.getBoundingClientRect();
+        const from = rtl ? inner.left : last?.right ?? inner.left, to = rtl ? last?.left ?? inner.right : inner.right;
+        const free = heads.slice(held).map((h, i) => ({ box: h.getBoundingClientRect(), column: list.columns[i + held - (placed ? 1 : 0)] }));
+        covers.forEach((c, end) => {
+            const atRight = (end === 1) !== rtl;
+            const f = !wide ? undefined : free.find(x => atRight ? x.box.left < to - 1 && x.box.right > to + 1 : x.box.left < from - 1 && x.box.right > from + 1);
+            // A column wider than the room is whole nowhere: it is shown as far as it goes, and fades.
+            const solid = !!f && f.box.width <= to - from + 1 && (f.column.numeric || f.column.date);
+            if (!f) { c.style.display = "none"; return; }
+            const left = atRight ? Math.max(f.box.left, from) : from, right = atRight ? to : Math.min(f.box.right, to), width = solid ? right - left : Math.min(right - left, 28);
+            style(c, { display: "block", top: `${sc.top - frame.top}px`, height: `${scroller.clientHeight}px`, width: `${width}px`,
+                left: `${(atRight ? right - width : left) - frame.left}px`,
+                background: solid ? colors.background : `linear-gradient(to ${atRight ? "right" : "left"}, transparent, ${colors.background})` });
+            c.textContent = solid && width >= 16 ? "…" : "";
+            c.dataset.cut = solid ? "covered" : "faded";
+        });
+    }
+    scroller.addEventListener("scroll", cover, { passive: true });
 
     const settled = () => Date.now() - openedAt >= SETTLE_MS;
     async function go(rows: number[], what: string): Promise<void> {
@@ -355,6 +406,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
                 trim(from);
                 hold();
                 cut();
+                snap();
                 scroller.scrollTop = top;
                 (foot.querySelector("button") ?? title).focus({ preventScroll: true });
             });
@@ -405,6 +457,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     if (whole) style(el, { top: "0", height: "auto", borderTop: "none" });
     el.dataset.size = whole ? "whole" : "docked";
     cut();
+    snap();
     title.focus({ preventScroll: true });
     return { el, close };
 }

@@ -49,6 +49,10 @@ describe("what is said about the list", () => {
         expect(rowsCases({ ...whole, complete: false }, state)).toEqual(["partial"]);
         expect(rowsCases({ grain: "group", complete: false, filteredOut: 3, columnsWithheld: true }, { rows: 90, drawn: 50, changed: true }))
             .toEqual(["changed", "partial", "grouped", "filtered", "columns", "window"]);
+        // A report says that a filter is on, never how many rows it hides.
+        expect(rowsCases({ grain: "group", complete: true, filtered: true }, state)).toEqual(["grouped", "filtered"]);
+        expect(rowsCases({ ...whole, filtered: true }, state)).toEqual(["filtered"]);
+        expect(rowsCases({ ...whole, filtered: false }, state)).toEqual(["all"]);
         expect(rowsCases(whole, { rows: 90, drawn: 50 })).toEqual(["window"]);
     });
 });
