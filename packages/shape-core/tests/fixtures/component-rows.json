@@ -1,0 +1,1820 @@
+{
+ "about": "Cases for componentRowsDifference: does a figure keep its meaning between row-by-row data and totals? null = yes. The server runs the same file.",
+ "cases": [
+  {
+   "name": "a card kept on a total, two rows behind it",
+   "kept": {
+    "roles": [
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Sum"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 2,
+    "combinations": 2
+   },
+   "expect": "rows:now"
+  },
+  {
+   "name": "a card kept on a total, one row",
+   "kept": {
+    "roles": [
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Sum"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 1,
+    "combinations": 1
+   },
+   "expect": null
+  },
+  {
+   "name": "a card kept on two rows, started on their total",
+   "kept": {
+    "roles": [
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Sum"
+     }
+    ],
+    "rawNumbers": true,
+    "oneRowEach": false
+   },
+   "fields": [
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": false,
+    "rows": 1,
+    "combinations": 1
+   },
+   "expect": "rows:kept"
+  },
+  {
+   "name": "Sum kept, repeated rows",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Sum"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 40,
+    "combinations": 12
+   },
+   "expect": "rows:now"
+  },
+  {
+   "name": "Sum kept, one row for each combination",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Sum"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 12,
+    "combinations": 12
+   },
+   "expect": null
+  },
+  {
+   "name": "Average kept, repeated rows",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Average"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 40,
+    "combinations": 12
+   },
+   "expect": "rows:now"
+  },
+  {
+   "name": "Average kept, one row for each combination",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Average"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 12,
+    "combinations": 12
+   },
+   "expect": null
+  },
+  {
+   "name": "Min kept, repeated rows",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Min"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 40,
+    "combinations": 12
+   },
+   "expect": "rows:now"
+  },
+  {
+   "name": "Min kept, one row for each combination",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Min"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 12,
+    "combinations": 12
+   },
+   "expect": null
+  },
+  {
+   "name": "Max kept, repeated rows",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Max"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 40,
+    "combinations": 12
+   },
+   "expect": "rows:now"
+  },
+  {
+   "name": "Max kept, one row for each combination",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Max"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 12,
+    "combinations": 12
+   },
+   "expect": null
+  },
+  {
+   "name": "Count kept, one row each: one row's number is not that",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Count"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 12,
+    "combinations": 12
+   },
+   "expect": "total-kind:Revenue"
+  },
+  {
+   "name": "CountNonNull kept, one row each: one row's number is not that",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "CountNonNull"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 12,
+    "combinations": 12
+   },
+   "expect": "total-kind:Revenue"
+  },
+  {
+   "name": "StandardDeviation kept, one row each: one row's number is not that",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "StandardDeviation"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 12,
+    "combinations": 12
+   },
+   "expect": "total-kind:Revenue"
+  },
+  {
+   "name": "a total kept without saying which",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 12,
+    "combinations": 12
+   },
+   "expect": "total-kind:Revenue"
+  },
+  {
+   "name": "kept on rows, started on totals: one row each",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure"
+     }
+    ],
+    "rawNumbers": true,
+    "oneRowEach": true
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": false,
+    "rows": 12,
+    "combinations": 12
+   },
+   "expect": null
+  },
+  {
+   "name": "kept on rows, started on totals: repeated rows",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure"
+     }
+    ],
+    "rawNumbers": true,
+    "oneRowEach": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": false,
+    "rows": 12,
+    "combinations": 12
+   },
+   "expect": "rows:kept"
+  },
+  {
+   "name": "kept on rows, started on totals: not known whether rows repeated",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure"
+     }
+    ],
+    "rawNumbers": true
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": false,
+    "rows": 12,
+    "combinations": 12
+   },
+   "expect": "rows:kept"
+  },
+  {
+   "name": "not known what it was kept on",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Sum"
+     }
+    ]
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": false,
+    "rows": 12,
+    "combinations": 12
+   },
+   "expect": "rows:kept-unknown"
+  },
+  {
+   "name": "a plain number plays the measure, rows repeat behind it",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Sum"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": false,
+     "distinctCount": 40
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 40,
+    "combinations": 40
+   },
+   "expect": "rows:now"
+  },
+  {
+   "name": "a plain number plays the measure in a host of totals, rows may repeat",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure"
+     }
+    ],
+    "rawNumbers": true,
+    "oneRowEach": true
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": false,
+     "distinctCount": 40
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": false,
+    "rows": 40,
+    "combinations": 40
+   },
+   "expect": "rows:now"
+  },
+  {
+   "name": "a plain number plays the measure, but one category tells every row apart",
+   "kept": {
+    "roles": [
+     {
+      "name": "Site",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure"
+     }
+    ],
+    "rawNumbers": true,
+    "oneRowEach": true
+   },
+   "fields": [
+    {
+     "name": "Site",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 40
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": false,
+     "distinctCount": 33
+    }
+   ],
+   "mapping": {
+    "Site": "Site",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": false,
+    "rows": 40,
+    "combinations": 40
+   },
+   "expect": null
+  },
+  {
+   "name": "a column no role takes was counted too",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Sum"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    },
+    {
+     "name": "Order",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 40
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 40,
+    "combinations": 40
+   },
+   "expect": "rows:now"
+  },
+  {
+   "name": "a year marked as a measure tells the rows apart by itself",
+   "kept": {
+    "roles": [
+     {
+      "name": "Year",
+      "kind": "category"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Sum"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Year",
+     "dataType": "String",
+     "isMeasure": true,
+     "distinctCount": 12
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Year": "Year",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 12,
+    "combinations": 12
+   },
+   "expect": null
+  },
+  {
+   "name": "a year marked as a measure is not in the count",
+   "kept": {
+    "roles": [
+     {
+      "name": "Year",
+      "kind": "category"
+     },
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Sum"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Year",
+     "dataType": "String",
+     "isMeasure": true,
+     "distinctCount": 3
+    },
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Year": "Year",
+    "Region": "Region",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 12,
+    "combinations": 4
+   },
+   "expect": "rows:now"
+  },
+  {
+   "name": "the host left rows out",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Sum"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 5000,
+    "combinations": 1000
+   },
+   "expect": "rows:now"
+  },
+  {
+   "name": "60 combinations in 400 rows",
+   "kept": {
+    "roles": [
+     {
+      "name": "City",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Sum"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "City",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 20
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "City": "City",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 400,
+    "combinations": 60
+   },
+   "expect": "rows:now"
+  },
+  {
+   "name": "the combinations are not known",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Sum"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 12
+   },
+   "expect": "rows:now"
+  },
+  {
+   "name": "the rows are not known",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Sum"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "combinations": 12
+   },
+   "expect": "rows:now"
+  },
+  {
+   "name": "a chart that counts rows: repeated rows to groups",
+   "kept": {
+    "roles": [
+     {
+      "name": "Day",
+      "kind": "temporal"
+     },
+     {
+      "name": "User",
+      "kind": "category"
+     }
+    ],
+    "rawNumbers": true,
+    "oneRowEach": false
+   },
+   "fields": [
+    {
+     "name": "Day",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 365
+    },
+    {
+     "name": "User",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3000
+    }
+   ],
+   "mapping": {
+    "Day": "Day",
+    "User": "User"
+   },
+   "now": {
+    "rawNumbers": false,
+    "rows": 42199,
+    "combinations": 42199
+   },
+   "expect": "rows:kept"
+  },
+  {
+   "name": "a chart that counts rows: one row each to groups",
+   "kept": {
+    "roles": [
+     {
+      "name": "Day",
+      "kind": "temporal"
+     },
+     {
+      "name": "User",
+      "kind": "category"
+     }
+    ],
+    "rawNumbers": true,
+    "oneRowEach": true
+   },
+   "fields": [
+    {
+     "name": "Day",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 365
+    },
+    {
+     "name": "User",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3000
+    }
+   ],
+   "mapping": {
+    "Day": "Day",
+    "User": "User"
+   },
+   "now": {
+    "rawNumbers": false,
+    "rows": 42199,
+    "combinations": 42199
+   },
+   "expect": null
+  },
+  {
+   "name": "a chart that counts rows: groups to repeated rows",
+   "kept": {
+    "roles": [
+     {
+      "name": "Day",
+      "kind": "temporal"
+     },
+     {
+      "name": "User",
+      "kind": "category"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Day",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 365
+    },
+    {
+     "name": "User",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3000
+    }
+   ],
+   "mapping": {
+    "Day": "Day",
+    "User": "User"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 51000,
+    "combinations": 42199
+   },
+   "expect": "rows:now"
+  },
+  {
+   "name": "rows to rows asks nothing",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure"
+     }
+    ],
+    "rawNumbers": true,
+    "oneRowEach": true
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 40,
+    "combinations": 12
+   },
+   "expect": null
+  },
+  {
+   "name": "totals to totals asks nothing",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Count"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Region",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Region",
+    "Quarter": "Quarter",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": false,
+    "rows": 12,
+    "combinations": 12
+   },
+   "expect": null
+  },
+  {
+   "name": "a map, several rows on one spot",
+   "kept": {
+    "roles": [
+     {
+      "name": "Latitude",
+      "kind": "category"
+     },
+     {
+      "name": "Longitude",
+      "kind": "category"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Sum"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Latitude",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 150
+    },
+    {
+     "name": "Longitude",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 149
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Latitude": "Latitude",
+    "Longitude": "Longitude",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 200,
+    "combinations": 160
+   },
+   "expect": "rows:now"
+  },
+  {
+   "name": "a map, one row for each spot",
+   "kept": {
+    "roles": [
+     {
+      "name": "Latitude",
+      "kind": "category"
+     },
+     {
+      "name": "Longitude",
+      "kind": "category"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Sum"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Latitude",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 150
+    },
+    {
+     "name": "Longitude",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 149
+    },
+    {
+     "name": "Revenue",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Latitude": "Latitude",
+    "Longitude": "Longitude",
+    "Revenue": "Revenue"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 160,
+    "combinations": 160
+   },
+   "expect": null
+  },
+  {
+   "name": "under other names",
+   "kept": {
+    "roles": [
+     {
+      "name": "Region",
+      "kind": "category"
+     },
+     {
+      "name": "Quarter",
+      "kind": "temporal"
+     },
+     {
+      "name": "Revenue",
+      "kind": "measure",
+      "hostAggregation": "Sum"
+     }
+    ],
+    "rawNumbers": false
+   },
+   "fields": [
+    {
+     "name": "Area",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 4
+    },
+    {
+     "name": "Quarter",
+     "dataType": "String",
+     "isMeasure": false,
+     "distinctCount": 3
+    },
+    {
+     "name": "Sales",
+     "dataType": "Decimal",
+     "isMeasure": true,
+     "distinctCount": 12
+    }
+   ],
+   "mapping": {
+    "Region": "Area",
+    "Quarter": "Quarter",
+    "Revenue": "Sales"
+   },
+   "now": {
+    "rawNumbers": true,
+    "rows": 12,
+    "combinations": 12
+   },
+   "expect": null
+  }
+ ]
+}

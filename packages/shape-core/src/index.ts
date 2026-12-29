@@ -291,6 +291,8 @@ export { COMPONENT_RECORD_VERSION, kindOf as componentRoleKind, captureComponent
 export type { ComponentRecord, ComponentRole, FieldInfo, RoleKind, MatchReason, MatchOptions, RebindOutcome } from "./componentRecord";
 // May the saved code draw this table unchanged? The server decides; a host previews. See componentExact.ts.
 export { componentExactDifference, codeReadsByNameOnly } from "./componentExact";
+export { componentRowsDifference, hasOneRowEach } from "./componentRows";
+export type { KeptRole, KeptRows, TableRows } from "./componentRows";
 export type { ExactSaved, ExactOptions } from "./componentExact";
 // A kept component drawn on made-up rows built from its roles only. See componentSampleRows.ts.
 export { componentSampleRows, componentPictureSeed, SAMPLE_LAST_MONTH } from "./componentSampleRows";
