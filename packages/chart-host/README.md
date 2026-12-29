@@ -252,7 +252,7 @@ deck, a rotating carousel) reads these on every draw, so they all restyle live:
 | `cardBackgroundColor` | any CSS color | the chart's own fill: a deck uses the page, a carousel a light tint |
 | `flipIntervalMs` | `0` (manual only), or 500-120000 ms | the chart's own: manual for a deck, 5 s for a carousel |
 | `flipDirection` | `"horizontal"`, `"vertical"` | `"horizontal"` (side to side) |
-| `cardTransition` | `"fade"`, `"slide"`, `"wipe"`, `"flip"`, `"zoom"`, `"drop"` (the deck only) | `"flip"` |
+| `cardTransition` | `"fade"`, `"slide"`, `"wipe"`, `"flip"`, `"zoom"`, `"drop"`, and five that bring in the card's heading: `"rise"`, `"scatter"`, `"decode"`, `"board"`, `"marquee"` (the deck only) | `"flip"` |
 | `countUp` | `true`, `false`: the largest number on a card counts up when the card changes (the deck only) | `false` |
 | `flipMode` | `"both"`, `"all"`, `"single"` (the deck only; a carousel has its own arrows) | `"both"` |
 
