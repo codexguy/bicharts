@@ -196,7 +196,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         let best = over(parseFloat(el.style.left) || 0, parseFloat(el.style.top) || 0);
         if (!best) return;
         const xs = [at.x + gap, at.x - gap - w].map(x => Math.max(edge, Math.min(x, cw - w - edge)));
-        for (const y of [at.y + gap, at.y - gap - h]) for (const x of xs) {
+        for (const y of [at.y + gap, at.y - gap - h, ...boxes.flatMap(b => [b.bottom - r.top + edge, b.top - r.top - h - edge])]) for (const x of xs) {
             if (y < edge || y + h > ch - edge) continue;
             const o = over(x, y);
             if (o < best) { best = o; style(el, x, y); }
