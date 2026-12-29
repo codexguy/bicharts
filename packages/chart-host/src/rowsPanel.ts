@@ -59,8 +59,16 @@ export function rowsCount(n: number, culture?: string): string {
     try { return new Intl.NumberFormat(chartNumberCulture(culture) || "en-US").format(n); } catch { return String(n); }
 }
 
-/** "Miami: 4 rows"; "3 marks: 18 rows"; "1,240 rows" when the marks can't be named or counted. */
-export function rowsTitle(strings: StringSource | null | undefined, name: string, marks: number, count: string, n: number, marksText = String(marks)): string {
+/** Whether the list counts lines rather than rows: what a report grouped is no row of anything. A host with a sheet says rows, as the sheet does. */
+export const countsLines = (source: RowSource): boolean => { try { return !source.place && source.facts()?.grain === "group"; } catch { return false; } };
+
+/** "Miami: 4 rows"; "3 marks: 18 rows"; "1,240 rows" when the marks can't be named or counted. With `lines`, "Miami: 4 lines". */
+export function rowsTitle(strings: StringSource | null | undefined, name: string, marks: number, count: string, n: number, marksText = String(marks), lines = false): string {
+    if (lines) {
+        if (marks > 1) return hostText(strings, "rows.title.marks.lines", { one: "{marks} marks: {n} line", other: "{marks} marks: {n} lines" }, { marks: marksText, n: count }, n);
+        if (!name) return hostText(strings, "rows.title.only.lines", { one: "{n} line", other: "{n} lines" }, { n: count }, n);
+        return hostText(strings, "rows.title.lines", { one: "{name}: {n} line", other: "{name}: {n} lines" }, { name, n: count }, n);
+    }
     if (marks > 1) return hostText(strings, "rows.title.marks", { one: "{marks} marks: {n} row", other: "{marks} marks: {n} rows" }, { marks: marksText, n: count }, n);
     if (!name) return hostText(strings, "rows.title.only", { one: "{n} row", other: "{n} rows" }, { n: count }, n);
     return hostText(strings, "rows.title", { one: "{name}: {n} row", other: "{name}: {n} rows" }, { name, n: count }, n);
@@ -79,7 +87,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         if (text !== undefined) e.textContent = text;
         return e;
     };
-    const facts = source.facts() ?? {}, total = list.rows.length, sheet = !!source.goTo;
+    const facts = source.facts() ?? {}, total = list.rows.length, sheet = !!source.goTo, lines = countsLines(source);
     const colors = source.colors?.() ?? { background: "#ffffff", text: "#1f2937" };
     const line = "1px solid color-mix(in srgb, currentColor 22%, transparent)";
     let drawn = Math.min(ROWS_STEP, total), changed = false, closed = false, tooMany = false;
@@ -91,7 +99,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     el.setAttribute("role", "region");
     // In a right-to-left panel the mark's own name keeps its own direction inside the sentence.
     const rtl = !!strings && isRightToLeft(strings.lang);
-    const heading = rowsTitle(strings, rtl && name ? `\u2068${name}\u2069` : name, marks, N(total), total, N(marks));
+    const heading = rowsTitle(strings, rtl && name ? `\u2068${name}\u2069` : name, marks, N(total), total, N(marks), lines);
     el.setAttribute("aria-label", heading);
     style(el, { position: "absolute", left: "0", right: "0", bottom: "0", zIndex: "40", boxSizing: "border-box", display: "flex", flexDirection: "column",
                 background: colors.background, color: colors.text, borderTop: line, font: "12px/1.35 system-ui, 'Segoe UI', sans-serif", textAlign: "start" });
@@ -134,7 +142,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
             case "grouped": return T("rows.case.grouped", "Each line is a total as the report grouped it, not a single record.");
             case "filtered": return T("rows.case.filtered", "A filter is on. Rows it hides aren't in the chart or in this list.");
             case "columns": return T("rows.case.columns", "Only the columns sent to the chart are listed.");
-            case "window": return T("rows.case.window", "Showing {drawn} of {all} rows.", { drawn: N(drawn), all: N(total) }, total);
+            case "window": return lines ? T("rows.case.window.lines", "Showing {drawn} of {all} lines.", { drawn: N(drawn), all: N(total) }, total) : T("rows.case.window", "Showing {drawn} of {all} rows.", { drawn: N(drawn), all: N(total) }, total);
             case "all": return marks > 1 || !name
                 ? T("rows.case.all.marks", { one: "The only row behind these marks.", other: "All {n} rows behind these marks." }, { n: N(total) }, total)
                 : T("rows.case.all", { one: "The only row behind this mark.", other: "All {n} rows behind this mark." }, { n: N(total) }, total);

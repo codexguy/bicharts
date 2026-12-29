@@ -26,6 +26,9 @@ import { createChartHost, type ChartHost, type ChartHostConfig } from "./host";
 import type { ResolveOptionsInput } from "./defaults";
 import type { GeoPointBinding } from "./payload";
 import type { RowGrowthNotice } from "./rowGrowth";
+import type { RowFacts } from "./markRows";
+import type { SelectionCards } from "./selectionCardChrome";
+import { sameRowSet } from "./selection";
 import { geoFromCache, loadGeo } from "./geoLazy";
 import { createChartGroup, syncMemberSelection, toSourceRows, type ChartGroup, type ChartGroupSelection } from "./group";
 import { bindFilter, createFilter, createFilterScope, filterScopeOf, payloadRowReader, scopeFilterOf, viewToken, viewFromToken, type PageView,
@@ -38,6 +41,9 @@ export { noteBadges, badgeKey, notesFor, type MarkNoteLike, type NoteBadgeOption
 export { viewToken, viewFromToken, LINKED_HOVER_CLASS, type PageView } from "./filterScope";
 export { createFilter, createFilterScope, fromVegaInteraction, filterScopeOf, ANY_VALUE, isAnyValue,
          type Filter, type FilterOptions, type FilterScope, type FilterChangeReason, type ScopedFilter, type ScopeSource } from "./filterScope";
+
+/** What a page knows about the rows it gave a chart (rowsBehind). */
+export type PageRowFacts = Omit<RowFacts, "marksNameAll">;
 
 export interface BicChartProps {
     /** Generated render() source (an ES module's `code` export, or the raw string). */
@@ -186,6 +192,15 @@ export interface BicChartProps {
     annotations?: ChartHostConfig["annotations"];
     /** A badge was clicked (the mark beneath is not selected). */
     onAnnotationClick?: ChartHostConfig["onAnnotationClick"];
+    /**
+     * THE ROWS BEHIND A MARK. On, a click on a mark opens a small card beside it: the mark's name, its amounts, and "Show rows",
+     * which lists the rows it was drawn from inside the chart's frame. Only for a chart whose generate answer says
+     * `capabilities.rows.all` (the component chart-mcp writes sets it for you); where the drawn marks don't together name every
+     * row, nothing is offered. No row leaves the page. An object turns it on and says what the page knows about the rows it handed over:
+     * `{ complete: true, grain: "row", filteredOut: 0 }` for a whole table, `{ grain: "group" }` for a query that sums. What it doesn't say,
+     * the list doesn't promise. Rows a group or `scopedBy` filtered away are told by themselves.
+     */
+    rowsBehind?: boolean | PageRowFacts;
     className?: string;
     style?: React.CSSProperties;
     /** What a screen reader announces for the chart ("Occupancy vs average daily rate, by country"). */
@@ -265,7 +280,7 @@ export function BicChartGroup({ rows, columns, geo, point, destination, children
 export function BicChart(props: BicChartProps) {
     const { code, renderFn, options: pageOptions, d3, geoKind, viewState, zoomMemory, labelContrast, restoreScroll, onLabelContrast, logoPlate, onLogoPlate, onSelectionGlyphs, layoutPass,
             onInvalidSentinel, builtForRows, onRowGrowth, id, filteredBy, respondsWith, onSelect, annotations, onAnnotationClick,
-            className, style, selects, scopedBy, viewedBy, controls, ariaLabel } = props;
+            className, style, selects, scopedBy, viewedBy, controls, ariaLabel, rowsBehind } = props;
 
     // THE FILTERS THIS CHART'S QUERY APPLIES (scopedBy): followed here, so the chart is told when one changes even when the
     // page component that holds them doesn't re-render this one. While one is active, options.filterScope says what it
@@ -375,6 +390,16 @@ export function BicChart(props: BicChartProps) {
     const reachRef = useRef({ selects, group, id });
     reachRef.current = { selects, group, id };
 
+    // THE ROWS BEHIND A MARK: what the page says about its rows, and the card once its module is here.
+    const rowsOn = !!rowsBehind;
+    const cardsRef = useRef<SelectionCards | null>(null);
+    const rowFactsRef = useRef<RowFacts>({});
+    const said = typeof rowsBehind === "object" ? rowsBehind : {};
+    const filteredAway = group && built ? group.rows.length - built.rowMap.length : 0;
+    rowFactsRef.current = { ...said, marksNameAll: true, ...(filteredAway || scopeFact ? { filteredOut: filteredAway || said.filteredOut || 1 } : {}) };
+    const cardOptionsRef = useRef<ResolveOptionsInput | undefined>(undefined);
+    cardOptionsRef.current = optionsWithView;
+
     // Keep the newest callback without making it a rebuild trigger.
     const onSelectRef = useRef(onSelect);
     onSelectRef.current = onSelect;
@@ -456,7 +481,7 @@ export function BicChart(props: BicChartProps) {
                                            // or an onSelect the page passed. A chart with none of them draws its marks
                                            // inert rather than dimming the others for a click that filters nothing.
                                            marksSelect: () => !!reachRef.current.selects || !!(reachRef.current.group && reachRef.current.id)
-                                               || typeof onSelectRef.current === "function" });
+                                               || typeof onSelectRef.current === "function" || rowsOn });
         hostRef.current = host;
         builtAnnKeyRef.current = annKey;
         const off = host.selection.onChange((payloadIdxs, source) => {
@@ -488,7 +513,39 @@ export function BicChart(props: BicChartProps) {
         // is a rebuild (cheap: the code identity is unchanged, only the config) rather than a silent no-op - a zoom
         // memory hook that arrives after mount would otherwise never be used (zoomMemory counts only as present or absent).
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [code, renderFn, d3, geoKind, labelContrast, logoPlate, layoutPass, restoreScroll, zoomOn, controls, lateData]);
+    }, [code, renderFn, d3, geoKind, labelContrast, logoPlate, layoutPass, restoreScroll, zoomOn, controls, lateData, rowsOn]);
+
+    // The card for the reader's own pick. It goes with the pick, and when a sibling's selection or the page's own takes its place.
+    useLayoutEffect(() => {
+        const host = hostRef.current, el = ref.current;
+        if (!host || !el || !rowsOn) return;
+        let alive = true, mine: number[] = [];
+        const off = host.selection.onChange((rows, source) => {
+            if (source === "host" && sameRowSet(rows, mine)) return;     // the page painting back what was just picked
+            mine = source === "host" ? [] : rows.slice();
+            cardsRef.current?.onSelect(mine);
+        });
+        import("./reactRows").then(m => {
+            if (!alive) return;
+            const doc = el.ownerDocument.defaultView;
+            if (doc?.getComputedStyle(el).position === "static") el.style.position = "relative";
+            cardsRef.current = m.mountPageRows({
+                container: el,
+                getPayload: () => dataRef.current,
+                getAggregation: () => String((cardOptionsRef.current as any)?.aggregation ?? ""),
+                getFacts: () => rowFactsRef.current,
+                cultureCode: (cardOptionsRef.current as any)?.cultureCode,
+            });
+            if (mine.length) cardsRef.current.onSelect(mine);
+        }, () => { /* the chart works as before without it */ });
+        return () => {
+            alive = false;
+            off();
+            cardsRef.current?.destroy();
+            cardsRef.current = null;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [rowsOn, code, renderFn, d3, geoKind, labelContrast, logoPlate, layoutPass, restoreScroll, zoomOn, controls, lateData]);
 
     // No host yet and the data has just arrived (or the code changed while there was none): build now, before paint.
     useLayoutEffect(() => {
@@ -527,7 +584,7 @@ export function BicChart(props: BicChartProps) {
             if (bindingRef.current === b) bindingRef.current = null;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selects, code, renderFn, d3, geoKind, labelContrast, logoPlate, layoutPass, restoreScroll, zoomOn, controls, lateData]);
+    }, [selects, code, renderFn, d3, geoKind, labelContrast, logoPlate, layoutPass, restoreScroll, zoomOn, controls, lateData, rowsOn]);
 
     // LIVE RESTYLE — options change without recompiling (colour scale, aggregation,
     // animMaxIdealFrames, maxMapPoints…). This is the whole point of setOptions. Skipped when the
@@ -536,6 +593,7 @@ export function BicChart(props: BicChartProps) {
         if (!hostRef.current || !optionsWithView) return;
         if (builtWithRef.current?.optKey === optKey) return;
         builtWithRef.current = { ...builtWithRef.current, optKey };
+        cardsRef.current?.clear();
         hostRef.current.setOptions(optionsWithView);
         readControlsSoon();
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -555,6 +613,7 @@ export function BicChart(props: BicChartProps) {
         if (!hostRef.current || !data) return;
         if (builtWithRef.current?.data === data) return;
         builtWithRef.current = { ...builtWithRef.current, data };
+        cardsRef.current?.clear();
         hostRef.current.setData(data);
         // The page filter's selection, against the rows drawn now: kept if its key is still here.
         bindingRef.current?.reconcile();

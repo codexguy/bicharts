@@ -23,12 +23,13 @@
 
 import { computeSelectionCard, countText, type SelectionCardModel } from "./selectionCard";
 import { hostText, type StringSource } from "./hostText";
+import { isRightToLeft } from "./numberCulture";
 import { selectedMarkTip, type MarkTip } from "./markTip";
 import type { SourceFormats } from "./sourceDateFormat";
 import { markRows, positionsOf, rowsOffTheMap } from "./markRows";
 import { CALCULATED_MARK_ATTR, CONTROL_CLASS, ROW_IDX_ATTR, CONTAINER_SLOT_CLICKED_MARKS, CONTAINER_SLOT_GEO, ROWS_UNMARKED_ATTR, ROWS_UNMARKED_PAGED } from "./contract";
 import { markKeyOf, rowIdxsFromMark, sameRowSet, type ClickedMarks } from "./selection";
-import { openRowsPanel, rowsCount, rowsTitle, type RowSource, type RowsPanel } from "./rowsPanel";
+import { countsLines, openRowsPanel, rowsCount, rowsTitle, type RowSource, type RowsPanel } from "./rowsPanel";
 
 export interface SelectionCardsDeps {
     /** The positioned ancestor the cards live inside. Nothing the visual draws escapes its
@@ -55,7 +56,29 @@ export interface SelectionCardsDeps {
     /** One line in place of the card ("Bikes: 4 rows, Show rows"), for a host whose click already filters the page: a card on every
      *  click would cover the chart. It appears only while `rows` is on, because the way to the rows is all it is for. */
     chip?: boolean;
+    /** The card brings its own look (cardStyle), for a page that has none for it; anything the page says about these classes wins. */
+    ownLook?: boolean;
     log?: (tag: string, detail?: unknown) => void;
+}
+
+/** The look of a card on a page with none of its own. No weight (:where), so the page's own rules for these classes win. */
+function cardStyle(doc: Document): void {
+    if (doc.getElementById("lch-selcard-look")) return;
+    const s = doc.createElement("style"), at = (part: string, rules: string) => `:where(.${CARD_CLASS}${part}) { ${rules} }`, line = "1px solid color-mix(in srgb, currentColor 30%, transparent)";
+    s.id = "lch-selcard-look";
+    s.textContent = [
+        at("", `position: absolute; z-index: 30; box-sizing: border-box; min-width: 150px; max-width: 62%; border: ${line}; border-radius: 5px; box-shadow: 0 2px 8px rgba(0,0,0,.24); padding: 6px 8px; font: 12px/1.45 system-ui, 'Segoe UI', sans-serif; text-align: start;`),
+        at("-head", "display: flex; align-items: center; gap: 6px; cursor: move;"),
+        at("-title", "font-weight: 600; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"),
+        at("-btn", `flex: 0 0 auto; font: inherit; font-size: 11px; line-height: 1; min-width: 24px; min-height: 24px; padding: 2px 6px; cursor: pointer; background: transparent; color: inherit; border: ${line}; border-radius: 3px;`),
+        at("-btn:disabled", "opacity: .55; cursor: default;"),
+        at("-line", "display: flex; gap: 8px; margin-top: 3px;"),
+        at("-label", "flex: 1 1 auto; opacity: .8;"),
+        at("-value", "flex: 0 0 auto; font-variant-numeric: tabular-nums;"),
+        at("-more", "margin-top: 4px; opacity: .8; font-size: 11px;"),
+        at("-rows", "margin-top: 4px; opacity: .8; font-size: 11px;"),
+    ].join("\n");
+    doc.head.append(s);
 }
 
 export interface SelectionCards {
@@ -173,16 +196,23 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         watch.observe(container, { subtree: true, childList: true, attributes: true, attributeFilter: [ROW_IDX_ATTR] });
     }
 
+    /** An element's words, those of each part apart from the next's. */
+    function wordsOf(e: Element): string {
+        const out: string[] = [], w = container.ownerDocument.createTreeWalker(e, 4 /* text */);
+        while (w.nextNode()) out.push(w.currentNode.nodeValue ?? "");
+        return out.join(" ");
+    }
+
     /** Where the chart's own hover box is, if one is up: a small box laid over the drawing that lets presses through or is called a tip. */
-    function hoverBoxes(): DOMRect[] {
+    function hoverBoxes(): { box: DOMRect; text: string }[] {
         const doc = container.ownerDocument, most = (container.clientWidth || 0) * (container.clientHeight || 0) * 0.4;
         return [...Array.from(container.querySelectorAll<HTMLElement>("div")), ...Array.from(doc.body?.children ?? []) as HTMLElement[]].slice(0, 400).flatMap(e => {
             if (e.closest(`.${CONTROL_CLASS}, .${CARD_CLASS}`)) return [];
             const s = doc.defaultView?.getComputedStyle(e);
-            if (!s || !/absolute|fixed/.test(s.position) || s.visibility === "hidden" || s.display === "none" || Number(s.opacity) === 0) return [];
+            if (!s || !/absolute|fixed/.test(s.position) || s.visibility === "hidden" || s.display === "none" || parseFloat(s.opacity) === 0) return [];
             if (s.pointerEvents !== "none" && !/tip/i.test(String(e.className))) return [];
             const b = e.getBoundingClientRect();
-            return b.width > 0 && b.height > 0 && b.width * b.height < most && e.textContent?.trim() ? [b] : [];
+            return b.width > 0 && b.height > 0 && b.width * b.height < most && e.textContent?.trim() ? [{ box: b, text: wordsOf(e) }] : [];
         });
     }
 
@@ -190,7 +220,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
     function placeClear(el: HTMLElement, at: { x: number; y: number }): void {
         place(el, at);
         const w = el.offsetWidth, h = el.offsetHeight, cw = container.clientWidth, ch = container.clientHeight, gap = 12, edge = 6;
-        const r = container.getBoundingClientRect(), boxes = hoverBoxes();
+        const r = container.getBoundingClientRect(), boxes = hoverBoxes().map(b => b.box);
         const over = (x: number, y: number) => boxes.reduce((a, b) => a + Math.max(0, Math.min(x + w, b.right - r.left) - Math.max(x, b.left - r.left))
                                                                        * Math.max(0, Math.min(y + h, b.bottom - r.top) - Math.max(y, b.top - r.top)), 0);
         let best = over(parseFloat(el.style.left) || 0, parseFloat(el.style.top) || 0);
@@ -261,9 +291,15 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
     /** Build the DOM. Text is set through textContent, never innerHTML: every string here comes
      *  from the reader's own data, and a column called `<img onerror=...>` is a value someone
      *  can type. */
-    function build(model: SelectionCardModel, compact: boolean, own?: OwnWords, calculated = false): BuiltCard {
+    function build(model: SelectionCardModel, compact: boolean, own: OwnWords | undefined, calculated: boolean, rowIdxs: readonly number[]): BuiltCard {
         const el = document.createElement("div");
         el.className = CARD_CLASS;
+        if (deps.ownLook) {
+            cardStyle(container.ownerDocument);
+            const c = deps.rows?.colors?.() ?? { background: "#ffffff", text: "#1f2937" };
+            Object.assign(el.style, { background: c.background, color: c.text });
+            if (deps.strings && isRightToLeft(deps.strings.lang)) el.dir = "rtl";
+        }
 
         const head = document.createElement("div");
         head.className = `${CARD_CLASS}-head`;
@@ -355,7 +391,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             c.style.maxWidth = SENTENCE_WIDTH;
             rows.textContent = "";
             rows.append(c);
-        } else if (rowsOn()) {
+        } else if (rowsOn() && tellsMore(rowIdxs, wordsOf(el))) {
             showRows = document.createElement("button");
             showRows.type = "button";
             showRows.className = `${CARD_CLASS}-btn ${CARD_CLASS}-show-rows`;
@@ -381,6 +417,22 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
 
     const rowsPossible = () => { try { return deps.rows?.facts().marksNameAll === true && marksCover(); } catch { return false; } };
     const rowsOn = () => { try { return !!deps.rows?.enabled() && rowsPossible(); } catch { return false; } };
+
+    /** Whether the list says more than the reader already sees: more than one line, or a column that neither the chart's hover box, nor the mark's own
+     *  words, nor `beside` (the card) carries. In a host with a sheet it always does: the row's number, and the way to it. */
+    function tellsMore(rowIdxs: readonly number[], beside = ""): boolean {
+        if (deps.rows?.goTo) return true;
+        const list = markRows(deps.getPayload(), rowIdxs, cardOptions());
+        if (!list || list.rows.length !== 1) return !!list;
+        const marks = pickedMarks(rowIdxs).map(m => `${m.getAttribute("aria-label") ?? ""} ${m.querySelector("title")?.textContent ?? ""}`);
+        const seen = [beside, ...marks, ...hoverBoxes().map(b => b.text)].join(" ").trim();
+        const row = list.rows[0], data = (deps.getPayload().rows as any[][])[row];
+        const filled = list.columns.filter(c => data?.[c.index] != null && data[c.index] !== "");
+        // Nothing to compare with (a pick by key on a chart that says nothing of its marks): a name and one amount are what any mark shows.
+        if (!seen) return filled.length > 2;
+        const has = (s: string) => new RegExp(`(?<![\\p{L}\\p{N}])${s.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu").test(seen);
+        return filled.some(c => !has(c.name) && !has(list.text(row, c)) && !has(String(data[c.index])));
+    }
 
     /** What the arithmetic is told, for the card and for the rows under it alike. */
     const cardOptions = () => ({
@@ -423,7 +475,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             border: "1px solid color-mix(in srgb, currentColor 30%, transparent)", font: "12px/1.35 system-ui, 'Segoe UI', sans-serif" });
         const n = model.selectedRows, count = rowsCount(n, deps.cultureCode);
         const said = document.createElement("span");
-        said.textContent = rowsTitle(deps.strings, nameOf(model), 1, count, n);
+        said.textContent = rowsTitle(deps.strings, nameOf(model), 1, count, n, undefined, countsLines(deps.rows!));
         Object.assign(said.style, { overflowWrap: "anywhere", minWidth: "0" });
         const b = document.createElement("button");
         b.type = "button";
@@ -449,7 +501,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         // Measure at full content, THEN decide whether it fits. Deciding first and measuring
         // after is how everything always fits and the question can never be answered.
         const calculated = isCalculated(rowIdxs);
-        let built = build(model, false, own, calculated);
+        let built = build(model, false, own, calculated, rowIdxs);
         let el: HTMLElement = built.el;
         el.style.visibility = "hidden";
         container.append(el);
@@ -465,7 +517,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             // A mark with words of its own gives up the row count first, then the plain columns, then the list of what it holds. Its
             // name, its amount and its caution stay: a caution about a total the card doesn't show is half an answer.
             const short = { ...model, rowsText: "" }, bare = { ...short, dimensionLines: [] };
-            const tries = own ? [() => build(short, false, own, calculated), () => build(bare, false, own, calculated), () => build(bare, false, { ...own, lines: [] }, calculated)] : [() => build(model, true, undefined, calculated)];
+            const tries = own ? [() => build(short, false, own, calculated, rowIdxs), () => build(bare, false, own, calculated, rowIdxs), () => build(bare, false, { ...own, lines: [] }, calculated, rowIdxs)] : [() => build(model, true, undefined, calculated, rowIdxs)];
             for (const t of tries) {
                 el.remove();
                 built = t();
@@ -594,7 +646,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             if (model.suppressedColumns.length) {
                 log("selcard-not-aggregatable", { columns: model.suppressedColumns.join(", ") });
             }
-            if (deps.chip) { if (rowsOn() && !isCalculated(rowIdxs)) showChip(model, rowIdxs.slice()); else clearTransient(); return; }
+            if (deps.chip) { if (rowsOn() && !isCalculated(rowIdxs) && tellsMore(rowIdxs)) showChip(model, rowIdxs.slice()); else clearTransient(); return; }
             show(model, rowIdxs.slice(), own);
         },
         clear: clearAll,

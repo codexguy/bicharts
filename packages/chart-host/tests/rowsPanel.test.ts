@@ -28,6 +28,8 @@ const panel = () => q(".lch-rows");
 const text = (cls: string) => q(`.lch-rows-${cls}`)!.textContent;
 const lines = () => Array.from(container.querySelectorAll<HTMLElement>(".lch-rows tbody tr"));
 const goto = (i: number) => lines()[i].querySelector<HTMLButtonElement>(".lch-rows-goto")!;
+/** A host with a sheet offers a single row too: its number and the way to it are new there. */
+const withSheet = { goTo: async () => "found" as const };
 const open = (idx: number[]) => { cards.onSelect(idx); show()!.click(); };
 const key = (el: Element, k: string) => el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
 const flush = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
@@ -70,7 +72,7 @@ describe("a list that isn't whole says so", () => {
         [{ ...whole, filteredOut: 4 }, "A filter is on. Rows it hides aren't in the chart or in this list."],
         [{ ...whole, columnsWithheld: true }, "Only the columns sent to the chart are listed."],
     ] as any[])("%j", (facts, said) => {
-        mount({ facts: () => facts }); open([0]);
+        mount({ facts: () => facts, ...withSheet }); open([0]);
         expect(text("said")).toBe(said);
     });
     it("isn't offered at all for a chart whose marks aren't declared to name all their rows", () => {
@@ -114,7 +116,7 @@ describe("a list that isn't whole says so", () => {
         for (const said of ["4", "", "all", "4,5,x", "4;5"]) expect(draw(said), said).toBe(false);
     });
     it("one line has no figure under it: the line is the figure", () => {
-        mount({}); open([1]);
+        mount(withSheet); open([1]);
         expect(q(".lch-rows tfoot")!.textContent).toBe("");
     });
     it("the figure under the list is the card's own, whatever the card works out", () => {
@@ -128,7 +130,7 @@ describe("a list that isn't whole says so", () => {
     it("signs only what a reader could go wrong without", () => {
         for (const [facts, sign] of [[{ marksNameAll: true }, false], [whole, false], [{ ...whole, grain: "group" }, false], [{ ...whole, columnsWithheld: true }, false],
                                      [{ ...whole, filteredOut: 1 }, true], [{ ...whole, complete: false }, true]] as any[]) {
-            mount({ facts: () => facts }); open([0]);
+            mount({ facts: () => facts, ...withSheet }); open([0]);
             expect(!!q(".lch-rows-sign"), JSON.stringify(facts)).toBe(sign);
         }
     });
@@ -152,7 +154,7 @@ describe("a list that isn't whole says so", () => {
 describe("going to the rows", () => {
     const sheet = (answer: GoToRows) => { const goTo = vi.fn(async () => answer); mount({ goTo, place: r => r + 2 }); return goTo; };
     it("offers it only where there is a sheet", () => {
-        mount({}); open([0]);
+        mount({}); open([0, 1]);
         expect(q(".lch-rows-all")).toBeNull();
         expect(q(".lch-rows th")!.textContent).toBe("City");
     });
@@ -200,7 +202,7 @@ describe("going to the rows", () => {
 
 describe("closing", () => {
     it("Esc closes the panel first and the card next, and the focus goes back to the control", () => {
-        mount({}); open([0]);
+        mount(withSheet); open([0]);
         expect(document.activeElement).toBe(q(".lch-rows-title"));
         key(document.activeElement!, "Escape");
         expect(panel()).toBeNull();
@@ -209,7 +211,7 @@ describe("closing", () => {
         expect(q(".lch-selcard")).toBeNull();
     });
     it("goes with the selection, with another mark and with a redraw", () => {
-        mount({}); open([0]); cards.onSelect([]);
+        mount(withSheet); open([0]); cards.onSelect([]);
         expect(panel()).toBeNull();
         open([0]); cards.onSelect([1]);
         expect(panel()).toBeNull();
@@ -217,7 +219,7 @@ describe("closing", () => {
         expect(panel()).toBeNull();
     });
     it("keeps its presses from the chart under it", () => {
-        mount({}); const heard = vi.fn(); container.addEventListener("click", heard);
+        mount(withSheet); const heard = vi.fn(); container.addEventListener("click", heard);
         open([0]); heard.mockClear();
         q(".lch-rows-status")!.click();
         expect(heard).not.toHaveBeenCalled();
@@ -234,7 +236,7 @@ describe("a calculated mark", () => {
         expect(q(".lch-selcard")).toBeNull();
     });
     it("leaves the marks beside it alone, also one over the same rows that was clicked by its own key", () => {
-        mark({ "data-row-idx": "0,1,2", "data-lch-calculated": "1" }); mount({});
+        mark({ "data-row-idx": "0,1,2", "data-lch-calculated": "1" }); mount(withSheet);
         cards.onSelect([0]);
         expect(show()).not.toBeNull();
         (container as any).__lchClickedMarks = { keys: ["bar-1"], selection: [0, 1, 2] };
@@ -278,6 +280,45 @@ describe("a chart that gives its marks other rows without a new drawing", () => 
     });
 });
 
+describe("where there is no sheet, the rows are offered only when they tell more than the mark does", () => {
+    const hover = (words: string[]) => { const tip = document.createElement("div"); tip.append(...words.map(w => { const p = document.createElement("p"); p.textContent = w; return p; }));
+        Object.assign(tip.style, { position: "absolute", pointerEvents: "none" }); tip.getBoundingClientRect = () => ({ left: 1, top: 1, right: 9, bottom: 9, width: 8, height: 8 }) as DOMRect; container.append(tip); return tip; };
+    beforeEach(() => {
+        Object.defineProperty(container, "clientWidth", { value: 600 }); Object.defineProperty(container, "clientHeight", { value: 400 });
+        payload = { columns: [{ name: "City", dataType: "String" }, { name: "Revenue", dataType: "Double", isMeasure: true }, { name: "Region", dataType: "String" }, { name: "__rowIdx__", dataType: "Int64" }],
+                    rows: [["Denver", 1450, "West", 0], ["Miami", 7, "", 1], ["Boston", 12, "North", 2]] };
+    });
+    const line = (idx: number[]) => { mount({}, { chip: true }); cards.onSelect(idx); return !!show(); };
+    it("one line: only for a column the hover box doesn't carry, by its name or its value", () => {
+        const tip = hover(["Denver", "Revenue: 1,450"]);
+        expect(line([0])).toBe(true);                    // the region is nowhere on screen
+        tip.append("West"); expect(line([0])).toBe(false);
+        tip.textContent = "Miami, Revenue 7"; expect(line([1])).toBe(false);   // an empty cell tells nothing
+        tip.textContent = "Boston, 112, North"; expect(line([2])).toBe(true);  // 112 is not 12
+    });
+    it("two lines always; one line with no hover box when the data has more than a name and an amount", () => {
+        expect(line([0, 1])).toBe(true);
+        expect([line([0]), line([1])]).toEqual([true, false]);
+    });
+    it("the card counts as seen; with a sheet it is offered all the same", () => {
+        mount({}); cards.onSelect([0]);
+        expect([!!q(".lch-selcard"), !!show()]).toEqual([true, false]);
+        mount(withSheet); cards.onSelect([0]);
+        expect(show()).not.toBeNull();
+    });
+    it("lines a report grouped are counted as lines, in the line, the heading and the window; a host with a sheet says rows", () => {
+        const group = () => ({ ...whole, grain: "group" as const });
+        mount({ facts: group }, { chip: true }); cards.onSelect([0, 1]);
+        expect(q(".lch-selcard span")!.textContent).toMatch(/2 lines$/);
+        vi.advanceTimersByTime(800); show()!.click();
+        expect(text("title")).toMatch(/2 lines$/);
+        payload = table(620); mount({ facts: group }); open(payload.rows.map((r: any) => r[2]));
+        expect(text("said")).toContain("Showing 50 of 620 lines.");
+        payload = table(6); mount({ facts: group, place: () => null }); open([0, 1]);
+        expect(text("title")).toBe("Denver: 2 rows");
+    });
+});
+
 describe("the one line for a host whose click filters the page", () => {
     it("takes the side where it leaves the chart's own hover box in view", () => {
         Object.defineProperty(container, "clientWidth", { value: 600 }); Object.defineProperty(container, "clientHeight", { value: 400 });
@@ -286,7 +327,7 @@ describe("the one line for a host whose click filters the page", () => {
         tip.getBoundingClientRect = () => ({ left: 212, top: 162, right: 290, bottom: 200, width: 78, height: 38 }) as DOMRect;
         container.append(tip);
         const wide = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(150), high = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(28);
-        const at = (hidden: boolean) => { tip.style.opacity = hidden ? "0" : "1"; mount({}, { chip: true }); container.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 200, clientY: 150 })); cards.onSelect([0]); const c = q(".lch-selcard")!; return [c.style.left, c.style.top]; };
+        const at = (hidden: boolean) => { tip.style.opacity = hidden ? "0" : "1"; mount({}, { chip: true }); container.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 200, clientY: 150 })); cards.onSelect([0, 1]); const c = q(".lch-selcard")!; return [c.style.left, c.style.top]; };
         expect(at(true)).toEqual(["212px", "162px"]);
         expect(at(false)).not.toEqual(["212px", "162px"]);
         wide.mockRestore(); high.mockRestore();
