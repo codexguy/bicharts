@@ -117,7 +117,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     // ---- heading: the mark's name as the card says it, and the full count ----
     const head = style(make("div", "head"), { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 8px", padding: "4px 8px" });
     const title = style(make("div", "title", heading),
-        { fontWeight: "600", flex: "1 1 120px", overflowWrap: "anywhere", outline: "none" });
+        { fontWeight: "600", flex: "1 1 96px", overflowWrap: "anywhere", outline: "none" });
     title.tabIndex = -1;
     title.setAttribute("role", "heading");
     title.setAttribute("aria-level", "2");
