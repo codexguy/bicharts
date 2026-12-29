@@ -552,7 +552,7 @@ export const FLIP_DIRECTION_DEFAULT: FlipDirection = "horizontal";
 // HOW ONE FACE OF A CARD GIVES WAY TO THE NEXT, on a deck of cards. The old face stays in sight until
 // the new one has replaced it. "flip" is the default and what every deck did before the option existed.
 // slide and flip follow flipDirection; wipe and drop always run top to bottom.
-export const CARD_TRANSITIONS = ["fade", "slide", "wipe", "flip", "zoom", "drop", "rise", "scatter", "decode", "board", "marquee"] as const;
+export const CARD_TRANSITIONS = ["fade", "slide", "wipe", "flip", "zoom", "drop", "door", "rise", "scatter", "decode", "board", "marquee"] as const;
 export type CardTransition = typeof CARD_TRANSITIONS[number];
 export const CARD_TRANSITION_DEFAULT: CardTransition = "flip";
 
