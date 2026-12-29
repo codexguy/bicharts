@@ -100,18 +100,33 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
 
     let transient: CardHandle | null = null;
     const pinned: CardHandle[] = [];
-    let panel: RowsPanel | null = null;
-    let anchor = { x: 0, y: 0 };
+    let panel: RowsPanel | null = null, watch: MutationObserver | null = null;
+    let pressed: { x: number; y: number } | null = null, last: { rows: readonly number[]; at: { x: number; y: number } } | null = null;
     let disposed = false;
 
     // ---- pointer capture, so a card can open WHERE the mark is ---------------------------
+    // Heard on the document, on its way down: a host that answers a click on the container itself would otherwise ask for
+    // the card before the place was known. A press made by a key has no place of its own.
     const onPointer = (ev: MouseEvent) => {
         try {
+            if (!container.contains(ev.target as Node) || (!ev.clientX && !ev.clientY)) return;
             const r = container.getBoundingClientRect();
-            anchor = { x: ev.clientX - r.left, y: ev.clientY - r.top };
+            pressed = { x: ev.clientX - r.left, y: ev.clientY - r.top };
         } catch { /* detached during teardown */ }
     };
-    container.addEventListener("click", onPointer, true);
+    container.ownerDocument.addEventListener("click", onPointer, true);
+
+    /** Where the card for these rows opens: at the press; for a selection made without one, at the picked mark. */
+    function anchorOf(rowIdxs: readonly number[]): { x: number; y: number } {
+        let at = pressed ?? (last && sameRowSet(last.rows, rowIdxs) ? last.at : null);
+        if (!at) {
+            const b = pickedBoxes(rowIdxs)[0], r = container.getBoundingClientRect();
+            at = b ? { x: b.left + b.width / 2 - r.left, y: b.top + b.height / 2 - r.top } : { x: 0, y: 0 };
+        }
+        pressed = null;
+        last = { rows: rowIdxs.slice(), at };
+        return at;
+    }
 
     const onKey = (ev: KeyboardEvent) => {
         if (ev.key !== "Escape") return;
@@ -129,6 +144,8 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
     }
 
     function clearTransient(): void {
+        watch?.disconnect();
+        watch = null;
         // The rows belong to the selection that is going.
         panel?.close();
         removeCard(transient);
@@ -139,6 +156,53 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         clearTransient();
         while (pinned.length) removeCard(pinned.pop()!);
     }
+
+    /** The picked marks: those whose rows are all among the selection's. */
+    function pickedMarks(rowIdxs: readonly number[]): Element[] {
+        const picked = new Set(rowIdxs);
+        return Array.from(container.querySelectorAll(`[${ROW_IDX_ATTR}]`)).filter(m => { const r = rowIdxsFromMark(m) ?? []; return r.length > 0 && r.every(i => picked.has(i)); });
+    }
+
+    /** The way to the rows goes when the chart gives a picked mark other rows, or takes it away, without a new drawing: an animation's next
+     *  frame, a slider, another page. The rows it led to are no longer the mark's. A mark drawn afresh with the same rows is the same mark. */
+    function watchMarks(rowIdxs: readonly number[]): void {
+        const held = () => new Set(pickedMarks(rowIdxs).flatMap(m => rowIdxsFromMark(m) ?? [])).size;
+        const then = held();
+        if (!then || typeof MutationObserver === "undefined") return;
+        watch = new MutationObserver(() => { if (held() < then) clearTransient(); });
+        watch.observe(container, { subtree: true, childList: true, attributes: true, attributeFilter: [ROW_IDX_ATTR] });
+    }
+
+    /** Where the chart's own hover box is, if one is up: a small box laid over the drawing that lets presses through or is called a tip. */
+    function hoverBoxes(): DOMRect[] {
+        const doc = container.ownerDocument, most = (container.clientWidth || 0) * (container.clientHeight || 0) * 0.4;
+        return [...Array.from(container.querySelectorAll<HTMLElement>("div")), ...Array.from(doc.body?.children ?? []) as HTMLElement[]].slice(0, 400).flatMap(e => {
+            if (e.closest(`.${CONTROL_CLASS}, .${CARD_CLASS}`)) return [];
+            const s = doc.defaultView?.getComputedStyle(e);
+            if (!s || !/absolute|fixed/.test(s.position) || s.visibility === "hidden" || s.display === "none" || Number(s.opacity) === 0) return [];
+            if (s.pointerEvents !== "none" && !/tip/i.test(String(e.className))) return [];
+            const b = e.getBoundingClientRect();
+            return b.width > 0 && b.height > 0 && b.width * b.height < most && e.textContent?.trim() ? [b] : [];
+        });
+    }
+
+    /** Beside the press like the card, on the side where it covers least of the chart's own hover box. */
+    function placeClear(el: HTMLElement, at: { x: number; y: number }): void {
+        place(el, at);
+        const w = el.offsetWidth, h = el.offsetHeight, cw = container.clientWidth, ch = container.clientHeight, gap = 12, edge = 6;
+        const r = container.getBoundingClientRect(), boxes = hoverBoxes();
+        const over = (x: number, y: number) => boxes.reduce((a, b) => a + Math.max(0, Math.min(x + w, b.right - r.left) - Math.max(x, b.left - r.left))
+                                                                       * Math.max(0, Math.min(y + h, b.bottom - r.top) - Math.max(y, b.top - r.top)), 0);
+        let best = over(parseFloat(el.style.left) || 0, parseFloat(el.style.top) || 0);
+        if (!best) return;
+        const xs = [at.x + gap, at.x - gap - w].map(x => Math.max(edge, Math.min(x, cw - w - edge)));
+        for (const y of [at.y + gap, at.y - gap - h]) for (const x of xs) {
+            if (y < edge || y + h > ch - edge) continue;
+            const o = over(x, y);
+            if (o < best) { best = o; style(el, x, y); }
+        }
+    }
+    const style = (el: HTMLElement, x: number, y: number) => { el.style.left = `${Math.round(x)}px`; el.style.top = `${Math.round(y)}px`; };
 
     /** Keep the card inside the frame whatever the anchor was. A card clipped by the container
      *  is the same failure as a tooltip running off the edge, and for the same reason: the
@@ -369,9 +433,10 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
                                  minHeight: "24px", padding: "0 6px", cursor: "pointer", flex: "none", whiteSpace: "nowrap" });
         el.append(said, b);
         container.append(el);
-        place(el, anchor);
+        placeClear(el, anchorOf(rowIdxs));
         el.style.visibility = "visible";
         transient = { el, pinned: false };
+        watchMarks(rowIdxs);
         // It comes up beside a pointer that may still be pressing (a double click), so it takes no press at first.
         const at = Date.now();
         for (const t of ["click", "mousedown", "pointerdown"]) el.addEventListener(t, ev => ev.stopPropagation());
@@ -412,11 +477,12 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             log("selcard-compact", { area, tile });
         }
 
-        place(el, anchor);
+        place(el, anchorOf(rowIdxs));
         el.style.visibility = "visible";
 
         const handle: CardHandle = { el, pinned: false };
         transient = handle;
+        if (built.showRows) watchMarks(rowIdxs);
 
         built.showRows?.addEventListener("click", ev => {
             ev.stopPropagation();
@@ -458,11 +524,14 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         return c && sameRowSet(c.selection, rowIdxs) ? Math.max(1, c.keys.length) : 1;
     }
 
-    /** Whether the picked marks all start below this page height. A mark counts as picked when all its rows are. */
+    /** Where the picked marks are on the page. */
+    function pickedBoxes(rowIdxs: readonly number[]): DOMRect[] {
+        return pickedMarks(rowIdxs).map(m => m.getBoundingClientRect()).filter(b => b.width > 0 && b.height > 0);
+    }
+
+    /** Whether the picked marks all start below this page height. */
     function under(rowIdxs: readonly number[], top: number): boolean {
-        const picked = new Set(rowIdxs);
-        const marks = Array.from(container.querySelectorAll(`[${ROW_IDX_ATTR}]`)).filter(m => { const r = rowIdxsFromMark(m) ?? []; return r.length > 0 && r.every(i => picked.has(i)); });
-        const tops = marks.map(m => m.getBoundingClientRect()).filter(b => b.width > 0 && b.height > 0).map(b => b.top);
+        const tops = pickedBoxes(rowIdxs).map(b => b.top);
         return tops.length > 0 && tops.every(t => t >= top - 4);
     }
 
@@ -532,7 +601,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         destroy(): void {
             disposed = true;
             clearAll();
-            container.removeEventListener("click", onPointer, true);
+            container.ownerDocument.removeEventListener("click", onPointer, true);
             document.removeEventListener("keydown", onKey);
         },
     };

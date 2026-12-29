@@ -247,7 +247,66 @@ describe("a calculated mark", () => {
     });
 });
 
+describe("a chart that gives its marks other rows without a new drawing", () => {
+    const settle = async () => { await Promise.resolve(); await Promise.resolve(); };
+    const chart = (...idx: string[]) => { container.replaceChildren(...idx.map(v => { const m = document.createElement("i"); m.setAttribute("data-row-idx", v); return m; })); return Array.from(container.children); };
+    for (const chip of [false, true]) it(`${chip ? "the line" : "the card"} and the list go when the picked mark gets other rows, or is taken away`, async () => {
+        const begin = async (listed: boolean) => {
+            const marks = chart("0,1", "2,3,4,5"); mount({}, { chip }); cards.onSelect([0, 1]);
+            if (listed) { vi.advanceTimersByTime(800); show()!.click(); expect(panel()).not.toBeNull(); }
+            await settle(); expect(show()).not.toBeNull();
+            return marks;
+        };
+        for (const listed of [false, true]) {
+            for (const move of [(m: Element) => m.setAttribute("data-row-idx", "2,3"), (m: Element) => m.setAttribute("data-row-idx", "0"), (m: Element) => m.remove()]) {
+                const [mark] = await begin(listed);
+                move(mark); await settle();
+                expect([panel(), q(".lch-selcard")]).toEqual([null, null]);
+            }
+        }
+    });
+    it("they stay when another mark changes, and when the mark is drawn afresh with the same rows", async () => {
+        const [mark, other] = chart("0,1", "2,3,4,5"); mount({}); open([0, 1]);
+        other.setAttribute("data-row-idx", "2,3"); await settle();
+        mark.replaceWith(mark.cloneNode(true)); await settle();
+        expect(panel()).not.toBeNull();
+    });
+    it("a pinned card stays: it says what was clicked then", async () => {
+        const [mark] = chart("0,1", "2,3,4,5"); mount({}); cards.onSelect([0, 1]);
+        q(".lch-selcard-btn")!.click(); mark.remove(); await settle();
+        expect(q(".lch-selcard--pinned")).not.toBeNull();
+    });
+});
+
 describe("the one line for a host whose click filters the page", () => {
+    it("takes the side where it leaves the chart's own hover box in view", () => {
+        Object.defineProperty(container, "clientWidth", { value: 600 }); Object.defineProperty(container, "clientHeight", { value: 400 });
+        const tip = document.createElement("div");
+        tip.textContent = "Orders: 560"; Object.assign(tip.style, { position: "absolute", pointerEvents: "none" });
+        tip.getBoundingClientRect = () => ({ left: 212, top: 162, right: 290, bottom: 200, width: 78, height: 38 }) as DOMRect;
+        container.append(tip);
+        const wide = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(150), high = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(28);
+        const at = (hidden: boolean) => { tip.style.opacity = hidden ? "0" : "1"; mount({}, { chip: true }); container.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 200, clientY: 150 })); cards.onSelect([0]); const c = q(".lch-selcard")!; return [c.style.left, c.style.top]; };
+        expect(at(true)).toEqual(["212px", "162px"]);
+        expect(at(false)).not.toEqual(["212px", "162px"]);
+        wide.mockRestore(); high.mockRestore();
+    });
+    it("opens beside the click, also when the host answers that click on the container itself; without a click, beside the mark", () => {
+        const mark = container.querySelector<HTMLElement>("[data-row-idx]")!;
+        mark.setAttribute("data-row-idx", "0,1,2,3,4,5");
+        Object.defineProperty(container, "clientWidth", { value: 600 }); Object.defineProperty(container, "clientHeight", { value: 400 });
+        mark.getBoundingClientRect = () => ({ left: 100, top: 40, width: 20, height: 10 }) as DOMRect;
+        container.addEventListener("click", () => cards.onSelect([0, 1, 2, 3, 4, 5]), true);   // the host was there first
+        mount({}, { chip: true });
+        const at = () => { const c = q(".lch-selcard")!; return [c.style.left, c.style.top]; };
+        mark.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 200, clientY: 150 }));
+        expect(at()).toEqual(["212px", "162px"]);
+        cards.onSelect([0, 1, 2, 3, 4, 5]);
+        expect(at()).toEqual(["212px", "162px"]);
+        mount({}, { chip: true });
+        mark.dispatchEvent(new MouseEvent("click", { bubbles: true }));                         // a key's press has no place
+        expect(at()).toEqual(["122px", "57px"]);
+    });
     it("says what was clicked and how to see its rows, and opens them after a moment", () => {
         mount({}, { chip: true }); cards.onSelect([1, 3]);
         expect(q(".lch-selcard")!.textContent).toBe("Denver: 2 rowsShow rows");
