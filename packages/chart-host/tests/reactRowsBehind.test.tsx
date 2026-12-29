@@ -84,14 +84,15 @@ describe("BicChart rowsBehind", () => {
         await act(async () => filter.clear());
         expect(card()).toBeNull();
     });
-    it("in a group, a chart a sibling filtered says a filter is on", async () => {
+    it("in a group, a pick on a chart a sibling had filtered takes the filter off, and lists that mark's rows of the whole chart", async () => {
         await act(async () => root.render(createElement(BicChartGroup, { rows: DATA.rows.map(r => ({ City: r[0], Revenue: r[1], Half: (r[1] as number) < 3 ? "one" : "two" })), columns: [...DATA.columns.slice(0, 2), { name: "Half", dataType: "String" }] as any,
             children: [createElement(BicChart, props({ key: "a", id: "a", data: undefined, code: CODE.replace("data-city", "data-a") } as any)), createElement(BicChart, props({ key: "b", id: "b", data: undefined, rowsBehind: true } as any))] })));
         await loaded();
         await act(async () => { el.querySelector('[data-a="Miami"]')!.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 5, clientY: 5 })); });
         await click("Miami");
+        expect(el.querySelectorAll("[data-city]")).toHaveLength(2);
         await act(async () => show()!.click());
-        expect(said()).toContain("A filter is on.");
-        expect(list()).toHaveLength(2);
+        expect(said()).not.toContain("A filter is on.");
+        expect(list()).toEqual(["Miami2one", "Miami4two"]);
     });
 });

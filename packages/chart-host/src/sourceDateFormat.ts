@@ -45,6 +45,8 @@ export interface SourceFormats {
      *  blank for a column with no source format - a computed column, a CSV, a text date whose
      *  own text IS its formatting. */
     byColumn: Record<string, string>;
+    /** The format of one cell, by its row's position in the payload, for a source that formats cell by cell. In the same dialect. */
+    ofCell?(row: number, column: string): string | null;
 }
 
 export interface SourceDateOptions {

@@ -1,0 +1,240 @@
+// A NUMBER, PRINTED THE WAY ITS SOURCE PRINTS IT. The other half of sourceDateFormat.ts: a cell that reads 50.0% and a list that says 0.5
+// are the same number and look like two. So the host states its format, and this renders it.
+//
+// Excel number formats and .NET / Power BI format strings share this vocabulary (sections, 0 # ? , . %, quoted text); only .NET has the
+// one-letter standard formats ("P1", "C2"). NULL for anything this file doesn't fully understand (a fraction, an engineering exponent): the
+// caller then says the number its own way, which is right, where half a format would print another number.
+
+import { chartNumberCulture } from "./numberCulture";
+import { formatSourceDate, isExcelDateFormat, type SourceFormatDialect } from "./sourceDateFormat";
+
+export interface SourceNumberOptions {
+    format?: string | null;
+    dialect?: SourceFormatDialect;
+    /** BCP-47 tag, for the separators. */
+    culture?: string;
+}
+
+type Token = { t: "0" | "#" | "?" | "." | "," | "%" | "‰" } | { t: "text"; s: string } | { t: "exp"; plus: boolean; digits: number };
+interface Section { tokens: Token[]; when: ((n: number) => boolean) | null; general: boolean }
+
+/** The number as its source shows it, or null when there is no format or it is one this can't read. "" is an answer: a format may show nothing. */
+export function formatSourceNumber(n: number, opts: SourceNumberOptions = {}): string | null {
+    const { dialect } = opts, raw = String(opts.format ?? "").trim();
+    if (!raw || !dialect || !Number.isFinite(n)) return null;
+    try {
+        const marks = marksOf(opts.culture);
+        if (/^general$/i.test(raw) || /^@$/.test(raw)) return general(n, marks);
+        if (dialect === "dotnet") {
+            const std = /^([cfnpg])(\d{0,2})$/i.exec(raw);
+            if (std) return standard(n, std[1].toLowerCase(), std[2] === "" ? null : Number(std[2]), marks);
+        } else {
+            const span = elapsed(n, raw);
+            if (span !== undefined) return span;
+            // One dated cell in a column of numbers.
+            if (isExcelDateFormat(raw)) return n >= 0 ? formatSourceDate(new Date(Date.UTC(1899, 11, 30) + Math.round(n * 86400) * 1000), opts) : null;
+        }
+        // The fourth section is for text.
+        const sections = split(raw).slice(0, 3).map(s => scan(s, dialect));
+        if (sections.some(s => !s)) return null;
+        return render(n, sections as Section[], dialect, marks);
+    } catch { return null; }
+}
+
+// ---- the reader's separators ----
+
+interface Marks { point: string; minus: string; group(int: string): string; digits(s: string): string }
+
+function marksOf(culture: string | undefined): Marks {
+    const tag = chartNumberCulture(culture) || undefined;
+    const f = new Intl.NumberFormat(tag, { useGrouping: "always" as any, maximumFractionDigits: 1 });
+    const point = f.formatToParts(1.5).find(p => p.type === "decimal")?.value ?? ".";
+    const zero = f.format(0), own = zero === "0" ? null : Array.from({ length: 10 }, (_, i) => f.format(i));
+    return { point, minus: "-", group: int => f.format(BigInt(int)), digits: s => (own ? s.replace(/\d/g, d => own[Number(d)]) : s) };
+}
+
+// ---- digits, without the noise of binary fractions ----
+
+/** |n| × 10^shift as whole digits and `places` decimals, half away from zero, from the 15 digits a sheet keeps. */
+function digitsOf(n: number, shift: number, places: number): { int: string; frac: string } {
+    const [m, e] = Math.abs(n).toExponential(14).split("e");
+    let all = m.replace(".", ""), point = 1 + Number(e) + shift;                    // the decimal point stands after `point` digits
+    if (point < 0) { all = "0".repeat(-point) + all; point = 0; }
+    const keep = point + places;
+    all = all.padEnd(keep + 1, "0");
+    let kept = all.slice(0, keep) || "0";
+    if (all[keep] >= "5") kept = String(BigInt(kept) + 1n).padStart(keep, "0");
+    const cut = kept.length - places;
+    return { int: (places ? kept.slice(0, cut) : kept).replace(/^0+(?=\d)/, "") || "0", frac: places ? kept.slice(cut) : "" };
+}
+
+/** A cell without a format: up to eleven characters, as a sheet writes them. Past that a sheet turns to powers of ten; here every digit stays. */
+function general(n: number, m: Marks): string {
+    const a = Math.abs(n), whole = a < 1 ? 1 : Math.floor(Math.log10(a)) + 1;
+    const places = a !== 0 && (a < 1e-4 || whole > 11) ? null : Math.max(0, 10 - whole);
+    const { int, frac } = digitsOf(n, 0, places ?? 20);
+    const tail = frac.replace(/0+$/, "");
+    return m.digits((n < 0 ? m.minus : "") + int + (tail ? m.point + tail : ""));
+}
+
+/** .NET's one-letter formats. A currency letter names no currency, so it is grouped with two decimals and nothing invented. */
+function standard(n: number, letter: string, places: number | null, m: Marks): string {
+    if (letter === "g") return general(n, m);
+    const p = places ?? 2, { int, frac } = digitsOf(n, letter === "p" ? 2 : 0, p);
+    const zero = /^0*$/.test(int + frac);
+    return m.digits((n < 0 && !zero ? m.minus : "") + (letter === "f" ? int : m.group(int)) + (p ? m.point + frac : "") + (letter === "p" ? "%" : ""));
+}
+
+/** `[h]:mm:ss`: a length of time, not a date. Undefined when the format isn't one. */
+function elapsed(n: number, raw: string): string | undefined | null {
+    const f = /^\[(h+|m+|s+)\](?::(mm))?(?::(ss))?(?:;@|;.*)?$/i.exec(raw.replace(/^\[\$-[^\]]*\]/, ""));
+    if (!f) return /\[(h+|m+|s+)\]/i.test(raw) ? null : undefined;
+    const unit = f[1][0].toLowerCase(), pad = (v: number, w: number) => String(v).padStart(w, "0");
+    if (unit !== "h" && f[2]) return unit === "m" && !f[3] && /ss/i.test(f[2]) ? undefined : null;
+    let left = Math.round(Math.abs(n) * 86400);
+    const step = unit === "h" ? 3600 : unit === "m" ? 60 : 1, first = Math.floor(left / step);
+    left -= first * step;
+    const out = [pad(first, f[1].length)];
+    if (f[2]) { out.push(pad(Math.floor(left / 60), 2)); left %= 60; }
+    if (f[3]) out.push(pad(left, 2));
+    return (n < 0 ? "-" : "") + out.join(":");
+}
+
+// ---- reading a format ----
+
+/** Its sections, split at each `;` outside quoted text, brackets and escapes. */
+function split(raw: string): string[] {
+    const out = [""];
+    for (let i = 0; i < raw.length; i++) {
+        const ch = raw[i], end = ch === '"' || ch === "'" ? raw.indexOf(ch, i + 1) : ch === "[" ? raw.indexOf("]", i) : ch === "\\" ? i + 1 : -1;
+        if (end > i) { out[out.length - 1] += raw.slice(i, end + 1); i = end; }
+        else if (ch === ";") out.push("");
+        else out[out.length - 1] += ch;
+    }
+    return out;
+}
+
+const TESTS: Record<string, (a: number, b: number) => boolean> = {
+    "<": (a, b) => a < b, "<=": (a, b) => a <= b, ">": (a, b) => a > b, ">=": (a, b) => a >= b, "=": (a, b) => a === b, "<>": (a, b) => a !== b,
+};
+
+function scan(s: string, dialect: SourceFormatDialect): Section | null {
+    const excel = dialect === "excel", tokens: Token[] = [];
+    let when: Section["when"] = null, isGeneral = false;
+    const text = (t: string) => { if (t) tokens.push({ t: "text", s: t }); };
+    for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        if ("0#.,%‰".includes(ch) || (excel && ch === "?")) { tokens.push({ t: ch } as Token); continue; }
+        if (ch === '"' || (!excel && ch === "'")) {
+            const end = s.indexOf(ch, i + 1);
+            text(s.slice(i + 1, end < 0 ? s.length : end));
+            i = end < 0 ? s.length : end;
+            continue;
+        }
+        if (ch === "\\") { text(s[++i] ?? ""); continue; }
+        if (excel && (ch === "_" || ch === "*")) { i++; if (ch === "_") text(" "); continue; }
+        if (excel && ch === "[") {
+            const end = s.indexOf("]", i), inside = s.slice(i + 1, end), test = /^(<=|>=|<>|<|>|=)\s*(-?[\d.]+)$/.exec(inside);
+            if (end < 0) return null;
+            if (test) { const by = Number(test[2]); when = n => TESTS[test[1]](n, by); }
+            else if (inside[0] === "$") text(inside.slice(1).split("-")[0]);
+            else if (!/^(black|blue|cyan|green|magenta|red|white|yellow|colou?r\s*\d+)$/i.test(inside)) return null;
+            i = end;
+            continue;
+        }
+        if (excel && /^general/i.test(s.slice(i))) { isGeneral = true; tokens.push({ t: "0" }); i += 6; continue; }
+        const exp = /^e([+-]?)(0+)/i.exec(s.slice(i));
+        if (exp && (exp[1] || !excel)) { tokens.push({ t: "exp", plus: exp[1] === "+", digits: exp[2].length }); i += exp[0].length - 1; continue; }
+        // A fraction's bar, a text cell's @.
+        if (ch === "@" || (ch === "/" && /[0-9#?]/.test(s[i + 1] ?? ""))) return null;
+        text(ch);
+    }
+    return { tokens, when, general: isGeneral };
+}
+
+// ---- writing the number ----
+
+function render(n: number, numbers: Section[], dialect: SourceFormatDialect, m: Marks): string | null {
+    let at = 0, signed = n < 0;
+    if (numbers.some(s => s.when)) {
+        at = numbers.findIndex(s => s.when?.(n));
+        if (at < 0) at = numbers.findIndex(s => !s.when);
+        if (at < 0) return null;
+        // A section for negatives alone writes its own sign.
+        signed = n < 0 && !(numbers[at].when && !numbers[at].when!(0) && !numbers[at].when!(1));
+    } else if (n < 0 && numbers.length > 1 && (dialect === "excel" || numbers[1].tokens.length)) { at = 1; signed = false; }
+    else if (n === 0 && numbers.length > 2 && (dialect === "excel" || numbers[2].tokens.length)) at = 2;
+    const drawn = write(n, numbers[at], m);
+    if (!drawn) return null;
+    // Rounded to nothing, .NET takes the first section and no sign.
+    const sign = signed && !(drawn.zero && dialect === "dotnet") ? m.minus : "";
+    return (sign + drawn.text).replace(/\s+/g, " ").trim();
+}
+
+function write(n: number, section: Section, m: Marks): { text: string; zero: boolean } | null {
+    const { tokens } = section, isDigit = (t: Token) => t.t === "0" || t.t === "#" || t.t === "?";
+    const points = tokens.filter(t => t.t === ".").length, exps = tokens.filter(t => t.t === "exp").length;
+    if (points > 1 || exps > 1) return null;
+    const dot = tokens.findIndex(t => t.t === "."), end = dot < 0 ? tokens.length : dot;
+    const lastDigit = tokens.reduce((at, t, i) => (isDigit(t) ? i : at), -1), lastInt = tokens.reduce((at, t, i) => (i < end && isDigit(t) ? i : at), -1);
+    const firstInt = tokens.findIndex((t, i) => i < end && isDigit(t));
+    if (lastDigit < 0) return { text: m.digits(tokens.map(t => (t.t === "text" ? t.s : t.t === "%" ? "%" : t.t === "‰" ? "‰" : "")).join("")), zero: false };
+    // A comma between digits groups them; one after the last of them, or before the point, divides by a thousand.
+    let shift = 0, grouped = false;
+    tokens.forEach((t, i) => {
+        if (t.t === "%") shift += 2;
+        if (t.t === "‰") shift += 3;
+        if (t.t !== ",") return;
+        if (i > firstInt && i < lastInt && firstInt >= 0) grouped = true;
+        else if (i > lastInt && (i < end || i > lastDigit)) shift -= 3;
+    });
+    const fracAt = tokens.flatMap((t, i) => (dot >= 0 && i > dot && isDigit(t) ? [i] : [])), intAt = tokens.flatMap((t, i) => (i < end && isDigit(t) ? [i] : []));
+    let power = 0;
+    if (exps) {
+        if (intAt.length !== 1) return null;
+        power = n === 0 ? 0 : Math.floor(Math.log10(Math.abs(n)));
+        if (digitsOf(n, -power, fracAt.length).int.length > 1) power++;
+        shift -= power;
+    }
+    // Fifteen or so optional decimals mean "no format": a sheet and a report both write those as an ordinary cell.
+    const open = fracAt.length >= 10 && fracAt.every(i => tokens[i].t === "#");
+    let { int, frac } = section.general ? { int: "0", frac: "" } : digitsOf(n, shift, fracAt.length);
+    if (open) frac = digitsOf(n, shift, Math.max(0, 10 - int.length)).frac;
+    const zero = /^0*$/.test(int + frac);
+
+    const out = new Map<number, string>();
+    if (section.general) out.set(intAt[0], general(Math.abs(n), m));
+    else {
+        const wanted = intAt.filter(i => tokens[i].t === "0").length ? intAt.length - intAt.findIndex(i => tokens[i].t === "0") : 0;
+        const digits = (int === "0" ? "" : int).padStart(wanted, "0");
+        if (grouped) {
+            // Grouped digits stand together, at the first placeholder that has one.
+            const lead = digits.length - digits.replace(/^0+/, "").length;
+            if (digits) out.set(intAt[0], lead ? m.group("1" + digits).replace(/^1[^\d]?/, "") : m.group(digits));
+        } else intAt.forEach((i, k) => {
+            const from = digits.length - (intAt.length - k);
+            out.set(i, k === 0 ? digits.slice(0, Math.max(0, from + 1)) : digits[from] ?? "");
+        });
+    }
+    let some = false;
+    if (open) { const tail = frac.replace(/0+$/, ""); if (fracAt.length) out.set(fracAt[0], tail); some = !!tail; }
+    else {
+        // Optional decimals go from the right while they are zero.
+        let to = fracAt.length;
+        while (to > 0 && tokens[fracAt[to - 1]].t !== "0" && frac[to - 1] === "0") to--;
+        fracAt.slice(0, to).forEach((i, k) => out.set(i, frac[k]));
+        some = to > 0;
+    }
+    const text = tokens.map((t, i) => {
+        if (isDigit(t)) return out.get(i) ?? "";
+        switch (t.t) {
+            // A sheet keeps the point of "0.##" on a whole number; it reads as a slip, so it goes.
+            case ".": return some ? m.point : "";
+            case "%": case "‰": return t.t;
+            case "text": return t.s;
+            case "exp": return `E${power < 0 ? "-" : t.plus ? "+" : ""}${String(Math.abs(power)).padStart(t.digits, "0")}`;
+            default: return "";
+        }
+    }).join("");
+    return { text: m.digits(text), zero };
+}

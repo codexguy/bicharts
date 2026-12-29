@@ -9,6 +9,7 @@
 import type { RenderPayload } from "./payload";
 import { computeSelectionCard, isMeasureColumn, type SelectionCardOptions } from "./selectionCard";
 import { formatSourceDate } from "./sourceDateFormat";
+import { formatSourceNumber } from "./sourceNumberFormat";
 import { chartNumberCulture } from "./numberCulture";
 import { hostText } from "./hostText";
 import { REGION_JOIN_COLUMN } from "./selectionMarker";
@@ -132,18 +133,26 @@ export function markRows(payload: RenderPayload | null | undefined, rowIdxs: rea
                                                   dialect: opts.sourceFormats?.dialect, culture: opts.cultureCode });
             if (shown) return shown;
         }
-        // A year or an id is a number nobody groups; an amount is.
-        if (typeof raw === "number" && Number.isFinite(raw)) return (isAmount(col) ? grouped : plain)(raw);
+        if (typeof raw === "number" && Number.isFinite(raw)) {
+            const f = opts.sourceFormats, format = f?.ofCell?.(row, column.name) ?? f?.byColumn?.[column.name];
+            // A column can bring its own, written as a report's model writes it.
+            const shown = format ? formatSourceNumber(raw, { format, dialect: f!.dialect, culture: opts.cultureCode })
+                : formatSourceNumber(raw, { format: col.modelFormat, dialect: "dotnet", culture: opts.cultureCode });
+            // A year or an id is a number nobody groups; an amount is.
+            return shown ?? (isAmount(col) ? grouped : plain)(raw);
+        }
         return String(raw);
     };
     return { rows, columns, totals, text };
 }
 
-/** Whole numbers: every digit the source has, less the noise of binary fractions (0.1 + 0.2). */
+/** A number whose source states no format: the card's two decimals, and never the stored digits behind them. Unlike the card it is not shortened
+ *  ("1.2M"), and a small one keeps its first three digits, for a line is there to be compared. */
 function numberFormat(culture: string | undefined, useGrouping: boolean): (n: number) => string {
     try {
-        const f = new Intl.NumberFormat(chartNumberCulture(culture) || undefined, { useGrouping, maximumSignificantDigits: 15 });
-        return n => f.format(n);
+        const of = (o: Intl.NumberFormatOptions) => new Intl.NumberFormat(chartNumberCulture(culture) || undefined, { useGrouping, ...o });
+        const f = of({ maximumFractionDigits: 2 }), small = of({ maximumSignificantDigits: 3 });
+        return n => (Math.abs(n) < 0.1 ? small : f).format(n);
     } catch { return n => String(n); }
 }
 

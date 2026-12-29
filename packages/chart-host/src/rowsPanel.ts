@@ -283,8 +283,8 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     }
 
     // ---- a column the edge cuts ----
-    // Half a number reads as another number. So a number or a date that isn't whole in view is covered, with "…" in its heading; a text fades out.
-    // One cover at each end: on the way from one column to the next, and at the far end of the scroll, the first free column is cut as well.
+    // Half a number reads as another number. So a number or a date that isn't whole in view isn't shown, with "…" in its heading; a text fades out.
+    // Its cells stay, with the lines between the rows: a column that is there and not shown, not a hole in the table. One mark at each end: on the way from one column to the next, and at the far end of the scroll, the first free column is cut as well.
     const covers = [false, true].map(end => {
         const c = style(make("div", end ? "cut-end" : "cut-start"), { position: "absolute", display: "none", boxSizing: "border-box", overflow: "hidden", zIndex: "4",
             pointerEvents: "none", whiteSpace: "nowrap", fontWeight: "600", padding: "3px 4px", textAlign: end ? "start" : "end" });
@@ -301,26 +301,37 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         heads.forEach((h, i) => h.style.setProperty("scroll-snap-align", wide && i >= held ? "none start" : "none"));
         cover();
     }
+    let veiled = "";
+    /** The columns whose words are not drawn, by their place in the line. */
+    function veil(columns: number[]): void {
+        const now = `${columns.join(",")}|${table.rows.length}`;
+        if (now === veiled) return;
+        veiled = now;
+        for (const tr of Array.from(table.rows)) Array.from(tr.cells).forEach((c, i) => c.style.setProperty("-webkit-text-fill-color", columns.includes(i) ? "transparent" : ""));
+    }
     function cover(): void {
         const heads = Array.from(hr.children) as HTMLElement[], frame = el.getBoundingClientRect(), sc = scroller.getBoundingClientRect();
         const wide = scroller.scrollWidth > scroller.clientWidth + 1;
         const inner = { left: sc.left + scroller.clientLeft, right: sc.left + scroller.clientLeft + scroller.clientWidth };
         const last = heads[Math.min(held, heads.length) - 1]?.getBoundingClientRect();
         const from = rtl ? inner.left : last?.right ?? inner.left, to = rtl ? last?.left ?? inner.right : inner.right;
-        const free = heads.slice(held).map((h, i) => ({ box: h.getBoundingClientRect(), column: list.columns[i + held - (placed ? 1 : 0)] }));
+        const free = heads.slice(held).map((h, i) => ({ at: i + held, box: h.getBoundingClientRect(), column: list.columns[i + held - (placed ? 1 : 0)] }));
+        const off: number[] = [];
         covers.forEach((c, end) => {
             const atRight = (end === 1) !== rtl;
             const f = !wide ? undefined : free.find(x => atRight ? x.box.left < to - 1 && x.box.right > to + 1 : x.box.left < from - 1 && x.box.right > from + 1);
             // A column wider than the room is whole nowhere: it is shown as far as it goes, and fades.
             const solid = !!f && f.box.width <= to - from + 1 && (f.column.numeric || f.column.date);
             if (!f) { c.style.display = "none"; return; }
+            if (solid) off.push(f.at);
             const left = atRight ? Math.max(f.box.left, from) : from, right = atRight ? to : Math.min(f.box.right, to), width = solid ? right - left : Math.min(right - left, 28);
             style(c, { display: "block", top: `${sc.top - frame.top}px`, height: `${scroller.clientHeight}px`, width: `${width}px`,
                 left: `${(atRight ? right - width : left) - frame.left}px`,
-                background: solid ? colors.background : `linear-gradient(to ${atRight ? "right" : "left"}, transparent, ${colors.background})` });
+                background: solid ? "none" : `linear-gradient(to ${atRight ? "right" : "left"}, transparent, ${colors.background})` });
             c.textContent = solid && width >= 16 ? "…" : "";
             c.dataset.cut = solid ? "covered" : "faded";
         });
+        veil(off);
     }
     scroller.addEventListener("scroll", cover, { passive: true });
 

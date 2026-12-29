@@ -394,6 +394,9 @@ export function BicChart(props: BicChartProps) {
     const rowsOn = !!rowsBehind;
     const cardsRef = useRef<SelectionCards | null>(null);
     const rowFactsRef = useRef<RowFacts>({});
+    /** The reader's own pick on this chart, by its payload rows. */
+    const pickRef = useRef<number[]>([]);
+    const pickMovedRef = useRef(false);
     const said = typeof rowsBehind === "object" ? rowsBehind : {};
     const filteredAway = group && built ? group.rows.length - built.rowMap.length : 0;
     rowFactsRef.current = { ...said, marksNameAll: true, ...(filteredAway || scopeFact ? { filteredOut: filteredAway || said.filteredOut || 1 } : {}) };
@@ -519,11 +522,12 @@ export function BicChart(props: BicChartProps) {
     useLayoutEffect(() => {
         const host = hostRef.current, el = ref.current;
         if (!host || !el || !rowsOn) return;
-        let alive = true, mine: number[] = [];
+        let alive = true;
+        pickRef.current = [];
         const off = host.selection.onChange((rows, source) => {
-            if (source === "host" && sameRowSet(rows, mine)) return;     // the page painting back what was just picked
-            mine = source === "host" ? [] : rows.slice();
-            cardsRef.current?.onSelect(mine);
+            if (source === "host" && sameRowSet(rows, pickRef.current)) return;     // the page painting back what was just picked
+            pickRef.current = source === "host" ? [] : rows.slice();
+            cardsRef.current?.onSelect(pickRef.current);
         });
         import("./reactRows").then(m => {
             if (!alive) return;
@@ -536,7 +540,7 @@ export function BicChart(props: BicChartProps) {
                 getFacts: () => rowFactsRef.current,
                 cultureCode: (cardOptionsRef.current as any)?.cultureCode,
             });
-            if (mine.length) cardsRef.current.onSelect(mine);
+            if (pickRef.current.length) cardsRef.current.onSelect(pickRef.current);
         }, () => { /* the chart works as before without it */ });
         return () => {
             alive = false;
@@ -614,6 +618,7 @@ export function BicChart(props: BicChartProps) {
         if (builtWithRef.current?.data === data) return;
         builtWithRef.current = { ...builtWithRef.current, data };
         cardsRef.current?.clear();
+        pickMovedRef.current = pickRef.current.length > 0;
         hostRef.current.setData(data);
         // The page filter's selection, against the rows drawn now: kept if its key is still here.
         bindingRef.current?.reconcile();
@@ -642,7 +647,15 @@ export function BicChart(props: BicChartProps) {
         lastSourceRef.current = ctx.source;
         if (selects) return;
         const before = (host.selection.current ?? []).length;
+        const moved = pickMovedRef.current;
+        pickMovedRef.current = false;
         syncMemberSelection(host, ctx.selection, id, highlightMode, incoming, rowMapRef.current);
+        // A pick on a chart a sibling had filtered takes that filter off: the chart is redrawn with all its rows, and the card is for the
+        // same mark in them.
+        if (moved && !sourceChanged && ctx.selection.sourceId === id) {
+            pickRef.current = (host.selection.current ?? []).slice();
+            if (pickRef.current.length) cardsRef.current?.onSelect(pickRef.current);
+        }
         if (sourceChanged && before && !(host.selection.current ?? []).length && userSelectedRef.current) {
             userSelectedRef.current = false;
             onSelectRef.current?.([]);

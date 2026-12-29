@@ -118,3 +118,22 @@ describe("what the heading calls the mark", () => {
         expect(called(cities, [0, 1])).toBe("");
     });
 });
+
+describe("numbers as their source shows them", () => {
+    const p = () => ({ columns: [col("City", "String"), col("Share", "Double", true), col("Price", "Double", true), col("__rowIdx__", "Int64")],
+                       rows: [["Denver", 0.5, 1234.5, 0], ["Miami", 0.934118866313143, 5.66666666666667, 1]] }) as any;
+    const read = (q: any, opts: any) => { const m = markRows(q, [0, 1], { cultureCode: "en-US", ...opts })!; return m.rows.map(r => m.columns.slice(1).map(c => m.text(r, c))); };
+    it("cell by cell in a sheet, where one column can hold two formats", () => {
+        const formats = [{ Share: "0.0%", Price: "$#,##0.00" }, { Share: "0%", Price: "General" }] as any[];
+        expect(read(p(), { sourceFormats: { dialect: "excel", byColumn: {}, ofCell: (r: number, c: string) => formats[r][c] } })).toEqual([["50.0%", "$1,234.50"], ["93%", "5.666666667"]]);
+    });
+    it("by the column's own format from a report, or one the page passed", () => {
+        const q = p(); q.columns[1].modelFormat = "0.00%"; q.columns[2].modelFormat = "\\$#,0.00";
+        expect(read(q, {})).toEqual([["50.00%", "$1,234.50"], ["93.41%", "$5.67"]]);
+        expect(read(p(), { sourceFormats: { dialect: "dotnet", byColumn: { Share: "0%" } } })[1]).toEqual(["93%", "5.67"]);
+    });
+    it("without one, or with one that can't be read, never the stored digits", () => {
+        expect(read(p(), {})).toEqual([["0.5", "1,234.5"], ["0.93", "5.67"]]);
+        expect(read(p(), { sourceFormats: { dialect: "excel", byColumn: { Share: "# ?/?" } } })[1][0]).toBe("0.93");
+    });
+});
