@@ -38,6 +38,8 @@ function shown(n: number, opts: SourceNumberOptions, figure: Figure | null): str
         if (dialect === "dotnet") {
             const std = /^([cfnpg])(\d{0,2})$/i.exec(raw);
             if (std) return standard(n, std[1].toLowerCase(), std[2] === "" ? null : Number(std[2]), marks);
+            // A model can name its format in words (Currency, Short Date, Yes/No). Read as a pattern, the name itself would stand in the number's place.
+            if (/^[a-z][a-z \/]*\d{0,3}$/i.test(raw)) return null;
         } else {
             const span = elapsed(n, raw);
             if (span !== undefined) return span;

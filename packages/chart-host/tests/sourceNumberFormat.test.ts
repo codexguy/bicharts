@@ -46,6 +46,11 @@ describe("a number as its source shows it", () => {
         expect([net(1234567, '0,,.0"M"'), net(1234567, "#,0,"), x(1234567, "#,##0.0,,")]).toEqual(["1.2M", "1,235", "1.2"]);
     });
 
+    it("a report: a format that is only a name is no pattern to write the number by", () => {
+        for (const f of ["Currency", "Percent", "Standard", "Fixed", "Scientific", "General Number", "Short Date", "Yes/No", "E2", "X"]) expect(net(1234567, f), f).toBeNull();
+        expect([net(12, '0 "Currency"'), net(0.256, "P1"), net(1234.5, "N0"), net(7, "General")]).toEqual(["12 Currency", "25.6%", "1,235", "7"]);
+    });
+
     it("uses the reader's separators", () => {
         expect([x(1234.5, "#,##0.00", "de-DE"), x(1234.5, "#,##0.0", "es-ES"), x(0.5, "0.0%", "de-DE")]).toEqual(["1.234,50", "1.234,5", "50,0%"]);
     });
