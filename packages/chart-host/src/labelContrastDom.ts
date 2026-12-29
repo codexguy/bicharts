@@ -597,9 +597,12 @@ export function applyLabelContrast(
             // AND IT MUST ACTUALLY BACK THE GLYPH, not merely touch it: see pillBacksGlyph. A big
             // card value whose descender box grazed the chip below it once adopted that chip as
             // its backdrop and was recoloured white against a background it does not sit on.
-            const pill = under.find(x =>
-                x.mk !== cell && isPillBackdropAlpha(effAlpha(x.mk)) && x.mk.ord > cell.ord
-                && pillBacksGlyph(x.ov, glyphArea))?.mk;
+            //
+            // THE TOPMOST OF THEM. A map's shaded area lies under the name's own box: taken for the box, the area was painted
+            // solid and the name turned white for it, on its white box.
+            const pill = under
+                .filter(x => x.mk !== cell && isPillBackdropAlpha(effAlpha(x.mk)) && x.mk.ord > cell.ord && pillBacksGlyph(x.ov, glyphArea))
+                .reduce<typeof under[number] | null>((a, b) => (a && a.mk.ord > b.mk.ord ? a : b), null)?.mk;
 
             // True opaque background under the glyph: cell over page, then pill over that.
             // Compositing the real stack (not just the cell) is what a single-fill path cannot do.

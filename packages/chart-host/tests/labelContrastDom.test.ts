@@ -237,6 +237,17 @@ describe("applyLabelContrast - the decisions the visual made, now shared", () =>
         });
     });
 
+    it("takes the box right under the words, not a shaded area further down", () => {
+        // A map: the land, a region shaded over it, the name's own white box over both.
+        root().appendChild(svg("path", { fill: "#f3f4f6" }, box(0, 0, 400, 300)));
+        const area = svg("path", { fill: "#7c3aed", "fill-opacity": "0.28" }, box(40, 40, 300, 200)), plate = svg("rect", { fill: "#ffffff", "fill-opacity": "0.82" }, box(100, 80, 100, 40));
+        const name = text("Jordan", { fill: "#7c3aed" }, box(120, 90, 60, 20));
+        root().append(area, plate, name);
+        applyLabelContrast(container);
+        expect([area.getAttribute("fill-opacity"), plate.getAttribute("fill-opacity")]).toEqual(["0.28", "0.9"]);
+        expect(name.getAttribute("fill")).not.toBe(LIGHT_TEXT);
+    });
+
     it("boosts a translucent pill above the tile and judges against the boosted stack", () => {
         root().appendChild(svg("rect", { fill: "#e66c37" }, box(0, 0, 300, 200)));
         const pill = svg("rect", { fill: "#ffffff", "fill-opacity": "0.18" }, box(100, 80, 100, 40));
