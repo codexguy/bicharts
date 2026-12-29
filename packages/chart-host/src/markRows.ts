@@ -157,18 +157,20 @@ export function rowsName(payload: RenderPayload | null | undefined, list: MarkRo
     const shared = dims.filter(c => list.rows.every(like(c)));
     let others = data.map((_, i) => i).filter(i => !mine.has(i));
     const alone = shared.find(c => !others.some(like(c)));
-    if (alone) return list.text(first, alone);
+    // A date inside a name is never broken over two lines.
+    const say = (r: number, c: RowsColumn) => (c.date ? list.text(r, c).replace(/\s/g, "\u00a0") : list.text(r, c));
+    if (alone) return say(first, alone);
     const words: string[] = [];
     // Words before dates, and only those that set the rows further apart.
     for (const c of [...shared.filter(c => !c.date), ...shared.filter(c => c.date)]) {
         const left = others.filter(like(c));
-        if (others.length && words.length < 3 && (left.length < others.length || !words.length)) { words.push(list.text(first, c)); others = left; }
+        if (others.length && words.length < 3 && (left.length < others.length || !words.length)) { words.push(say(first, c)); others = left; }
     }
     if (!words.length && header && !dims[0]?.date) return header;
     const days = others.length || !words.length ? dims.find(c => c.date && !shared.includes(c)) : undefined;
     if (days) {
         const at = (r: number) => Date.parse(String(data[r][days.index])), dated = list.rows.filter(r => Number.isFinite(at(r))).sort((a, b) => at(a) - at(b));
-        if (dated.length === list.rows.length) words.push(`${list.text(dated[0], days)} – ${list.text(dated[dated.length - 1], days)}`);
+        if (dated.length === list.rows.length) words.push(`${say(dated[0], days)} – ${say(dated[dated.length - 1], days)}`);
     }
     return words.length ? words.join(", ") : header;
 }

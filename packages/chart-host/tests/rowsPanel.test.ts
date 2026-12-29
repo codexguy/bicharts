@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createSelectionCards, type SelectionCards, type SelectionCardsDeps, type RowSource, type GoToRows } from "../src/card";
 import { CONTAINER_SLOT_GEO } from "../src/contract";
+import { chartHostStrings } from "../src/strings";
 
 const whole = { marksNameAll: true, grain: "row", complete: true, filteredOut: 0 } as const;
 let container: HTMLElement, cards: SelectionCards, payload: any, logs: [string, unknown][];
@@ -43,6 +44,18 @@ beforeEach(() => {
     const chart = document.createElement("i"); chart.setAttribute("data-row-idx", Array.from({ length: 700 }, (_, i) => i).join(",")); container.append(chart);
 });
 afterEach(() => { cards.destroy(); container.remove(); vi.useRealTimers(); });
+
+describe("the heading on a narrow chart", () => {
+    it("keeps the count and its word on one line, in either reading direction", () => {
+        const kept = () => q(".lch-rows-title-count")!;
+        mount({}); open([1, 3]);
+        expect(kept().textContent).toBe("2 rows");
+        expect(kept().style.whiteSpace).toBe("nowrap");
+        mount({}, { strings: chartHostStrings("ar") }); open([1, 3]);
+        expect(text("title")!.endsWith(kept().textContent!)).toBe(true);
+        expect(kept().textContent!.startsWith("\u20682\u2069")).toBe(true);
+    });
+});
 
 describe("the card's way to the rows", () => {
     it("is absent without a source, and while the source is off, and the card is then as it was", () => {

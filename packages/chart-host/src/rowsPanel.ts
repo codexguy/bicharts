@@ -116,8 +116,11 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
 
     // ---- heading: the mark's name as the card says it, and the full count ----
     const head = style(make("div", "head"), { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 8px", padding: "4px 8px" });
-    const title = style(make("div", "title", heading),
+    // The count and its word ("1,240 rows") stay on one line: a narrow heading breaks before them.
+    const at = heading.lastIndexOf(N(total)), from = at > 0 && heading[at - 1] === "\u2068" ? at - 1 : at;
+    const title = style(make("div", "title", from > 0 ? heading.slice(0, from) : heading),
         { fontWeight: "600", flex: "1 1 96px", overflowWrap: "anywhere", outline: "none" });
+    if (from > 0) title.append(style(make("span", "title-count", heading.slice(from)), { whiteSpace: "nowrap" }));
     title.tabIndex = -1;
     title.setAttribute("role", "heading");
     title.setAttribute("aria-level", "2");

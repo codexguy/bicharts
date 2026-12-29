@@ -104,6 +104,10 @@ describe("what the heading calls the mark", () => {
         expect(name).toMatch(/^Operations, .* – /);
         expect(name.split(" – ").map(s => /1\/3|Jan|01-03/.test(s) || /3\/14|Mar|03-14/.test(s))).toEqual([true, true]);
     });
+    it("a date in a name is never broken over two lines", () => {
+        const name = called(billing, [0, 1, 2]);
+        expect(name.replace("Operations, ", "").split(" – ").filter(day => / /.test(day))).toEqual([]);
+    });
     it("keeps the card's own name for values its rows don't share, and no name when there is none", () => {
         const cities = table([col("City", "String"), col("Revenue", "Double", true)], [["Denver", 1], ["Miami", 2], ["Boston", 3]]);
         expect(called(cities, [0, 1], "Denver, Miami")).toBe("Denver, Miami");
