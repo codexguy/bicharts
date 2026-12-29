@@ -41,7 +41,7 @@ describe("the options vocabulary is internally consistent", () => {
         expect([...LIVE_OPTION_KEYS]).toEqual([
             "aggregation", "colorScaleLow", "colorScaleHigh", "palette", "maxMapPoints", "pageSize", "valueAxisBaseline",
             "seasonalMarkers", "animAutoPlay", "animPlaySpeedMs", "animLoopDelaySec", "animStopAtEnd", "animMaxIdealFrames",
-            "animTimelineStyle", "animRowMotion", "filtersDuringPlay", "flipMode", "flipIntervalMs", "flipDirection",
+            "animTimelineStyle", "animRowMotion", "filtersDuringPlay", "flipMode", "flipIntervalMs", "flipDirection", "cardTransition", "countUp",
             "cardBackgroundColor", "hoverDropLines", "geoBorders", "crowdedPoints",
         ]);
     });
