@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import { resolveOptions } from "../src/defaults";
-import { RenderOptions, MAX_MAP_POINTS_DEFAULT, ANIMATION_OPTION_KEYS, DIM_OPACITY_MIN } from "../src/contract";
+import { RenderOptions, MAX_MAP_POINTS_DEFAULT, ANIMATION_OPTION_KEYS, DIM_OPACITY_MIN, CARD_TRANSITIONS } from "../src/contract";
 import { OPTIONS_VOCABULARY } from "../src/optionsVocabulary";
 
 // BYTE-COMPARE lock: resolveOptions must reproduce EXACTLY the normalization that was
@@ -207,6 +207,17 @@ describe("resolveOptions — host fields pass through by identity", () => {
         expect(resolveOptions({ flipDirection: "vertical" }).flipDirection).toBe("vertical");
         expect(resolveOptions({ flipDirection: "VERTICAL" }).flipDirection).toBe("vertical");
         expect(resolveOptions({ flipDirection: "horizontal" }).flipDirection).toBe("horizontal");
+    });
+
+    it("cardTransition: a flip unless a known style is named", () => {
+        for (const v of [undefined, "", "spin", "constructor", 3, null]) expect(resolveOptions({ cardTransition: v } as any).cardTransition).toBe("flip");
+        expect(resolveOptions({ cardTransition: "SLIDE" } as any).cardTransition).toBe("slide");
+        for (const v of CARD_TRANSITIONS) expect(resolveOptions({ cardTransition: v }).cardTransition).toBe(v);
+    });
+
+    it("countUp: only a true turns it on", () => {
+        for (const v of [undefined, "", "true", 1, false, null]) expect(resolveOptions({ countUp: v } as any).countUp).toBe(false);
+        expect(resolveOptions({ countUp: true }).countUp).toBe(true);
     });
 
     it("flipIntervalMs: absent/blank/junk stays UNSET (the chart's default), explicit 0 survives, floor 0", () => {

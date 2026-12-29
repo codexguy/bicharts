@@ -22,7 +22,7 @@ import {
     ANIM_LOOP_DELAY_DEFAULT, ANIM_LOOP_DELAY_MIN,
     ANIM_MAX_IDEAL_FRAMES_DEFAULT, ANIM_MAX_IDEAL_FRAMES_MIN, ANIM_MAX_IDEAL_FRAMES_MAX,
     VALUE_AXIS_BASELINE_DEFAULT, SEASONAL_MARKERS_DEFAULT, MAX_MAP_POINTS_DEFAULT,
-    FLIP_MODE_DEFAULT, FLIP_INTERVAL_MAX_MS, FLIP_DIRECTION_DEFAULT, CROWDED_POINTS_DEFAULT,
+    FLIP_MODE_DEFAULT, FLIP_INTERVAL_MAX_MS, FLIP_DIRECTION_DEFAULT, CARD_TRANSITIONS, CARD_TRANSITION_DEFAULT, CROWDED_POINTS_DEFAULT,
 } from "./contract";
 
 /**
@@ -97,6 +97,10 @@ export const OPTIONS_VOCABULARY = Object.freeze({
     flipIntervalMs: entry({ timing: "live", default: "", min: 0, max: FLIP_INTERVAL_MAX_MS }),
     /** Which way a face turns, for any chart that turns between faces: side to side, or top to bottom. */
     flipDirection: entry({ timing: "live", default: FLIP_DIRECTION_DEFAULT, values: ["horizontal", "vertical"] }),
+    /** How one face of a card gives way to the next, on a deck of cards. */
+    cardTransition: entry({ timing: "live", default: CARD_TRANSITION_DEFAULT, values: [...CARD_TRANSITIONS] }),
+    /** The largest number on a card counts up to its value when the card changes face. */
+    countUp: entry({ timing: "live", default: false }),
     /**
      * The fill behind each card of a card deck and each face of a carousel. BLANK - "the chart's own" -
      * is the default, and it differs by chart: a deck uses the page so its cards read as part of it, a

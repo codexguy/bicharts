@@ -549,6 +549,13 @@ export const FLIP_INTERVAL_MAX_MS = 120_000;
 export type FlipDirection = "horizontal" | "vertical";
 export const FLIP_DIRECTION_DEFAULT: FlipDirection = "horizontal";
 
+// HOW ONE FACE OF A CARD GIVES WAY TO THE NEXT, on a deck of cards. The old face stays in sight until
+// the new one has replaced it. "flip" is the default and what every deck did before the option existed.
+// slide and flip follow flipDirection; wipe and drop always run top to bottom.
+export const CARD_TRANSITIONS = ["fade", "slide", "wipe", "flip", "zoom", "drop"] as const;
+export type CardTransition = typeof CARD_TRANSITIONS[number];
+export const CARD_TRANSITION_DEFAULT: CardTransition = "flip";
+
 // What to do with rows a gazetteer could not place exactly: draw the mark at the coarse
 // position anyway (the default), roll them into the coarser area they DID resolve to, or draw
 // no mark for them. "skip" is skip DRAWING only - every total, average, legend entry and
@@ -900,6 +907,10 @@ export interface RenderOptions {
     // Which way a face turns - see FlipDirection. resolveOptions always fills it; a chart reads it
     // for the turn it animates and nothing else.
     flipDirection?: FlipDirection;
+    // How one face of a card gives way to the next - see CardTransition. resolveOptions always fills it.
+    cardTransition?: CardTransition;
+    // The largest number on a card counts up to its value when the card changes face. Off by default.
+    countUp?: boolean;
     // Hover drop lines on a 3D chart: hovering a point runs a line from it to each back wall, so its
     // three values read off the gridlines there. true / false when a reader set it; UNSET (undefined)
     // means the chart's own default - off, unless the request that made the chart asked for them -

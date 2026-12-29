@@ -20,7 +20,7 @@ import {
     ANIM_LOOP_DELAY_DEFAULT, ANIM_LOOP_DELAY_MIN,
     ANIM_MAX_IDEAL_FRAMES_DEFAULT, ANIM_MAX_IDEAL_FRAMES_MIN, ANIM_MAX_IDEAL_FRAMES_MAX,
     COLOR_SCALE_SELF_CLAMP_PCT_DEFAULT, COLOR_SCALE_SELF_CLAMP_PCT_MIN, COLOR_SCALE_SELF_CLAMP_PCT_MAX,
-    FLIP_MODE_DEFAULT, FLIP_DIRECTION_DEFAULT,
+    FLIP_MODE_DEFAULT, FLIP_DIRECTION_DEFAULT, CARD_TRANSITIONS, CARD_TRANSITION_DEFAULT,
     APPROXIMATE_POSITIONS_DEFAULT, CROWDED_POINTS_DEFAULT,
     VALUE_AXIS_BASELINE_DEFAULT,
     SEASONAL_MARKERS_DEFAULT,
@@ -399,6 +399,11 @@ export function resolveOptions(p: ResolveOptionsInput): RenderOptions {
             const d = (p.flipDirection == null ? "" : String(p.flipDirection)).toLowerCase();
             return d === "horizontal" || d === "vertical" ? d : FLIP_DIRECTION_DEFAULT;
         })(),
+        cardTransition: ((): RenderOptions["cardTransition"] => {
+            const t = (p.cardTransition == null ? "" : String(p.cardTransition)).toLowerCase();
+            return CARD_TRANSITIONS.find(x => x === t) ?? CARD_TRANSITION_DEFAULT;
+        })(),
+        countUp: p.countUp === true,
         // 0 is MEANINGFUL here (manual only), so numberOr — not `|| DEFAULT` — for the same
         // reason animLoopDelaySec uses it. UNSET STAYS UNSET (undefined), because the default is
         // the CHART's, not this function's: the card deck reads `+(x || 0)` and is manual, a
