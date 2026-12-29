@@ -25,6 +25,10 @@ import { computeSelectionCard, countText, type SelectionCardModel } from "./sele
 import { hostText, type StringSource } from "./hostText";
 import { selectedMarkTip, type MarkTip } from "./markTip";
 import type { SourceFormats } from "./sourceDateFormat";
+import { markRows } from "./markRows";
+import { CONTAINER_SLOT_CLICKED_MARKS } from "./contract";
+import { sameRowSet, type ClickedMarks } from "./selection";
+import { openRowsPanel, rowsCount, rowsTitle, type RowSource, type RowsPanel } from "./rowsPanel";
 
 export interface SelectionCardsDeps {
     /** The positioned ancestor the cards live inside. Nothing the visual draws escapes its
@@ -46,6 +50,11 @@ export interface SelectionCardsDeps {
     cultureCode?: string;
     /** The card's words in the reader's language (the host's HostServices.strings); absent, English. */
     strings?: StringSource | null;
+    /** The rows behind a mark: present, the card gets a "Show rows" control that opens them in a panel; absent, it is as it was. */
+    rows?: RowSource;
+    /** One line in place of the card ("Bikes: 4 rows, Show rows"), for a host whose click already filters the page: a card on every
+     *  click would cover the chart. It appears only while `rows` is on, because the way to the rows is all it is for. */
+    chip?: boolean;
     log?: (tag: string, detail?: unknown) => void;
 }
 
@@ -72,6 +81,7 @@ interface BuiltCard {
     el: HTMLElement;
     pin: HTMLButtonElement;
     close: HTMLButtonElement;
+    showRows: HTMLButtonElement | null;
 }
 
 /** What a mark says of itself beyond its name (markTip.ts), less the amounts the card already shows. */
@@ -88,6 +98,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
 
     let transient: CardHandle | null = null;
     const pinned: CardHandle[] = [];
+    let panel: RowsPanel | null = null;
     let anchor = { x: 0, y: 0 };
     let disposed = false;
 
@@ -102,6 +113,8 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
 
     const onKey = (ev: KeyboardEvent) => {
         if (ev.key !== "Escape") return;
+        // The rows panel is on top, so it goes first and alone.
+        if (panel) { panel.close(); return; }
         // Esc drops everything, pins included. It is the universal "get this off my screen",
         // and a pin that survived it would be the one thing the user could not dismiss.
         clearAll();
@@ -114,6 +127,8 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
     }
 
     function clearTransient(): void {
+        // The rows belong to the selection that is going.
+        panel?.close();
         removeCard(transient);
         transient = null;
     }
@@ -267,13 +282,85 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         const rows = document.createElement("div");
         rows.className = `${CARD_CLASS}-rows`;
         rows.textContent = model.rowsText;
-        if (model.rowsText) el.append(rows);
+        let showRows: HTMLButtonElement | null = null;
+        if (rowsOn()) {
+            showRows = document.createElement("button");
+            showRows.type = "button";
+            showRows.className = `${CARD_CLASS}-btn ${CARD_CLASS}-show-rows`;
+            showRows.textContent = hostText(deps.strings, "rows.show", "Show rows");
+            showRows.style.minHeight = "24px";
+            if (model.rowsText) showRows.style.marginInlineStart = "8px";
+            rows.append(showRows);
+        }
+        if (rows.childNodes.length) el.append(rows);
 
         makeDraggable(el, head);
-        return { el, pin, close };
+        return { el, pin, close, showRows };
     }
 
-    function show(model: SelectionCardModel, own?: OwnWords): void {
+    const rowsOn = () => { try { return !!deps.rows?.enabled(); } catch { return false; } };
+
+    /** What the arithmetic is told, for the card and for the rows under it alike. */
+    const cardOptions = () => ({
+        aggregation: deps.getAggregation(),
+        cultureCode: deps.cultureCode,
+        strings: deps.strings,
+        sourceFormats: deps.getSourceFormats?.() ?? null,
+    });
+
+    /** What the picked marks are called, or "" when the card only counts them. */
+    const nameOf = (m: SelectionCardModel) => (m.headerIsCount ? "" : m.header);
+
+    /** Open the rows of the card at `from`. The card steps aside if the panel would cover it, and comes back with the focus. */
+    function openRows(rowIdxs: readonly number[], name: string, marks: number, from: HTMLElement, opener: HTMLElement): void {
+        panel?.close();
+        try {
+            const list = markRows(deps.getPayload(), rowIdxs, cardOptions(), deps.rows!.facts());
+            if (!list) return;
+            const open = openRowsPanel({ container, source: deps.rows!, strings: deps.strings, cultureCode: deps.cultureCode, log }, list, name, marks, () => {
+                panel = null;
+                from.style.visibility = "visible";
+                if (from.isConnected) opener.focus({ preventScroll: true });
+            });
+            panel = open;
+            const a = from.getBoundingClientRect(), b = open.el.getBoundingClientRect();
+            if (open.el.dataset.size === "whole" || a.bottom > b.top) from.style.visibility = "hidden";
+        } catch (e: any) {
+            log("rows-failed", { error: e?.message ?? String(e) });
+        }
+    }
+
+    /** The one line: what was clicked, how many rows, and the way to them. */
+    function showChip(model: SelectionCardModel, rowIdxs: readonly number[]): void {
+        clearTransient();
+        const el = document.createElement("div");
+        el.className = `${CARD_CLASS} ${CARD_CLASS}--chip`;
+        const c = deps.rows!.colors?.() ?? { background: "#ffffff", text: "#1f2937" };
+        Object.assign(el.style, { position: "absolute", zIndex: "30", display: "flex", alignItems: "center", gap: "8px", boxSizing: "border-box",
+            maxWidth: "calc(100% - 12px)", padding: "2px 4px 2px 8px", borderRadius: "4px", background: c.background, color: c.text, visibility: "hidden",
+            border: "1px solid color-mix(in srgb, currentColor 30%, transparent)", font: "12px/1.35 system-ui, 'Segoe UI', sans-serif" });
+        const n = model.selectedRows, count = rowsCount(n, deps.cultureCode);
+        const said = document.createElement("span");
+        said.textContent = rowsTitle(deps.strings, nameOf(model), 1, count, n);
+        Object.assign(said.style, { overflowWrap: "anywhere", minWidth: "0" });
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `${CARD_CLASS}-btn ${CARD_CLASS}-show-rows`;
+        b.textContent = hostText(deps.strings, "rows.show", "Show rows");
+        Object.assign(b.style, { font: "inherit", color: "inherit", background: "transparent", border: "none", textDecoration: "underline",
+                                 minHeight: "24px", padding: "0 6px", cursor: "pointer", flex: "none", whiteSpace: "nowrap" });
+        el.append(said, b);
+        container.append(el);
+        place(el, anchor);
+        el.style.visibility = "visible";
+        transient = { el, pinned: false };
+        // It comes up beside a pointer that may still be pressing (a double click), so it takes no press at first.
+        const at = Date.now();
+        for (const t of ["click", "mousedown", "pointerdown"]) el.addEventListener(t, ev => ev.stopPropagation());
+        b.addEventListener("click", () => { if (Date.now() - at >= 700) openRows(rowIdxs, nameOf(model), marksUnder(rowIdxs), el, b); });
+    }
+
+    function show(model: SelectionCardModel, rowIdxs: readonly number[], own?: OwnWords): void {
         clearTransient();
 
         // Measure at full content, THEN decide whether it fits. Deciding first and measuring
@@ -312,6 +399,11 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         const handle: CardHandle = { el, pinned: false };
         transient = handle;
 
+        built.showRows?.addEventListener("click", ev => {
+            ev.stopPropagation();
+            openRows(rowIdxs, nameOf(model), marksUnder(rowIdxs), el, built.showRows!);
+        });
+
         built.close.addEventListener("click", ev => {
             ev.stopPropagation();
             if (handle.pinned) {
@@ -341,6 +433,12 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         });
     }
 
+    /** How many marks the reader has picked: chart-host keeps the clicked ones for this very selection; without that, one. */
+    function marksUnder(rowIdxs: readonly number[]): number {
+        const c = (container as any)[CONTAINER_SLOT_CLICKED_MARKS] as ClickedMarks | null | undefined;
+        return c && sameRowSet(c.selection, rowIdxs) ? Math.max(1, c.keys.length) : 1;
+    }
+
     return {
         onSelect(rowIdxs: number[]): void {
             if (disposed) return;
@@ -350,12 +448,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             if (!rowIdxs || !rowIdxs.length) { clearTransient(); return; }
             let model: SelectionCardModel | null = null;
             try {
-                model = computeSelectionCard(deps.getPayload(), rowIdxs, {
-                    aggregation: deps.getAggregation(),
-                    cultureCode: deps.cultureCode,
-                    strings: deps.strings,
-                    sourceFormats: deps.getSourceFormats?.() ?? null,
-                });
+                model = computeSelectionCard(deps.getPayload(), rowIdxs, cardOptions());
             } catch (e: any) {
                 // A card is a courtesy. It must never be the reason a chart interaction throws.
                 log("selcard-failed", { error: e?.message ?? String(e) });
@@ -370,7 +463,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             const own: OwnWords | undefined = tip ? { caution: tip.caution, lines: tip.lines.filter(([label]) => !amounts.has(label)) } : undefined;
             if (tip) {
                 const said = new Set(own!.lines.map(l => l[0]));
-                model = { ...model, header: tip.name, dimensionLines: model.dimensionLines.filter(l => !said.has(l.label)) };
+                model = { ...model, header: tip.name, headerIsCount: undefined, dimensionLines: model.dimensionLines.filter(l => !said.has(l.label)) };
             }
             // A COLUMN THE CLASSIFIER WITHHELD leaves no other trace. Coordinates
             // get no line because a total of latitudes is not an answer - correct, and invisible
@@ -380,7 +473,8 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             if (model.suppressedColumns.length) {
                 log("selcard-not-aggregatable", { columns: model.suppressedColumns.join(", ") });
             }
-            show(model, own);
+            if (deps.chip) { if (rowsOn()) showChip(model, rowIdxs.slice()); else clearTransient(); return; }
+            show(model, rowIdxs.slice(), own);
         },
         clear: clearAll,
         destroy(): void {

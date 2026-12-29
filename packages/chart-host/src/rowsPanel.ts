@@ -1,0 +1,297 @@
+// THE ROWS PANEL: the rows behind a mark, docked to the bottom of the chart's own frame. markRows.ts decides what it holds and what may
+// be said about it; this draws it. It reads and points, nothing else: no row leaves the page, and the log gets counts and case names only.
+//
+// Styled here through element styles, not by classes a host has to know, so it looks the same in every host.
+
+import { hostText, type StringSource } from "./hostText";
+import { chartNumberCulture, isRightToLeft } from "./numberCulture";
+import { ROWS_MAX, ROWS_STEP, rowsCases, showsTotals, type MarkRows, type RowFacts, type RowsCase } from "./markRows";
+
+/** What going to the rows came to. Only "found" has selected anything. */
+export type GoToRows = "found" | "changed" | "too-many" | "unavailable";
+
+/** What a host supplies to show the rows behind a mark. Without it the card is as it always was. */
+export interface RowSource {
+    /** Asked at every selection. */
+    enabled(): boolean;
+    /** What the host knows about the rows it handed over. Unknown is an answer: leave the field out. */
+    facts(): RowFacts;
+    /** The sheet row of a payload row, for a host with a sheet; null when it isn't known. */
+    place?(row: number): number | null;
+    /** Select these payload rows in the sheet, after checking that they are still those rows. Only a host with a sheet has it. */
+    goTo?(rows: number[]): Promise<GoToRows>;
+    /** The frame's own colors. Without them, dark on white. */
+    colors?(): { background: string; text: string } | null;
+}
+
+export interface RowsPanelDeps {
+    container: HTMLElement;
+    source: RowSource;
+    strings?: StringSource | null;
+    cultureCode?: string;
+    log?: (tag: string, detail?: unknown) => void;
+}
+
+export interface RowsPanel {
+    readonly el: HTMLElement;
+    close(): void;
+}
+
+export const ROWS_PANEL_CLASS = "lch-rows";
+/** The panel appears under a pointer that may still be pressing, so its rows take no press at first. */
+const SETTLE_MS = 700;
+/** Under this frame height, or with room for fewer rows than MIN_ROWS, the panel is the whole frame. */
+const SHORT_FRAME = 220, MAX_FRACTION = 0.6, SEEN_ROWS = 6, MIN_ROWS = 3;
+
+/** A count as the reader groups it: "1,240". */
+export function rowsCount(n: number, culture?: string): string {
+    try { return new Intl.NumberFormat(chartNumberCulture(culture) || "en-US").format(n); } catch { return String(n); }
+}
+
+/** "Miami: 4 rows"; "3 marks: 18 rows"; "1,240 rows" when the marks can't be named or counted. */
+export function rowsTitle(strings: StringSource | null | undefined, name: string, marks: number, count: string, n: number, marksText = String(marks)): string {
+    if (marks > 1) return hostText(strings, "rows.title.marks", { one: "{marks} marks: {n} row", other: "{marks} marks: {n} rows" }, { marks: marksText, n: count }, n);
+    if (!name) return hostText(strings, "rows.title.only", { one: "{n} row", other: "{n} rows" }, { n: count }, n);
+    return hostText(strings, "rows.title", { one: "{name}: {n} row", other: "{name}: {n} rows" }, { name, n: count }, n);
+}
+
+const style = (el: HTMLElement, s: Partial<CSSStyleDeclaration>) => { Object.assign(el.style, s); return el; };
+
+export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string, marks: number, onClose: () => void): RowsPanel {
+    const { container, source, strings } = deps, doc = container.ownerDocument;
+    const log = deps.log ?? (() => { /* optional */ });
+    const T = (key: string, english: Parameters<typeof hostText>[2], vars?: Record<string, string | number>, n?: number) => hostText(strings, key, english, vars, n);
+    const N = (n: number) => rowsCount(n, deps.cultureCode ?? strings?.lang);
+    const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] => {
+        const e = doc.createElement(tag);
+        e.className = `${ROWS_PANEL_CLASS}-${cls}`;
+        if (text !== undefined) e.textContent = text;
+        return e;
+    };
+    const facts = source.facts() ?? {}, total = list.rows.length, sheet = !!source.goTo;
+    const colors = source.colors?.() ?? { background: "#ffffff", text: "#1f2937" };
+    const line = "1px solid color-mix(in srgb, currentColor 22%, transparent)";
+    let drawn = Math.min(ROWS_STEP, total), changed = false, closed = false, tooMany = false;
+    const openedAt = Date.now();
+
+    const el = doc.createElement("div");
+    el.className = ROWS_PANEL_CLASS;
+    el.setAttribute("role", "region");
+    const heading = rowsTitle(strings, name, marks, N(total), total, N(marks));
+    el.setAttribute("aria-label", heading);
+    style(el, { position: "absolute", left: "0", right: "0", bottom: "0", zIndex: "40", boxSizing: "border-box", display: "flex", flexDirection: "column",
+                background: colors.background, color: colors.text, borderTop: line, font: "12px/1.35 system-ui, 'Segoe UI', sans-serif", textAlign: "start" });
+    if (strings && isRightToLeft(strings.lang)) el.dir = "rtl";
+    // The chart under it must not read a press or a key here as its own: a click on the panel would clear the selection.
+    for (const type of ["click", "dblclick", "mousedown", "pointerdown", "touchstart", "wheel", "contextmenu"]) el.addEventListener(type, e => e.stopPropagation());
+
+    const button = (cls: string, text: string) => {
+        const b = make("button", cls, text);
+        b.type = "button";
+        return style(b, { font: "inherit", color: "inherit", background: "transparent", border: line, borderRadius: "4px",
+                          minHeight: "24px", padding: "2px 8px", cursor: "pointer", flex: "none" }) as HTMLButtonElement;
+    };
+
+    // ---- heading: the mark's name as the card says it, and the full count ----
+    const head = style(make("div", "head"), { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 8px", padding: "4px 8px" });
+    const title = style(make("div", "title", heading),
+        { fontWeight: "600", flex: "1 1 120px", overflowWrap: "anywhere", outline: "none" });
+    title.tabIndex = -1;
+    title.setAttribute("role", "heading");
+    title.setAttribute("aria-level", "2");
+    const all = sheet ? button("all", T("rows.select", "Select in sheet")) : null;
+    const back = button("back", T("rows.back", "Back to chart"));
+    const shut = button("close", "×");
+    shut.setAttribute("aria-label", T("rows.close", "Close the rows"));
+    head.append(title, ...(all ? [all] : []), back, shut);
+
+    const status = style(make("div", "status"), { padding: "0 8px 4px" });
+    status.setAttribute("role", "status");
+    const scroller = style(make("div", "scroll"), { overflow: "auto", flex: "1 1 auto", minHeight: "0" });
+    const foot = style(make("div", "foot"), { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 8px", padding: "4px 8px" });
+    el.append(head, status, scroller, foot);
+
+    const sentence = (c: RowsCase): string => {
+        switch (c) {
+            case "changed": return T("rows.case.changed", "The table has changed since this chart was drawn. Redraw the chart to go to the rows.");
+            case "partial": return facts.sourceRows != null && facts.sentRows != null
+                ? T("rows.case.partial.n", "This chart was drawn from {sent} of {all} rows. Rows beyond that aren't listed here.", { sent: N(facts.sentRows), all: N(facts.sourceRows) }, facts.sourceRows)
+                : T("rows.case.partial", "This chart was drawn from part of the table. Rows beyond that aren't listed here.");
+            case "grouped": return T("rows.case.grouped", "Each line is a total as the report grouped it, not a single record.");
+            case "filtered": return T("rows.case.filtered", "A filter is on. Rows it hides aren't in the chart or in this list.");
+            case "columns": return T("rows.case.columns", "Only the columns sent to the chart are listed.");
+            case "window": return T("rows.case.window", "Showing {drawn} of {all} rows.", { drawn: N(drawn), all: N(total) }, total);
+            case "all": return marks > 1 || !name
+                ? T("rows.case.all.marks", { one: "The only row behind these marks.", other: "All {n} rows behind these marks." }, { n: N(total) }, total)
+                : T("rows.case.all", { one: "The only row behind this mark.", other: "All {n} rows behind this mark." }, { n: N(total) }, total);
+            default: return T("rows.case.unknown", "Rows the chart was drawn from.");
+        }
+    };
+
+    // ---- the table ----
+    const table = make("table", "table");
+    style(table, { borderCollapse: "separate", borderSpacing: "0", minWidth: "100%" });
+    const cell = (tag: "th" | "td", text: string, numeric: boolean, first: boolean, header = false, oneLine = numeric) => {
+        const c = style(doc.createElement(tag), { padding: "3px 8px", textAlign: numeric ? "end" : "start", borderBottom: line, verticalAlign: "top",
+                                                  fontWeight: header ? "600" : "400", background: colors.background,
+                                                  whiteSpace: oneLine || header ? "nowrap" : "normal" });
+        if (first) style(c, { position: "sticky", insetInlineStart: "0", zIndex: header ? "3" : "1" });
+        if (header) style(c, { position: "sticky", top: "0", zIndex: first ? "3" : "2" });
+        if (oneLine || header) c.textContent = text;
+        else {
+            // Text gets a second line before it loses anything (trim, once it's laid out).
+            const s = style(doc.createElement("div"), { width: "max-content", maxWidth: "200px", overflowWrap: "break-word" });
+            s.textContent = text;
+            c.append(s);
+        }
+        return c;
+    };
+    const place = (row: number) => { try { return source.place?.(row) ?? null; } catch { return null; } };
+    const placed = sheet && list.rows.some(r => place(r) != null);
+    const thead = doc.createElement("thead"), tbody = doc.createElement("tbody"), tfoot = doc.createElement("tfoot");
+    const hr = doc.createElement("tr");
+    if (placed) hr.append(cell("th", T("rows.row", "Row"), false, true, true));
+    list.columns.forEach((c, i) => hr.append(cell("th", c.name, c.numeric, !placed && i === 0, true)));
+    for (const th of Array.from(hr.children)) th.setAttribute("scope", "col");
+    thead.append(hr);
+    table.append(thead, tbody, tfoot);
+    scroller.append(table);
+
+    /** Text over two lines ends after a whole word, and the whole of it comes up on hover. */
+    function trim(from: number): void {
+        for (const tr of Array.from(tbody.rows).slice(from)) for (const s of Array.from(tr.querySelectorAll<HTMLElement>("td > div"))) {
+            const most = 2 * 1.35 * 12 + 2, text = s.textContent ?? "";
+            if (s.offsetHeight <= most) continue;
+            const words = text.split(/(?<=\s)/);
+            let lo = 0, hi = words.length;
+            while (lo < hi) {
+                const mid = (lo + hi + 1) >> 1;
+                s.textContent = words.slice(0, mid).join("").trimEnd() + "…";
+                if (s.offsetHeight <= most) lo = mid; else hi = mid - 1;
+            }
+            // One word longer than two lines (an address, a code) is cut where the room ends.
+            if (lo) s.textContent = words.slice(0, lo).join("").trimEnd() + "…";
+            else { s.textContent = text; style(s, { maxHeight: `${most}px`, overflow: "hidden" }); }
+            s.title = text;
+        }
+    }
+    /** The row number and the name stay in view on a sideways scroll, while they leave the rest most of the width. */
+    function hold(): void {
+        if (!placed) return;
+        const w = (hr.children[0] as HTMLElement).offsetWidth, n = (hr.children[1] as HTMLElement | undefined)?.offsetWidth ?? 0;
+        const on = w > 0 && w + n <= container.clientWidth * 0.5;
+        for (const tr of Array.from(table.rows)) {
+            const c = tr.children[1] as HTMLElement | undefined;
+            if (c) style(c, on ? { position: "sticky", insetInlineStart: `${w}px`, zIndex: tr === hr ? "3" : "1" } : { insetInlineStart: "auto" });
+        }
+    }
+
+    const settled = () => Date.now() - openedAt >= SETTLE_MS;
+    async function go(rows: number[], what: string): Promise<void> {
+        if (!source.goTo || changed || closed || !settled()) return;
+        let r: GoToRows;
+        try { r = await source.goTo(rows); } catch { r = "unavailable"; }
+        log("rows-goto", { what, rows: rows.length, answer: r });
+        if (closed) return;
+        if (r === "changed") changed = true;
+        if (r === "too-many") tooMany = true;
+        if (r === "unavailable") status.textContent = T("rows.unavailable", "The sheet can't be reached right now. Try again.");
+        else say();
+    }
+    function addRows(from: number, to: number): void {
+        for (let i = from; i < to; i++) {
+            const row = list.rows[i], tr = doc.createElement("tr");
+            if (placed) { const p = place(row); tr.append(cell("td", p == null ? "" : String(p), true, true)); }
+            list.columns.forEach((c, j) => tr.append(cell("td", list.text(row, c), c.numeric, !placed && j === 0, false, c.numeric || c.date)));
+            if (sheet) {
+                tr.tabIndex = i === 0 ? 0 : -1;
+                tr.style.cursor = "pointer";
+                tr.addEventListener("click", () => void go([row], "one"));
+            }
+            tbody.append(tr);
+        }
+    }
+    function say(): void {
+        const cases = rowsCases(facts, { rows: total, drawn, changed });
+        status.textContent = cases.map(sentence).join(" ");
+        if (all) { all.disabled = changed; all.style.opacity = changed ? "0.5" : ""; all.hidden = tooMany; }
+        for (const tr of Array.from(tbody.rows)) if (sheet) tr.style.cursor = changed ? "default" : "pointer";
+        tfoot.replaceChildren();
+        if (showsTotals(list, drawn)) {
+            const tr = doc.createElement("tr");
+            if (placed) tr.append(cell("td", "", false, true));
+            list.columns.forEach((c, i) => {
+                const t = list.totals.get(c.name), td = cell("td", "", true, !placed && i === 0);
+                if (t) {
+                    const l = style(doc.createElement("div"), { fontSize: "11px", whiteSpace: "nowrap" });
+                    l.textContent = t.label;
+                    const v = style(doc.createElement("div"), { fontWeight: "600", whiteSpace: "nowrap" });
+                    v.textContent = t.text;
+                    td.append(l, v);
+                }
+                tr.append(td);
+            });
+            tfoot.append(tr);
+        }
+        foot.replaceChildren();
+        if (drawn < Math.min(total, ROWS_MAX)) {
+            const step = Math.min(ROWS_STEP, Math.min(total, ROWS_MAX) - drawn);
+            const more = button("more", T("rows.more", "Show {n} more", { n: N(step) }, step));
+            more.addEventListener("click", () => {
+                const top = scroller.scrollTop, from = drawn;
+                drawn += step;
+                addRows(from, drawn);
+                say();
+                trim(from);
+                hold();
+                scroller.scrollTop = top;
+                (foot.querySelector("button") ?? title).focus({ preventScroll: true });
+            });
+            foot.append(more);
+        } else if (drawn < total && sheet) foot.append(T("rows.rest", "The rest are in the sheet."));
+        if (tooMany) foot.append(T("rows.too_many", "Too many separate rows to select at once. Press a row to go to it."));
+        foot.style.display = foot.childNodes.length ? "flex" : "none";
+        log("rows-panel", { rows: total, drawn, cases: cases.join(",") });
+    }
+
+    function close(): void {
+        if (closed) return;
+        closed = true;
+        el.remove();
+        onClose();
+    }
+    shut.addEventListener("click", close);
+    back.addEventListener("click", close);
+    all?.addEventListener("click", () => void go(list.rows, "all"));
+    el.addEventListener("keydown", e => {
+        e.stopPropagation();
+        if (e.key === "Escape") { e.preventDefault(); close(); return; }
+        const rows = Array.from(tbody.rows), at = rows.indexOf(doc.activeElement as HTMLTableRowElement);
+        if (at < 0) return;
+        if (e.key === "Enter") { e.preventDefault(); void go([list.rows[at]], "one"); }
+        const next = e.key === "ArrowDown" ? rows[at + 1] : e.key === "ArrowUp" ? rows[at - 1] : undefined;
+        if (next) { e.preventDefault(); rows[at].tabIndex = -1; next.tabIndex = 0; next.focus(); }
+    });
+
+    addRows(0, drawn);
+    say();
+    container.append(el);
+    trim(0);
+    hold();
+
+    // ---- size: up to six rows, at most 60% of the frame; a short frame is all panel ----
+    const frame = container.clientHeight || 0;
+    const rowH = tbody.rows[0]?.offsetHeight || 0;
+    const fixed = head.offsetHeight + status.offsetHeight + (thead.offsetHeight || 0) + foot.offsetHeight;
+    const cap = Math.floor(frame * MAX_FRACTION);
+    /** The first `n` lines as they are drawn, and the totals when that is all of them. */
+    const heightOf = (n: number) => Array.from(tbody.rows).slice(0, n).reduce((h, r) => h + r.offsetHeight, 0) + (total <= n ? tfoot.offsetHeight || 0 : 0);
+    const whole = frame > 0 && (frame < SHORT_FRAME || (rowH > 0 && cap < fixed + rowH * Math.min(MIN_ROWS, total)));
+    back.hidden = !whole;
+    shut.hidden = whole;
+    if (whole) style(el, { top: "0", borderTop: "none" });
+    else if (rowH > 0) el.style.height = `${Math.min(cap, fixed + heightOf(SEEN_ROWS) + 2)}px`;
+    el.dataset.size = whole ? "whole" : "docked";
+    title.focus({ preventScroll: true });
+    return { el, close };
+}

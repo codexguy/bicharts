@@ -1,0 +1,180 @@
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { createSelectionCards, type SelectionCards, type SelectionCardsDeps, type RowSource, type GoToRows } from "../src/card";
+
+const whole = { grain: "row", complete: true, filteredOut: 0 } as const;
+let container: HTMLElement, cards: SelectionCards, payload: any, logs: [string, unknown][];
+
+function table(n: number) {
+    return {
+        columns: [{ name: "City", dataType: "String", isMeasure: false }, { name: "Revenue", dataType: "Double", isMeasure: true },
+                  { name: "__rowIdx__", dataType: "Int64", isMeasure: false }],
+        rows: Array.from({ length: n }, (_, i) => ["Denver", i + 1, i]),
+    };
+}
+function mount(rows?: Partial<RowSource>, over: Partial<SelectionCardsDeps> = {}) {
+    cards?.destroy();
+    logs = [];
+    cards = createSelectionCards({
+        container, getPayload: () => payload, getAggregation: () => "sum", getEnabled: () => true, getPinLimit: () => 3,
+        log: (t, d) => { logs.push([t, d]); },
+        ...(rows ? { rows: { enabled: () => true, facts: () => whole, ...rows } } : {}), ...over,
+    });
+}
+const q = (s: string) => container.querySelector(s) as HTMLElement | null;
+const show = () => q(".lch-selcard-show-rows") as HTMLButtonElement | null;
+const panel = () => q(".lch-rows");
+const text = (cls: string) => q(`.lch-rows-${cls}`)!.textContent;
+const lines = () => Array.from(container.querySelectorAll<HTMLElement>(".lch-rows tbody tr"));
+const open = (idx: number[]) => { cards.onSelect(idx); show()!.click(); };
+const key = (el: Element, k: string) => el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+const flush = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
+
+beforeEach(() => {
+    vi.useFakeTimers();
+    payload = table(6);
+    container = document.createElement("div");
+    document.body.append(container);
+});
+afterEach(() => { cards.destroy(); container.remove(); vi.useRealTimers(); });
+
+describe("the card's way to the rows", () => {
+    it("is absent without a source, and while the source is off, and the card is then as it was", () => {
+        mount(); cards.onSelect([0, 1]);
+        const before = q(".lch-selcard")!.outerHTML;
+        expect(show()).toBeNull();
+        mount({ enabled: () => false }); cards.onSelect([0, 1]);
+        expect(q(".lch-selcard")!.outerHTML).toBe(before);
+    });
+    it("lists exactly the mark's rows, with the card's figure under them", () => {
+        mount({}); open([1, 3]);
+        expect(lines().map(l => l.textContent)).toEqual(["Denver2", "Denver4"]);
+        expect(text("title")).toBe("Denver: 2 rows");
+        expect(text("status")).toBe("All 2 rows behind this mark.");
+        expect(q(".lch-rows tfoot")!.textContent).toBe("Sum of Revenue6");
+    });
+});
+
+describe("a list that isn't whole says so", () => {
+    it.each([
+        [{}, "Rows the chart was drawn from."],
+        [{ ...whole, complete: false }, "This chart was drawn from part of the table. Rows beyond that aren't listed here."],
+        [{ ...whole, complete: false, sentRows: 30000, sourceRows: 120000 }, "This chart was drawn from 30,000 of 120,000 rows. Rows beyond that aren't listed here."],
+        [{ ...whole, grain: "group" }, "Each line is a total as the report grouped it, not a single record."],
+        [{ ...whole, filteredOut: 4 }, "A filter is on. Rows it hides aren't in the chart or in this list."],
+        [{ ...whole, columnsWithheld: true }, "Only the columns sent to the chart are listed."],
+    ] as any[])("%j", (facts, said) => {
+        mount({ facts: () => facts }); open([0]);
+        expect(text("status")).toBe(said);
+    });
+    it("draws 50 at a time to 500, keeps the full count in the heading, and gives no total before the last row", () => {
+        payload = table(620); mount({}); open(payload.rows.map((r: any) => r[2]));
+        expect(lines()).toHaveLength(50);
+        expect(text("title")).toBe("Denver: 620 rows");
+        expect(text("status")).toBe("Showing 50 of 620 rows.");
+        expect(q(".lch-rows tfoot")!.textContent).toBe("");
+        for (let i = 0; i < 9; i++) (q(".lch-rows-more") as HTMLButtonElement).click();
+        expect(lines()).toHaveLength(500);
+        expect(q(".lch-rows-more")).toBeNull();
+        expect(text("status")).toBe("Showing 500 of 620 rows.");
+        payload = table(60); open(payload.rows.map((r: any) => r[2]));
+        (q(".lch-rows-more") as HTMLButtonElement).click();
+        expect(lines()).toHaveLength(60);
+        expect(q(".lch-rows tfoot")!.textContent).toBe("Sum of Revenue1,830");
+    });
+});
+
+describe("going to the rows", () => {
+    const sheet = (answer: GoToRows) => { const goTo = vi.fn(async () => answer); mount({ goTo, place: r => r + 2 }); return goTo; };
+    it("offers it only where there is a sheet", () => {
+        mount({}); open([0]);
+        expect(q(".lch-rows-all")).toBeNull();
+        expect(q(".lch-rows th")!.textContent).toBe("City");
+    });
+    it("numbers the lines as the sheet does, and goes to one or to all", async () => {
+        const goTo = sheet("found"); open([1, 3]);
+        expect(lines().map(l => l.firstElementChild!.textContent)).toEqual(["3", "5"]);
+        vi.advanceTimersByTime(800);
+        lines()[1].click(); await flush();
+        q(".lch-rows-all")!.click(); await flush();
+        expect(goTo.mock.calls).toEqual([[[3]], [[1, 3]]]);
+    });
+    it("takes no press in the first moment", async () => {
+        const goTo = sheet("found"); open([1]);
+        vi.advanceTimersByTime(300); lines()[0].click(); await flush();
+        expect(goTo).not.toHaveBeenCalled();
+    });
+    it("says when the table changed, and stops offering", async () => {
+        const goTo = sheet("changed"); open([1]);
+        vi.advanceTimersByTime(800); lines()[0].click(); await flush();
+        expect(text("status")).toBe("The table has changed since this chart was drawn. Redraw the chart to go to the rows.");
+        expect((q(".lch-rows-all") as HTMLButtonElement).disabled).toBe(true);
+        lines()[0].click(); await flush();
+        expect(goTo).toHaveBeenCalledTimes(1);
+    });
+    it("moves by arrow keys and goes on Enter", async () => {
+        const goTo = sheet("found"); open([1, 3]);
+        vi.advanceTimersByTime(800);
+        lines()[0].focus(); key(lines()[0], "ArrowDown");
+        expect(document.activeElement).toBe(lines()[1]);
+        key(lines()[1], "Enter"); await flush();
+        expect(goTo.mock.calls).toEqual([[[3]]]);
+    });
+});
+
+describe("closing", () => {
+    it("Esc closes the panel first and the card next, and the focus goes back to the control", () => {
+        mount({}); open([0]);
+        expect(document.activeElement).toBe(q(".lch-rows-title"));
+        key(document.activeElement!, "Escape");
+        expect(panel()).toBeNull();
+        expect(document.activeElement).toBe(show());
+        key(document.body, "Escape");
+        expect(q(".lch-selcard")).toBeNull();
+    });
+    it("goes with the selection, with another mark and with a redraw", () => {
+        mount({}); open([0]); cards.onSelect([]);
+        expect(panel()).toBeNull();
+        open([0]); cards.onSelect([1]);
+        expect(panel()).toBeNull();
+        show()!.click(); cards.clear();
+        expect(panel()).toBeNull();
+    });
+    it("keeps its presses from the chart under it", () => {
+        mount({}); const heard = vi.fn(); container.addEventListener("click", heard);
+        open([0]); heard.mockClear();
+        q(".lch-rows-status")!.click();
+        expect(heard).not.toHaveBeenCalled();
+    });
+});
+
+describe("the one line for a host whose click filters the page", () => {
+    it("says what was clicked and how to see its rows, and opens them after a moment", () => {
+        mount({}, { chip: true }); cards.onSelect([1, 3]);
+        expect(q(".lch-selcard")!.textContent).toBe("Denver: 2 rowsShow rows");
+        show()!.click();
+        expect(panel()).toBeNull();
+        vi.advanceTimersByTime(800); show()!.click();
+        expect(lines()).toHaveLength(2);
+        cards.onSelect([]);
+        expect(container.childElementCount).toBe(0);
+    });
+    it("shows nothing at all while the rows are off", () => {
+        mount({ enabled: () => false }, { chip: true }); cards.onSelect([1]);
+        expect(container.childElementCount).toBe(0);
+    });
+});
+
+it("logs counts and cases only, never a value", async () => {
+    payload.rows[0][0] = "Secretville"; mount({ goTo: async () => "found" }); open([0]);
+    vi.advanceTimersByTime(800); lines()[0].click(); await flush();
+    expect(logs.map(l => l[0])).toEqual(["rows-panel", "rows-goto", "rows-panel"]);
+    expect(JSON.stringify(logs)).not.toContain("Secretville");
+});
+
+it("doesn't call rows marks when there are too many names to give", () => {
+    payload.rows.forEach((r: any, i: number) => { r[0] = `City ${i}`; });
+    mount({}); open([0, 1, 2, 3, 4]);
+    expect(text("title")).toBe("5 rows");
+    expect(text("status")).toBe("All 5 rows behind these marks.");
+});

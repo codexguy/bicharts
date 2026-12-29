@@ -115,6 +115,8 @@ export interface SelectionCardLine {
 
 export interface SelectionCardModel {
     header: string;
+    /** True when the header is a count because there are too many names to give. Absent otherwise. */
+    headerIsCount?: true;
     /** MEASURE lines. Kept measures-only so `maxMeasures` and `hiddenMeasures` keep meaning
      *  exactly what they meant; dimensions have their own list and their own cap. */
     lines: SelectionCardLine[];
@@ -378,7 +380,7 @@ export function computeSelectionCard(
 
     // ---- header: what the reader just clicked, in their own data's words -------------------
     const dimIdx = columns.findIndex(c => c && !isSynthetic(c.name) && !isMeasureColumn(c));
-    let header: string;
+    let header: string, headerIsCount = false;
     if (dimIdx >= 0) {
         const seen: string[] = [];
         const set = new Set<string>();
@@ -387,10 +389,12 @@ export function computeSelectionCard(
             if (!set.has(s)) { set.add(s); seen.push(s); }
             if (seen.length > maxHeaderValues) break;
         }
-        header = seen.length > maxHeaderValues
+        headerIsCount = seen.length > maxHeaderValues;
+        header = headerIsCount
             ? hostText(opts.strings, "card.header.marks", "{n} marks", { n: countText(positions.length, opts.strings) }, positions.length)
             : seen.join(hostText(opts.strings, "card.list.separator", ", "));
     } else {
+        headerIsCount = true;
         header = hostText(opts.strings, "card.marks", { one: "{n} mark", other: "{n} marks" },
                           { n: countText(positions.length, opts.strings) }, positions.length);
     }
@@ -487,6 +491,7 @@ export function computeSelectionCard(
 
     return {
         header,
+        ...(headerIsCount ? { headerIsCount: true as const } : {}),
         lines,
         dimensionLines,
         suppressedColumns,
