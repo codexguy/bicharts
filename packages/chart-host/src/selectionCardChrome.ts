@@ -25,8 +25,8 @@ import { computeSelectionCard, countText, type SelectionCardModel } from "./sele
 import { hostText, type StringSource } from "./hostText";
 import { selectedMarkTip, type MarkTip } from "./markTip";
 import type { SourceFormats } from "./sourceDateFormat";
-import { markRows } from "./markRows";
-import { CALCULATED_MARK_ATTR, CONTAINER_SLOT_CLICKED_MARKS } from "./contract";
+import { markRows, positionsOf } from "./markRows";
+import { CALCULATED_MARK_ATTR, ROW_IDX_ATTR, CONTAINER_SLOT_CLICKED_MARKS } from "./contract";
 import { markKeyOf, rowIdxsFromMark, sameRowSet, type ClickedMarks } from "./selection";
 import { openRowsPanel, rowsCount, rowsTitle, type RowSource, type RowsPanel } from "./rowsPanel";
 
@@ -304,7 +304,11 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         return { el, pin, close, showRows };
     }
 
-    const rowsOn = () => { try { return !!deps.rows?.enabled(); } catch { return false; } };
+    const rowsOn = () => {
+        try {
+            return !!deps.rows?.enabled() && deps.rows.facts().marksNameAll === true && marksCover();
+        } catch { return false; }
+    };
 
     /** What the arithmetic is told, for the card and for the rows under it alike. */
     const cardOptions = () => ({
@@ -444,6 +448,14 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
     function marksUnder(rowIdxs: readonly number[]): number {
         const c = (container as any)[CONTAINER_SLOT_CLICKED_MARKS] as ClickedMarks | null | undefined;
         return c && sameRowSet(c.selection, rowIdxs) ? Math.max(1, c.keys.length) : 1;
+    }
+
+    /** Whether the drawn marks together name every row of the chart; calculated ones don't count. */
+    function marksCover(): boolean {
+        const payload = deps.getPayload();
+        if (!payload?.rows?.length) return false;
+        const named = Array.from(container.querySelectorAll(`[${ROW_IDX_ATTR}]:not([${CALCULATED_MARK_ATTR}="1"])`)).flatMap(m => rowIdxsFromMark(m) ?? []);
+        return positionsOf(payload, named).length === payload.rows.length;
     }
 
     /** The picked mark says it is calculated. By the clicked marks' own keys; without those, by its rows. */

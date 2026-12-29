@@ -4,7 +4,7 @@
 // what went into a bar's height, so nothing here promises more than that.
 //
 // A LIST THAT LOOKS COMPLETE AND ISN'T is worse than none, so "all" needs proof: every fact has to come from the host, and a host that
-// says nothing gets the weaker sentence (caseOf). Nothing here is sent or logged.
+// says nothing about its data gets a sentence that speaks of the chart's data only (rowsCases). Nothing here is sent or logged.
 
 import type { RenderPayload } from "./payload";
 import { computeSelectionCard, type SelectionCardOptions } from "./selectionCard";
@@ -23,7 +23,8 @@ export interface RowFacts {
     sourceRows?: number;
     /** Rows the reader's own filter or hidden rows kept out; 0 when the host knows of none. */
     filteredOut?: number;
-    /** True when the chart's type is declared to name every row its marks are drawn from. Without it a mark may name fewer. */
+    /** True when the chart's type is reviewed: its marks name every row they are drawn from. Without it no list is offered.
+     *  A chart's code can be older than the review, so the drawn marks must bear it out as well (marksCover, selectionCardChrome.ts). */
     marksNameAll?: boolean;
     /** True when columns were kept back from the chart. */
     columnsWithheld?: boolean;
@@ -64,7 +65,7 @@ export const ROWS_MAX = 500;
 const isPlumbing = (name: unknown) => String(name ?? "").startsWith("__");
 
 /** The positions of the rows a selection names, each once and in the source's order. */
-function positionsOf(payload: RenderPayload, rowIdxs: readonly number[]): number[] {
+export function positionsOf(payload: RenderPayload, rowIdxs: readonly number[]): number[] {
     const columns = payload.columns as any[], rows = payload.rows as any[][];
     const at = columns.findIndex(c => c?.name === "__rowIdx__");
     const byIdx = at < 0 ? null : new Map(rows.map((r, i) => [Number(r?.[at]), i] as const));

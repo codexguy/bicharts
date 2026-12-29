@@ -35,6 +35,8 @@ beforeEach(() => {
     payload = table(6);
     container = document.createElement("div");
     document.body.append(container);
+    // The chart: one mark over every row a test may draw.
+    const chart = document.createElement("i"); chart.setAttribute("data-row-idx", Array.from({ length: 700 }, (_, i) => i).join(",")); container.append(chart);
 });
 afterEach(() => { cards.destroy(); container.remove(); vi.useRealTimers(); });
 
@@ -50,14 +52,14 @@ describe("the card's way to the rows", () => {
         mount({}); open([1, 3]);
         expect(lines().map(l => l.textContent)).toEqual(["Denver2", "Denver4"]);
         expect(text("title")).toBe("Denver: 2 rows");
-        expect(text("status")).toBe("All 2 rows behind this mark.");
+        expect(text("said")).toBe("All 2 rows behind this mark.");
         expect(q(".lch-rows tfoot")!.textContent).toBe("Sum of Revenue6");
     });
 });
 
 describe("a list that isn't whole says so", () => {
     it.each([
-        [{}, "Rows the chart was drawn from."],
+        [{ marksNameAll: true }, "The only row of this chart's data behind this mark."],
         [{ ...whole, complete: false }, "This chart was drawn from part of the table. Rows beyond that aren't listed here."],
         [{ ...whole, complete: false, sentRows: 30000, sourceRows: 120000 }, "This chart was drawn from 30,000 of 120,000 rows. Rows beyond that aren't listed here."],
         [{ ...whole, grain: "group" }, "Each line is a total as the report grouped it, not a single record."],
@@ -65,18 +67,40 @@ describe("a list that isn't whole says so", () => {
         [{ ...whole, columnsWithheld: true }, "Only the columns sent to the chart are listed."],
     ] as any[])("%j", (facts, said) => {
         mount({ facts: () => facts }); open([0]);
-        expect(text("status")).toBe(said);
+        expect(text("said")).toBe(said);
+    });
+    it("isn't offered at all for a chart whose marks aren't declared to name all their rows", () => {
+        for (const facts of [{}, { ...whole, marksNameAll: undefined }, { ...whole, marksNameAll: false }]) for (const chip of [false, true]) {
+            mount({ facts: () => facts }, { chip }); cards.onSelect([1, 3]);
+            expect(show()).toBeNull();
+            expect(!!q(".lch-selcard")).toBe(!chip);
+        }
+    });
+    it("is offered only when the drawn marks together name every row of the chart", () => {
+        const mark = (idx: string, calculated = false) => { const m = document.createElement("i"); m.setAttribute("data-row-idx", idx); if (calculated) m.setAttribute("data-lch-calculated", "1"); container.append(m); return m; };
+        container.replaceChildren(); mount({});
+        mark("0,1"); mark("2,3,4"); mark("0,1,2,3,4,5", true); cards.onSelect([0, 1]);
+        expect(show()).toBeNull();
+        mark("5"); open([0, 1]);
+        expect(text("said")).toBe("All 2 rows behind this mark.");
+    });
+    it("signs only what a reader could go wrong without", () => {
+        for (const [facts, sign] of [[{ marksNameAll: true }, false], [whole, false], [{ ...whole, grain: "group" }, false], [{ ...whole, columnsWithheld: true }, false],
+                                     [{ ...whole, filteredOut: 1 }, true], [{ ...whole, complete: false }, true]] as any[]) {
+            mount({ facts: () => facts }); open([0]);
+            expect(!!q(".lch-rows-sign"), JSON.stringify(facts)).toBe(sign);
+        }
     });
     it("draws 50 at a time to 500, keeps the full count in the heading, and gives no total before the last row", () => {
         payload = table(620); mount({}); open(payload.rows.map((r: any) => r[2]));
         expect(lines()).toHaveLength(50);
         expect(text("title")).toBe("Denver: 620 rows");
-        expect(text("status")).toBe("Showing 50 of 620 rows.");
+        expect(text("said")).toBe("Showing 50 of 620 rows.");
         expect(q(".lch-rows tfoot")!.textContent).toBe("");
         for (let i = 0; i < 9; i++) (q(".lch-rows-more") as HTMLButtonElement).click();
         expect(lines()).toHaveLength(500);
         expect(q(".lch-rows-more")).toBeNull();
-        expect(text("status")).toBe("Showing 500 of 620 rows.");
+        expect(text("said")).toBe("Showing 500 of 620 rows.");
         payload = table(60); open(payload.rows.map((r: any) => r[2]));
         (q(".lch-rows-more") as HTMLButtonElement).click();
         expect(lines()).toHaveLength(60);
@@ -107,7 +131,7 @@ describe("going to the rows", () => {
     it("says when the table changed, and stops offering", async () => {
         const goTo = sheet("changed"); open([1]);
         vi.advanceTimersByTime(800); lines()[0].click(); await flush();
-        expect(text("status")).toBe("The table has changed since this chart was drawn. Redraw the chart to go to the rows.");
+        expect(text("said")).toBe("The table has changed since this chart was drawn. Redraw the chart to go to the rows.");
         expect((q(".lch-rows-all") as HTMLButtonElement).disabled).toBe(true);
         lines()[0].click(); await flush();
         expect(goTo).toHaveBeenCalledTimes(1);
@@ -180,11 +204,11 @@ describe("the one line for a host whose click filters the page", () => {
         vi.advanceTimersByTime(800); show()!.click();
         expect(lines()).toHaveLength(2);
         cards.onSelect([]);
-        expect(container.childElementCount).toBe(0);
+        expect(container.childElementCount).toBe(1);   // the chart alone
     });
     it("shows nothing at all while the rows are off", () => {
         mount({ enabled: () => false }, { chip: true }); cards.onSelect([1]);
-        expect(container.childElementCount).toBe(0);
+        expect(container.childElementCount).toBe(1);   // the chart alone
     });
 });
 
@@ -199,5 +223,5 @@ it("doesn't call rows marks when there are too many names to give", () => {
     payload.rows.forEach((r: any, i: number) => { r[0] = `City ${i}`; });
     mount({}); open([0, 1, 2, 3, 4]);
     expect(text("title")).toBe("5 rows");
-    expect(text("status")).toBe("All 5 rows behind these marks.");
+    expect(text("said")).toBe("All 5 rows behind these marks.");
 });

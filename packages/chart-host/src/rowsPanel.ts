@@ -12,7 +12,7 @@ export type GoToRows = "found" | "changed" | "too-many" | "unavailable";
 
 /** What a host supplies to show the rows behind a mark. Without it the card is as it always was. */
 export interface RowSource {
-    /** Asked at every selection. */
+    /** Asked at every selection. The rows are offered only when facts() also declares `marksNameAll` and the drawn marks together name every row: a list that may be short is never shown. */
     enabled(): boolean;
     /** What the host knows about the rows it handed over. Unknown is an answer: leave the field out. */
     facts(): RowFacts;
@@ -124,7 +124,8 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
             case "all": return marks > 1 || !name
                 ? T("rows.case.all.marks", { one: "The only row behind these marks.", other: "All {n} rows behind these marks." }, { n: N(total) }, total)
                 : T("rows.case.all", { one: "The only row behind this mark.", other: "All {n} rows behind this mark." }, { n: N(total) }, total);
-            default: return T("rows.case.unknown", "Rows the chart was drawn from.");
+            default: return marks > 1 || !name ? T("rows.case.unknown.marks", { one: "The only row of this chart's data behind these marks.", other: "All {n} rows of this chart's data behind these marks." }, { n: N(total) }, total)
+                : T("rows.case.unknown", { one: "The only row of this chart's data behind this mark.", other: "All {n} rows of this chart's data behind this mark." }, { n: N(total) }, total);
         }
     };
 
@@ -213,7 +214,19 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     }
     function say(): void {
         const cases = rowsCases(facts, { rows: total, drawn, changed });
-        status.textContent = cases.map(sentence).join(" ");
+        // Plain description has no sign. What a reader could go wrong without has one: the list lacks rows, or can't lead back to them.
+        const caution = cases.some(c => c === "partial" || c === "filtered" || c === "changed");
+        status.replaceChildren();
+        if (caution) {
+            const sign = style(make("span", "sign", "!"), { display: "inline-block", width: "14px", height: "14px", lineHeight: "14px", marginInlineEnd: "6px",
+                borderRadius: "50%", textAlign: "center", fontSize: "11px", fontWeight: "700", background: "#d97706", color: "#000" });
+            sign.setAttribute("aria-hidden", "true");
+            status.append(sign);
+        }
+        const said = make("span", "said", cases.map(sentence).join(" "));
+        if (!caution) said.style.opacity = "0.8";
+        status.append(said);
+        status.style.background = caution ? "color-mix(in srgb, #d97706 14%, transparent)" : "";
         if (all) { all.disabled = changed; all.style.opacity = changed ? "0.5" : ""; all.hidden = tooMany; }
         for (const tr of Array.from(tbody.rows)) if (sheet) tr.style.cursor = changed ? "default" : "pointer";
         tfoot.replaceChildren();
@@ -249,7 +262,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
             });
             foot.append(more);
         } else if (drawn < total && sheet) foot.append(T("rows.rest", "The rest are in the sheet."));
-        if (tooMany) foot.append(T("rows.too_many", "Too many separate rows to select at once. Press a row to go to it."));
+        if (tooMany) foot.append(T("rows.too_many", "This Excel can't select separate rows together. Press a row to go to it."));
         foot.style.display = foot.childNodes.length ? "flex" : "none";
         log("rows-panel", { rows: total, drawn, cases: cases.join(",") });
     }
