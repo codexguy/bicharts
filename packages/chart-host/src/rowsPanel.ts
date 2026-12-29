@@ -125,7 +125,8 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     const back = button("back", T("rows.back", "Back to chart"));
     const shut = button("close", "×");
     shut.setAttribute("aria-label", T("rows.close", "Close the rows"));
-    head.append(title, ...(all ? [all] : []), back, shut);
+    // The way out comes first, so that a narrow heading wraps the other button and never this one.
+    head.append(title, back, ...(all ? [all] : []), shut);
 
     const status = style(make("div", "status"), { padding: "0 8px 4px" });
     status.setAttribute("role", "status");

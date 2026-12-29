@@ -599,6 +599,12 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         return c && sameRowSet(c.selection, rowIdxs) ? Math.max(1, c.keys.length) : 1;
     }
 
+    /** Whether the pick is known to be one mark, not a lasso's or a legend's many. */
+    function pressedOne(rowIdxs: readonly number[]): boolean {
+        const c = (container as any)[CONTAINER_SLOT_CLICKED_MARKS] as ClickedMarks | null | undefined;
+        return !!c && c.keys.length === 1 && sameRowSet(c.selection, rowIdxs);
+    }
+
     /** Where the picked marks are on the page. */
     function pickedBoxes(rowIdxs: readonly number[]): DOMRect[] {
         // A legend entry of the same rows isn't where the mark is, unless it is all there is.
@@ -662,6 +668,12 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             if (tip) {
                 const said = new Set(own!.lines.map(l => l[0]));
                 model = { ...model, header: tip.name, headerIsCount: undefined, dimensionLines: model.dimensionLines.filter(l => !said.has(l.label)) };
+            }
+            // One mark that doesn't name itself is called what its list calls it: "12 marks" would count its rows. With nothing its rows share, they are counted as rows.
+            else if (pressedOne(rowIdxs)) {
+                const name = nameOf(model, rowIdxs), n = model.selectedRows;
+                if (name) model = { ...model, header: name, headerIsCount: undefined };
+                else if (n > 1) model = { ...model, header: rowsTitle(deps.strings, "", 1, rowsCount(n, deps.cultureCode), n, undefined, !!deps.rows && countsLines(deps.rows)) };
             }
             // A COLUMN THE CLASSIFIER WITHHELD leaves no other trace. Coordinates
             // get no line because a total of latitudes is not an answer - correct, and invisible

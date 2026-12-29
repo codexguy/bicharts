@@ -63,6 +63,33 @@ describe("the card's way to the rows", () => {
     });
 });
 
+describe("a card for one mark of many rows is called what its list calls it", () => {
+    const header = () => q(".lch-selcard-title")!.textContent;
+    const pick = (idx: number[], keys: string[]) => { (container as any).__lchClickedMarks = { keys, selection: idx }; cards.onSelect(idx); };
+    beforeEach(() => {
+        payload = { columns: [{ name: "Day", dataType: "String", isMeasure: false }, { name: "Team", dataType: "String", isMeasure: false },
+                              { name: "Cost", dataType: "Double", isMeasure: true }, { name: "__rowIdx__", dataType: "Int64", isMeasure: false }],
+                    rows: Array.from({ length: 12 }, (_, i) => [`d${i % 6}`, i < 6 ? "Strategy" : i % 2 ? "Legal" : "Sales", i, i]) };
+    });
+    it("one mark by the value its rows share, with the rows on or off", () => {
+        for (const rows of [{}, undefined]) { mount(rows); pick([0, 1, 2, 3, 4, 5], ["a"]); expect(header()).toBe("Strategy"); }
+        mount({}); pick([0, 1, 2, 3, 4, 5], ["a"]); show()!.click();
+        expect(text("title")).toBe("Strategy: 6 rows");
+    });
+    it("one mark whose rows share nothing is counted in rows, and nothing is guessed", () => {
+        mount({}); pick([0, 1, 2, 3, 4, 6, 7], ["a"]);
+        expect(header()).toBe("7 rows");
+        show()!.click();
+        expect(text("title")).toBe("7 rows");
+    });
+    it("several marks, and a pick nobody pressed, keep the count of marks", () => {
+        mount({}); pick([0, 1, 2, 3, 4, 5], ["a", "b"]);
+        expect(header()).toBe("6 marks");
+        delete (container as any).__lchClickedMarks; cards.onSelect([0, 1, 2, 3]);
+        expect(header()).toBe("4 marks");
+    });
+});
+
 describe("a list that isn't whole says so", () => {
     it.each([
         [{ marksNameAll: true }, "The only row the chart has for this mark."],
@@ -152,6 +179,10 @@ describe("a list that isn't whole says so", () => {
 });
 
 describe("going to the rows", () => {
+    it("the way back stands before the way to the sheet", () => {
+        mount(withSheet); open([1, 3]);
+        expect(Array.from(q(".lch-rows-head")!.children).map(c => c.className.replace("lch-rows-", ""))).toEqual(["title", "back", "all", "close"]);
+    });
     const sheet = (answer: GoToRows) => { const goTo = vi.fn(async () => answer); mount({ goTo, place: r => r + 2 }); return goTo; };
     it("offers it only where there is a sheet", () => {
         mount({}); open([0, 1]);
