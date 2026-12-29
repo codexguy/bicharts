@@ -132,6 +132,28 @@ describe("numbers as their source shows them", () => {
         expect(read(q, {})).toEqual([["50.00%", "$1,234.50"], ["93.41%", "$5.67"]]);
         expect(read(p(), { sourceFormats: { dialect: "dotnet", byColumn: { Share: "0%" } } })[1]).toEqual(["93%", "5.67"]);
     });
+    describe("and the total under them", () => {
+        const total = (formats: any[], aggregation: string, q = p()) => { const m = markRows(q, [0, 1], { cultureCode: "en-US", aggregation, sourceFormats: { dialect: "excel", byColumn: {}, ofCell: (r: number, c: string) => formats[r][c] } })!; return [m.totals.get("Share")!.text, m.totals.get("Price")!.text]; };
+        const same = [{ Share: "0.0%", Price: "$#,##0.00" }, { Share: "0.0%", Price: "$#,##0.00" }];
+        it("is written as they are where the calculation keeps their unit", () => {
+            expect(total(same, "average")).toEqual(["71.7%", "$620.08"]);
+            expect(total(same, "max")).toEqual(["93.4%", "$1,234.50"]);
+        });
+        it("a count is a plain whole number", () => { expect(total(same, "count")).toEqual(["2", "2"]); });
+        it("is plain when the listed cells differ, or have no format", () => {
+            expect(total([same[0], { Share: "General", Price: "0%" }], "average")).toEqual(["0.72", "620.08"]);
+            expect(total([{}, {}], "average")).toEqual(["0.72", "620.08"]);
+        });
+        it("is never shortened", () => {
+            const q = p(); q.rows[0][2] = 2345678.4;
+            expect(total([{}, {}], "max", q)[1]).toBe("2,345,678.4");
+            expect(total(same, "max", q)[1]).toBe("$2,345,678.40");
+        });
+        it("takes a report column's own format", () => {
+            const q = p(); q.columns[1].modelFormat = "0.0%";
+            expect(markRows(q, [0, 1], { cultureCode: "en-US", aggregation: "average" })!.totals.get("Share")!.text).toBe("71.7%");
+        });
+    });
     it("without one, or with one that can't be read, never the stored digits", () => {
         expect(read(p(), {})).toEqual([["0.5", "1,234.5"], ["0.93", "5.67"]]);
         expect(read(p(), { sourceFormats: { dialect: "excel", byColumn: { Share: "# ?/?" } } })[1][0]).toBe("0.93");
