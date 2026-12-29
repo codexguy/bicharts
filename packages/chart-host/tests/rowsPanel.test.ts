@@ -393,5 +393,9 @@ it("takes the whole frame when it would lie over the mark that was picked", () =
             at(one, top); open(rows);
             expect(q(".lch-rows")!.dataset.size).toBe(size);
         }
+        // Its legend entry, higher up, doesn't count as the mark in view.
+        const entry = document.createElement("div"); entry.className = "d3-legend-mark"; entry.setAttribute("data-row-idx", one.getAttribute("data-row-idx")!);
+        container.append(entry); at(entry, 20); at(one, 450); open(rows);
+        expect(q(".lch-rows")!.dataset.size).toBe("whole");
     } finally { HTMLElement.prototype.getBoundingClientRect = old; if (h) Object.defineProperty(HTMLElement.prototype, "offsetHeight", h); }
 });

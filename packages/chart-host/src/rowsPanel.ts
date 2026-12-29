@@ -221,18 +221,24 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     function textWidth(th: HTMLElement): number {
         try { const r = doc.createRange(); r.selectNodeContents(th); return Math.ceil(r.getBoundingClientRect().width); } catch { return 0; }
     }
-    /** When more lines follow, the last one in view is cut through its letters: a line that ends just at the edge reads as the end of the list. */
+    /** When more lines follow, the last one in view is cut through its letters: a line that ends just at the edge reads as the end of the list.
+     *  The lines stand a little closer or further apart for it, whichever is less. */
     function cut(): void {
-        style(status, { paddingBottom: "4px" });
+        const rows = Array.from(tbody.rows), pads = (by: number) => { for (const tr of rows) for (const c of Array.from(tr.cells)) style(c, { paddingBlock: `${c.querySelector("button") ? Math.max(0, by) : 3 + by}px` }); };
+        pads(0);
         const view = scroller.clientHeight;
         if (!view || scroller.scrollHeight <= view + 1) return;
-        let at = thead.offsetHeight, best = 0;
-        for (const tr of Array.from(tbody.rows)) {
-            const h = tr.offsetHeight;
-            for (const y of h >= 2 * LINE ? [at + LINE * 0.7, at + LINE * 1.7] : [at + h / 2]) if (y <= view) best = y;
-            if ((at += h) > view) break;
+        let at = thead.offsetHeight, best: number | null = null;
+        for (let i = 0; i < rows.length; i++) {
+            const h = rows[i].offsetHeight;
+            for (const y of h >= 2 * LINE ? [at + LINE * 0.7, at + LINE * 1.7] : [at + h / 2]) {
+                const by = (view - y) / (2 * i + 1);       // each line above it moves it twice, itself once
+                if (by >= (placed ? 0 : -1.5) && (best === null || Math.abs(by) < Math.abs(best))) best = by;
+            }
+            if (at > view) break;
+            at += h;
         }
-        if (best) style(status, { paddingBottom: `${4 + Math.floor(view - best)}px` });
+        if (best) pads(Math.round(best * 4) / 4);
     }
     /** Text over two lines ends after a whole word, and the whole of it comes up on hover. */
     function trim(from: number): void {

@@ -7,7 +7,7 @@
 // says nothing about its data gets a sentence that speaks of the chart's data only (rowsCases). Nothing here is sent or logged.
 
 import type { RenderPayload } from "./payload";
-import { computeSelectionCard, type SelectionCardOptions } from "./selectionCard";
+import { computeSelectionCard, isMeasureColumn, type SelectionCardOptions } from "./selectionCard";
 import { formatSourceDate } from "./sourceDateFormat";
 import { chartNumberCulture } from "./numberCulture";
 import { hostText } from "./hostText";
@@ -143,6 +143,34 @@ function numberFormat(culture: string | undefined, useGrouping: boolean): (n: nu
         const f = new Intl.NumberFormat(chartNumberCulture(culture) || undefined, { useGrouping, maximumSignificantDigits: 15 });
         return n => f.format(n);
     } catch { return n => String(n); }
+}
+
+/**
+ * What the mark is, in its own rows' words, for the heading of their list: the values its rows share, taken until no other row of the
+ * chart shares them ("Denver"; "iOS, Oct 2023" for one point of one line). Rows that no shared value sets apart, a quarter of days, add
+ * the first and last date ("Operations, Jan 3, 2024 – Mar 14, 2024"). `header` is the card's own name for them, or "" when it only counts.
+ */
+export function rowsName(payload: RenderPayload | null | undefined, list: MarkRows, header: string): string {
+    const data = (payload?.rows as any[][]) ?? [], first = list.rows[0], mine = new Set(list.rows);
+    const dims = list.columns.filter(c => !isMeasureColumn((payload?.columns as any[])?.[c.index]));
+    const like = (c: RowsColumn) => { const v = String(data[first]?.[c.index] ?? ""); return (r: number) => String(data[r]?.[c.index] ?? "") === v; };
+    const shared = dims.filter(c => list.rows.every(like(c)));
+    let others = data.map((_, i) => i).filter(i => !mine.has(i));
+    const alone = shared.find(c => !others.some(like(c)));
+    if (alone) return list.text(first, alone);
+    const words: string[] = [];
+    // Words before dates, and only those that set the rows further apart.
+    for (const c of [...shared.filter(c => !c.date), ...shared.filter(c => c.date)]) {
+        const left = others.filter(like(c));
+        if (others.length && words.length < 3 && (left.length < others.length || !words.length)) { words.push(list.text(first, c)); others = left; }
+    }
+    if (!words.length && header && !dims[0]?.date) return header;
+    const days = others.length || !words.length ? dims.find(c => c.date && !shared.includes(c)) : undefined;
+    if (days) {
+        const at = (r: number) => Date.parse(String(data[r][days.index])), dated = list.rows.filter(r => Number.isFinite(at(r))).sort((a, b) => at(a) - at(b));
+        if (dated.length === list.rows.length) words.push(`${list.text(dated[0], days)} – ${list.text(dated[dated.length - 1], days)}`);
+    }
+    return words.length ? words.join(", ") : header;
 }
 
 /** What the status line has to say, the most limiting first. Never empty. */

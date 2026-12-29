@@ -221,7 +221,7 @@ function isSynthetic(name: string): boolean {
     return String(name ?? "").startsWith(SYNTHETIC_PREFIX);
 }
 
-function isMeasureColumn(col: any): boolean {
+export function isMeasureColumn(col: any): boolean {
     if (!col || isSynthetic(col.name)) return false;
     // ROLE FIRST, TYPE AS THE FALLBACK. In Power BI the user BOUND the field to a measure well
     // and `isMeasure` says so outright. Excel has no binding UI at all, so shape-core infers it

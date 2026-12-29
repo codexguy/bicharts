@@ -26,8 +26,9 @@ import { hostText, type StringSource } from "./hostText";
 import { isRightToLeft } from "./numberCulture";
 import { selectedMarkTip, type MarkTip } from "./markTip";
 import type { SourceFormats } from "./sourceDateFormat";
-import { markRows, positionsOf, rowsOffTheMap } from "./markRows";
-import { CALCULATED_MARK_ATTR, CONTROL_CLASS, ROW_IDX_ATTR, CONTAINER_SLOT_CLICKED_MARKS, CONTAINER_SLOT_GEO, ROWS_UNMARKED_ATTR, ROWS_UNMARKED_PAGED } from "./contract";
+import { markRows, positionsOf, rowsName, rowsOffTheMap } from "./markRows";
+import { CALCULATED_MARK_ATTR, CONTROL_CLASS, LEGEND_MARK_CLASS, ROW_IDX_ATTR, CONTAINER_SLOT_CLICKED_MARKS, CONTAINER_SLOT_GEO, ROWS_UNMARKED_ATTR, ROWS_UNMARKED_PAGED } from "./contract";
+import { clearSpot, type Box } from "./clearSpot";
 import { markKeyOf, rowIdxsFromMark, sameRowSet, type ClickedMarks } from "./selection";
 import { countsLines, openRowsPanel, rowsCount, rowsTitle, type RowSource, type RowsPanel } from "./rowsPanel";
 
@@ -216,23 +217,37 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         });
     }
 
-    /** Beside the press like the card, on the side where it covers least of the chart's own hover box. */
-    function placeClear(el: HTMLElement, at: { x: number; y: number }): void {
+    /** Beside the press like the card, but clear of the picked mark, of every figure and of the chart's own hover box where there is room. */
+    function placeClear(el: HTMLElement, at: { x: number; y: number }, rowIdxs: readonly number[]): void {
         place(el, at);
-        const w = el.offsetWidth, h = el.offsetHeight, cw = container.clientWidth, ch = container.clientHeight, gap = 12, edge = 6;
-        const r = container.getBoundingClientRect(), boxes = hoverBoxes().map(b => b.box);
-        const over = (x: number, y: number) => boxes.reduce((a, b) => a + Math.max(0, Math.min(x + w, b.right - r.left) - Math.max(x, b.left - r.left))
-                                                                       * Math.max(0, Math.min(y + h, b.bottom - r.top) - Math.max(y, b.top - r.top)), 0);
-        let best = over(parseFloat(el.style.left) || 0, parseFloat(el.style.top) || 0);
-        if (!best) return;
-        const xs = [at.x + gap, at.x - gap - w].map(x => Math.max(edge, Math.min(x, cw - w - edge)));
-        for (const y of [at.y + gap, at.y - gap - h, ...boxes.flatMap(b => [b.bottom - r.top + edge, b.top - r.top - h - edge])]) for (const x of xs) {
-            if (y < edge || y + h > ch - edge) continue;
-            const o = over(x, y);
-            if (o < best) { best = o; style(el, x, y); }
-        }
+        const r = container.getBoundingClientRect(), frame = { w: container.clientWidth, h: container.clientHeight };
+        const inFrame = (bs: DOMRect[]): Box[] => bs.filter(b => b.width > 0 && b.height > 0).map(b => ({ left: b.left - r.left, top: b.top - r.top, right: b.right - r.left, bottom: b.bottom - r.top }))
+            .filter(b => b.right > 0 && b.bottom > 0 && b.left < frame.w && b.top < frame.h);
+        const picked = new Set(pickedMarks(rowIdxs));
+        const spot = clearSpot({ x: parseFloat(el.style.left) || 0, y: parseFloat(el.style.top) || 0 }, {
+            frame, size: { w: el.offsetWidth, h: el.offsetHeight }, at,
+            picked: inFrame(pickedBoxes(rowIdxs)),
+            texts: inFrame(textBoxes(el)),
+            tips: inFrame(hoverBoxes().map(b => b.box)),
+            others: inFrame(Array.from(container.querySelectorAll(`[${ROW_IDX_ATTR}]`)).filter(m => !picked.has(m)).slice(0, 1500).map(m => m.getBoundingClientRect())),
+        });
+        el.style.left = `${Math.round(spot.x)}px`;
+        el.style.top = `${Math.round(spot.y)}px`;
     }
-    const style = (el: HTMLElement, x: number, y: number) => { el.style.left = `${Math.round(x)}px`; el.style.top = `${Math.round(y)}px`; };
+
+    /** Where the chart's words and figures are, apart from this element's own. */
+    function textBoxes(own: Element): DOMRect[] {
+        const doc = container.ownerDocument, w = doc.createTreeWalker(container, 4 /* text */), seen = new Set<Element>(), out: DOMRect[] = [];
+        while (w.nextNode() && out.length < 1500) {
+            const e = w.currentNode.parentElement;
+            if (!e || !w.currentNode.nodeValue?.trim() || seen.has(e) || own.contains(e) || /^(style|script|title|desc)$/i.test(e.tagName)) continue;
+            seen.add(e);
+            const s = doc.defaultView?.getComputedStyle(e);
+            if (s && (s.visibility === "hidden" || s.display === "none" || parseFloat(s.opacity) === 0)) continue;
+            out.push(e.getBoundingClientRect());
+        }
+        return out;
+    }
 
     /** Keep the card inside the frame whatever the anchor was. A card clipped by the container
      *  is the same failure as a tooltip running off the edge, and for the same reason: the
@@ -442,8 +457,15 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         sourceFormats: deps.getSourceFormats?.() ?? null,
     });
 
-    /** What the picked marks are called, or "" when the card only counts them. */
-    const nameOf = (m: SelectionCardModel) => (m.headerIsCount ? "" : m.header);
+    /** What the picked mark is called in its list's heading: its own name, else what its rows share, else "" for a mere count. */
+    function nameOf(m: SelectionCardModel, rowIdxs: readonly number[]): string {
+        const header = m.headerIsCount ? "" : m.header;
+        if (selectedMarkTip(container, rowIdxs as number[])) return header;
+        try {
+            const payload = deps.getPayload(), list = markRows(payload, rowIdxs, cardOptions());
+            return list ? rowsName(payload, list, header) : header;
+        } catch { return header; }
+    }
 
     /** Open the rows of the card at `from`. The card steps aside if the panel would cover it, and comes back with the focus. */
     function openRows(rowIdxs: readonly number[], name: string, marks: number, from: HTMLElement, opener: HTMLElement): void {
@@ -458,7 +480,8 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             });
             panel = open;
             const a = from.getBoundingClientRect(), b = open.el.getBoundingClientRect();
-            if (open.el.dataset.size === "whole" || a.bottom > b.top) from.style.visibility = "hidden";
+            // The one line says what the list's heading says.
+            if (open.el.dataset.size === "whole" || a.bottom > b.top || from.classList.contains(`${CARD_CLASS}--chip`)) from.style.visibility = "hidden";
         } catch (e: any) {
             log("rows-failed", { error: e?.message ?? String(e) });
         }
@@ -473,9 +496,9 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         Object.assign(el.style, { position: "absolute", zIndex: "30", display: "flex", alignItems: "center", gap: "8px", boxSizing: "border-box",
             maxWidth: "calc(100% - 12px)", padding: "2px 4px 2px 8px", borderRadius: "4px", background: c.background, color: c.text, visibility: "hidden",
             border: "1px solid color-mix(in srgb, currentColor 30%, transparent)", font: "12px/1.35 system-ui, 'Segoe UI', sans-serif" });
-        const n = model.selectedRows, count = rowsCount(n, deps.cultureCode);
+        const name = nameOf(model, rowIdxs), n = model.selectedRows, count = rowsCount(n, deps.cultureCode);
         const said = document.createElement("span");
-        said.textContent = rowsTitle(deps.strings, nameOf(model), 1, count, n, undefined, countsLines(deps.rows!));
+        said.textContent = rowsTitle(deps.strings, name, 1, count, n, undefined, countsLines(deps.rows!));
         Object.assign(said.style, { overflowWrap: "anywhere", minWidth: "0" });
         const b = document.createElement("button");
         b.type = "button";
@@ -485,14 +508,14 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
                                  minHeight: "24px", padding: "0 6px", cursor: "pointer", flex: "none", whiteSpace: "nowrap" });
         el.append(said, b);
         container.append(el);
-        placeClear(el, anchorOf(rowIdxs));
+        placeClear(el, anchorOf(rowIdxs), rowIdxs);
         el.style.visibility = "visible";
         transient = { el, pinned: false };
         watchMarks(rowIdxs);
         // It comes up beside a pointer that may still be pressing (a double click), so it takes no press at first.
         const at = Date.now();
         for (const t of ["click", "mousedown", "pointerdown"]) el.addEventListener(t, ev => ev.stopPropagation());
-        b.addEventListener("click", () => { if (Date.now() - at >= 700) openRows(rowIdxs, nameOf(model), marksUnder(rowIdxs), el, b); });
+        b.addEventListener("click", () => { if (Date.now() - at >= 700) openRows(rowIdxs, name, marksUnder(rowIdxs), el, b); });
     }
 
     function show(model: SelectionCardModel, rowIdxs: readonly number[], own?: OwnWords): void {
@@ -538,7 +561,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
 
         built.showRows?.addEventListener("click", ev => {
             ev.stopPropagation();
-            openRows(rowIdxs, nameOf(model), marksUnder(rowIdxs), el, built.showRows!);
+            openRows(rowIdxs, nameOf(model, rowIdxs), marksUnder(rowIdxs), el, built.showRows!);
         });
 
         built.close.addEventListener("click", ev => {
@@ -578,7 +601,9 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
 
     /** Where the picked marks are on the page. */
     function pickedBoxes(rowIdxs: readonly number[]): DOMRect[] {
-        return pickedMarks(rowIdxs).map(m => m.getBoundingClientRect()).filter(b => b.width > 0 && b.height > 0);
+        // A legend entry of the same rows isn't where the mark is, unless it is all there is.
+        const marks = pickedMarks(rowIdxs), drawn = marks.filter(m => !m.closest(`.${LEGEND_MARK_CLASS}`));
+        return (drawn.length ? drawn : marks).map(m => m.getBoundingClientRect()).filter(b => b.width > 0 && b.height > 0);
     }
 
     /** Whether a list from this page height down leaves too little of every picked mark to be seen: under half of it, up to 24 pixels. */

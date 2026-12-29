@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { markRows, rowsCases, showsTotals, findRowsAgain } from "../src/markRows";
+import { markRows, rowsName, rowsCases, showsTotals, findRowsAgain } from "../src/markRows";
 
 const col = (name: string, dataType: string, isMeasure = false) => ({ name, dataType, isMeasure });
 const payload = (over: any = {}) => ({
@@ -78,5 +78,35 @@ describe("finding the rows again", () => {
     });
     it("tells a number from the same digits as text", () => {
         expect(findRowsAgain([[1]], [0], [["1"]], [5])).toEqual({ at: "changed" });
+    });
+});
+
+describe("what the heading calls the mark", () => {
+    const D = "2024-0";
+    const table = (columns: any[], rows: any[][]) => ({ columns: [...columns, col("__rowIdx__", "Int64")], rows: rows.map((r, i) => [...r, i]) }) as any;
+    const called = (p: any, idx: number[], header = "") => rowsName(p, markRows(p, idx, { cultureCode: "en-US" })!, header);
+    const billing = table([col("Date", "DateTime"), col("Practice", "String"), col("Line", "String"), col("Billing", "Double", true)], [
+        [D + "1-03", "Operations", "Supply", 1], [D + "3-14", "Operations", "Lean", 2], [D + "2-05", "Operations", "Supply", 3],
+        [D + "1-03", "People", "HR", 4], [D + "7-01", "Operations", "Supply", 5]]);
+    const users = table([col("Month", "DateTime"), col("Platform", "String"), col("Users", "Double", true)], [
+        [D + "1-01", "iOS", 1], [D + "1-01", "Web", 2], [D + "2-01", "iOS", 3], [D + "2-01", "Web", 4]]);
+    it("the one value that sets its rows apart, and nothing beside it", () => {
+        const cities = table([col("City", "String"), col("Segment", "String"), col("Revenue", "Double", true)], [["Denver", "Central", 1], ["Miami", "East", 2], ["Miami", "East", 3]]);
+        expect(called(cities, [0], "Denver")).toBe("Denver");
+        expect(called(cities, [1, 2], "Miami")).toBe("Miami");
+    });
+    it("a point of one line by its line and its date, a whole line by its own name", () => {
+        expect(called(users, [0], "Jan")).toMatch(/^iOS, .*2024/);
+        expect(called(users, [0, 2])).toBe("iOS");
+    });
+    it("a point that sums a stretch of time by the first and last day in it", () => {
+        const name = called(billing, [0, 1, 2]);
+        expect(name).toMatch(/^Operations, .* – /);
+        expect(name.split(" – ").map(s => /1\/3|Jan|01-03/.test(s) || /3\/14|Mar|03-14/.test(s))).toEqual([true, true]);
+    });
+    it("keeps the card's own name for values its rows don't share, and no name when there is none", () => {
+        const cities = table([col("City", "String"), col("Revenue", "Double", true)], [["Denver", 1], ["Miami", 2], ["Boston", 3]]);
+        expect(called(cities, [0, 1], "Denver, Miami")).toBe("Denver, Miami");
+        expect(called(cities, [0, 1])).toBe("");
     });
 });
