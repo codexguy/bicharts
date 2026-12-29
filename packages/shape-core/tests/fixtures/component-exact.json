@@ -1597,6 +1597,286 @@
     "Hours": "Hours"
    },
    "expect": "code:Hours"
+  },
+  {
+   "name": "the chart's own code reads geoKind",
+   "saved": {
+    "roles": [
+     {
+      "name": "Hours",
+      "dataType": "Decimal",
+      "kind": "measure",
+      "required": true
+     }
+    ],
+    "code": "function render(c,data){const i=data.columns.findIndex(x=>x.name==='Hours');const a=data.columns[i].geoKind;}",
+    "lang": "D3",
+    "readsByPosition": false,
+    "savedRawNumbers": true
+   },
+   "fields": [
+    {
+     "name": "Hours",
+     "dataType": "Decimal",
+     "isMeasure": false
+    }
+   ],
+   "mapping": {
+    "Hours": "Hours"
+   },
+   "expect": "code:Hours"
+  },
+  {
+   "name": "the chart's own code reads geoMatchPct",
+   "saved": {
+    "roles": [
+     {
+      "name": "Hours",
+      "dataType": "Decimal",
+      "kind": "measure",
+      "required": true
+     }
+    ],
+    "code": "function render(c,data){const i=data.columns.findIndex(x=>x.name==='Hours');const a=data.columns[i].geoMatchPct;}",
+    "lang": "D3",
+    "readsByPosition": false,
+    "savedRawNumbers": true
+   },
+   "fields": [
+    {
+     "name": "Hours",
+     "dataType": "Decimal",
+     "isMeasure": false
+    }
+   ],
+   "mapping": {
+    "Hours": "Hours"
+   },
+   "expect": "code:Hours"
+  },
+  {
+   "name": "the chart's own code reads pointRoleMatchPct",
+   "saved": {
+    "roles": [
+     {
+      "name": "Hours",
+      "dataType": "Decimal",
+      "kind": "measure",
+      "required": true
+     }
+    ],
+    "code": "function render(c,data){const i=data.columns.findIndex(x=>x.name==='Hours');const a=data.columns[i].pointRoleMatchPct;}",
+    "lang": "D3",
+    "readsByPosition": false,
+    "savedRawNumbers": true
+   },
+   "fields": [
+    {
+     "name": "Hours",
+     "dataType": "Decimal",
+     "isMeasure": false
+    }
+   ],
+   "mapping": {
+    "Hours": "Hours"
+   },
+   "expect": "code:Hours"
+  },
+  {
+   "name": "the chart's own code reads twoSetPairing",
+   "saved": {
+    "roles": [
+     {
+      "name": "Hours",
+      "dataType": "Decimal",
+      "kind": "measure",
+      "required": true
+     }
+    ],
+    "code": "function render(c,data){const i=data.columns.findIndex(x=>x.name==='Hours');const a=data.columns[i].twoSetPairing;}",
+    "lang": "D3",
+    "readsByPosition": false,
+    "savedRawNumbers": true
+   },
+   "fields": [
+    {
+     "name": "Hours",
+     "dataType": "Decimal",
+     "isMeasure": false
+    }
+   ],
+   "mapping": {
+    "Hours": "Hours"
+   },
+   "expect": "code:Hours"
+  },
+  {
+   "name": "the chart's own code reads lowValue",
+   "saved": {
+    "roles": [
+     {
+      "name": "Hours",
+      "dataType": "Decimal",
+      "kind": "measure",
+      "required": true
+     }
+    ],
+    "code": "function render(c,data){const i=data.columns.findIndex(x=>x.name==='Hours');const a=data.columns[i].lowValue;}",
+    "lang": "D3",
+    "readsByPosition": false,
+    "savedRawNumbers": true
+   },
+   "fields": [
+    {
+     "name": "Hours",
+     "dataType": "Decimal",
+     "isMeasure": false
+    }
+   ],
+   "mapping": {
+    "Hours": "Hours"
+   },
+   "expect": "code:Hours"
+  },
+  {
+   "name": "the chart's own code reads highValue",
+   "saved": {
+    "roles": [
+     {
+      "name": "Hours",
+      "dataType": "Decimal",
+      "kind": "measure",
+      "required": true
+     }
+    ],
+    "code": "function render(c,data){const i=data.columns.findIndex(x=>x.name==='Hours');const a=data.columns[i].highValue;}",
+    "lang": "D3",
+    "readsByPosition": false,
+    "savedRawNumbers": true
+   },
+   "fields": [
+    {
+     "name": "Hours",
+     "dataType": "Decimal",
+     "isMeasure": false
+    }
+   ],
+   "mapping": {
+    "Hours": "Hours"
+   },
+   "expect": "code:Hours"
+  },
+  {
+   "name": "the chart's own code reads avgValue",
+   "saved": {
+    "roles": [
+     {
+      "name": "Hours",
+      "dataType": "Decimal",
+      "kind": "measure",
+      "required": true
+     }
+    ],
+    "code": "function render(c,data){const i=data.columns.findIndex(x=>x.name==='Hours');const a=data.columns[i].avgValue;}",
+    "lang": "D3",
+    "readsByPosition": false,
+    "savedRawNumbers": true
+   },
+   "fields": [
+    {
+     "name": "Hours",
+     "dataType": "Decimal",
+     "isMeasure": false
+    }
+   ],
+   "mapping": {
+    "Hours": "Hours"
+   },
+   "expect": "code:Hours"
+  },
+  {
+   "name": "the chart's own code reads medianValue",
+   "saved": {
+    "roles": [
+     {
+      "name": "Hours",
+      "dataType": "Decimal",
+      "kind": "measure",
+      "required": true
+     }
+    ],
+    "code": "function render(c,data){const i=data.columns.findIndex(x=>x.name==='Hours');const a=data.columns[i].medianValue;}",
+    "lang": "D3",
+    "readsByPosition": false,
+    "savedRawNumbers": true
+   },
+   "fields": [
+    {
+     "name": "Hours",
+     "dataType": "Decimal",
+     "isMeasure": false
+    }
+   ],
+   "mapping": {
+    "Hours": "Hours"
+   },
+   "expect": "code:Hours"
+  },
+  {
+   "name": "the chart's own code reads quantiles",
+   "saved": {
+    "roles": [
+     {
+      "name": "Hours",
+      "dataType": "Decimal",
+      "kind": "measure",
+      "required": true
+     }
+    ],
+    "code": "function render(c,data){const i=data.columns.findIndex(x=>x.name==='Hours');const a=data.columns[i].quantiles;}",
+    "lang": "D3",
+    "readsByPosition": false,
+    "savedRawNumbers": true
+   },
+   "fields": [
+    {
+     "name": "Hours",
+     "dataType": "Decimal",
+     "isMeasure": false
+    }
+   ],
+   "mapping": {
+    "Hours": "Hours"
+   },
+   "expect": "code:Hours"
+  },
+  {
+   "name": "the chart's own code reads boundsRounded",
+   "saved": {
+    "roles": [
+     {
+      "name": "Hours",
+      "dataType": "Decimal",
+      "kind": "measure",
+      "required": true
+     }
+    ],
+    "code": "function render(c,data){const i=data.columns.findIndex(x=>x.name==='Hours');const a=data.columns[i].boundsRounded;}",
+    "lang": "D3",
+    "readsByPosition": false,
+    "savedRawNumbers": true
+   },
+   "fields": [
+    {
+     "name": "Hours",
+     "dataType": "Decimal",
+     "isMeasure": false
+    }
+   ],
+   "mapping": {
+    "Hours": "Hours"
+   },
+   "expect": "code:Hours"
   }
  ]
 }

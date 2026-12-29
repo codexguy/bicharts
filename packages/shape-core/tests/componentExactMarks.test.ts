@@ -12,10 +12,13 @@ const rows: Record<string, unknown>[] = [];
         rows.push({
             Region: region, Quarter: quarter, Revenue: 100 + r * 37 + q * 11 + k * 5.5, "Revenue Share": (r + 1) / 72,
             Grade: 0.4 + r * 0.1 + k * 0.01, Year: 2020 + k, Latitude: 40 + r + 0.25 * k, Flag: k % 2,
+            "Zip Code": [10001, 60614, 94105, 77002][q], "County FIPS": [6037, 17031, 48201][r], "Event Time": 1700000000 + r * 86400 + q * 3600 + k * 60,
         });
     }
 }));
-const numbers = ["Revenue", "Revenue Share", "Grade", "Year", "Latitude", "Flag"];
+// A chart calls d3.sum everywhere, so the word says nothing about the column's own total.
+const TOO_COMMON = ["sum"];
+const numbers = ["Revenue", "Revenue Share", "Grade", "Year", "Latitude", "Flag", "Zip Code", "County FIPS", "Event Time"];
 
 function profile(name: string, measure: boolean): Record<string, unknown> {
     const measures = numbers.filter(n => measure || n !== name);
@@ -33,6 +36,6 @@ describe("what goes with the measure mark", () => {
             }
         }
         expect(found.has("additivity") && found.has("isMeasure")).toBe(true);
-        expect([...found].filter(k => k !== "isMeasure" && !MARKS_THAT_GO_WITH_IT.includes(k))).toEqual([]);
+        expect([...found].filter(k => k !== "isMeasure" && !TOO_COMMON.includes(k) && !MARKS_THAT_GO_WITH_IT.includes(k))).toEqual([]);
     });
 });

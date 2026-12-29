@@ -37,6 +37,8 @@ export const MARKS_THAT_GO_WITH_IT: readonly string[] = [
     "isTemporal", "temporalCadence", "relativeDispersion", "nonBlankGroups", "groupDiscrimination", "spreadDiscrimination",
     "maxAbsMeasureCorrelation", "correlatedWithMeasures", "collinearWithMeasures", "scoreSeparation", "modalShare",
     "minGroupCount", "topCategoryValues", "categoricalPairStats", "primaryParentColumn", "nestingRatio",
+    "geoKind", "geoMatchPct", "pointRoleMatchPct", "twoSetPairing", "lowValue",
+    "highValue", "avgValue", "medianValue", "quantiles", "boundsRounded",
 ];
 const READS_SUCH_A_MARK = new RegExp("\\b(?:" + MARKS_THAT_GO_WITH_IT.join("|") + ")\\b");
 
