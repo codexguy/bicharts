@@ -675,6 +675,11 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
                 if (name) model = { ...model, header: name, headerIsCount: undefined };
                 else if (n > 1) model = { ...model, header: rowsTitle(deps.strings, "", 1, rowsCount(n, deps.cultureCode), n, undefined, !!deps.rows && countsLines(deps.rows)) };
             }
+            // Several marks too many to name are counted as marks; the card's row line counts their rows.
+            else if (model.headerIsCount && marksUnder(rowIdxs) > 1) {
+                const n = marksUnder(rowIdxs);
+                model = { ...model, header: hostText(deps.strings, "card.header.marks", "{n} marks", { n: rowsCount(n, deps.cultureCode) }, n) };
+            }
             // A COLUMN THE CLASSIFIER WITHHELD leaves no other trace. Coordinates
             // get no line because a total of latitudes is not an answer - correct, and invisible
             // from the card, which is exactly the kind of absence that costs someone an afternoon

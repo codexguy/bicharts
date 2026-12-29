@@ -84,7 +84,8 @@ describe("a card for one mark of many rows is called what its list calls it", ()
     });
     it("several marks, and a pick nobody pressed, keep the count of marks", () => {
         mount({}); pick([0, 1, 2, 3, 4, 5], ["a", "b"]);
-        expect(header()).toBe("6 marks");
+        expect(header()).toBe("2 marks");
+        expect(q(".lch-selcard-rows")!.textContent).toContain("6 of 12 rows");
         delete (container as any).__lchClickedMarks; cards.onSelect([0, 1, 2, 3]);
         expect(header()).toBe("4 marks");
     });
