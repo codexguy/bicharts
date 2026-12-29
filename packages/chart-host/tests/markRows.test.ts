@@ -136,7 +136,7 @@ describe("numbers as their source shows them", () => {
         const total = (formats: any[], aggregation: string, q = p()) => { const m = markRows(q, [0, 1], { cultureCode: "en-US", aggregation, sourceFormats: { dialect: "excel", byColumn: {}, ofCell: (r: number, c: string) => formats[r][c] } })!; return [m.totals.get("Share")!.text, m.totals.get("Price")!.text]; };
         const same = [{ Share: "0.0%", Price: "$#,##0.00" }, { Share: "0.0%", Price: "$#,##0.00" }];
         it("is written as they are where the calculation keeps their unit", () => {
-            expect(total(same, "average")).toEqual(["71.71%", "$620.08"]);
+            expect(total(same, "average")).toEqual(["71.7%", "$620.08"]);
             expect(total(same, "max")).toEqual(["93.4%", "$1,234.50"]);
         });
         it("a count is a plain whole number", () => { expect(total(same, "count")).toEqual(["2", "2"]); });
@@ -144,12 +144,12 @@ describe("numbers as their source shows them", () => {
             expect(total([same[0], { Share: "General", Price: "0%" }], "average")).toEqual(["0.72", "620.08"]);
             expect(total([{}, {}], "average")).toEqual(["0.72", "620.08"]);
         });
-        it("an average keeps up to two decimals that the cells don't have, and a zero isn't one of them", () => {
+        it("an average keeps up to two decimals where the cells have none, and a zero isn't one of them", () => {
             const q = (a: number, b: number) => { const x = p(); x.rows[0][2] = a; x.rows[1][2] = b; return x; }, f = [{ Price: "$#,##0" }, { Price: "$#,##0" }];
             const price = (agg: string, a: number, b: number, w = f) => total(w, agg, q(a, b))[1];
             expect([price("average", 2, 3), price("average", 2, 4), price("average", 1000, 1000.5), price("median", 2, 3)]).toEqual(["$2.5", "$3", "$1,000.25", "$2.5"]);
             expect([price("min", 2.4, 3), price("max", 2, 3.4), price("median", 3, 3)]).toEqual(["$2", "$3", "$3"]);
-            expect([price("average", 1200000, 1250000, [{ Price: '0.0,,"M"' }, { Price: '0.0,,"M"' }]), price("average", 2, 3, [{ Price: "0.00" }, { Price: "0.00" }])]).toEqual(["1.2M", "2.50"]);
+            expect([price("average", 1200000, 1250000, [{ Price: '0,"K"' }, { Price: '0,"K"' }]), price("average", 2, 3, [{ Price: "0.00" }, { Price: "0.00" }])]).toEqual(["1225K", "2.50"]);
         });
         it("is never shortened", () => {
             const q = p(); q.rows[0][2] = 2345678.4;
@@ -158,7 +158,7 @@ describe("numbers as their source shows them", () => {
         });
         it("takes a report column's own format", () => {
             const q = p(); q.columns[1].modelFormat = "0.0%";
-            expect(markRows(q, [0, 1], { cultureCode: "en-US", aggregation: "average" })!.totals.get("Share")!.text).toBe("71.71%");
+            expect(markRows(q, [0, 1], { cultureCode: "en-US", aggregation: "average" })!.totals.get("Share")!.text).toBe("71.7%");
         });
     });
     it("without one, or with one that can't be read, never the stored digits", () => {

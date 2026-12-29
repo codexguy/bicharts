@@ -23,7 +23,7 @@ export function formatSourceNumber(n: number, opts: SourceNumberOptions = {}): s
 
 /** What a figure changes in the format of the cells it is made of. */
 interface Figure {
-    /** An average falls between the cells, so it may need decimals they don't: up to two. */
+    /** An average falls between the cells, so where their format has no decimals it may have up to two. A format with decimals states its own precision. */
     finer: boolean;
     /** The digits written another way (shortened, on a card); the format's sign, currency and words stay. */
     digits?: (abs: number) => string;
@@ -218,13 +218,11 @@ function render(n: number, numbers: Section[], dialect: SourceFormatDialect, m: 
 
 const isDigit = (t: Token) => t.t === "0" || t.t === "#" || t.t === "?";
 
-/** The same format with room for two decimals, shown only where there are any. A format that divides (0.0,,"M") or counts in powers of ten keeps its own. */
+/** A format without decimals, with room for two, shown only where there are any. A format that divides (0,"K") or counts in powers of ten keeps its own. */
 function withDecimals(tokens: Token[]): Token[] {
     const last = tokens.reduce((at, t, i) => (isDigit(t) ? i : at), -1), dot = tokens.findIndex(t => t.t === ".");
     if (last < 0 || tokens.some((t, i) => t.t === "exp" || (t.t === "," && (i > last || tokens[i + 1]?.t === ".")))) return tokens;
-    const have = dot < 0 ? 0 : tokens.filter((t, i) => i > dot && isDigit(t)).length, more: Token[] = dot < 0 ? [{ t: "." }] : [];
-    for (let i = have; i < 2; i++) more.push({ t: "#" });
-    return have < 2 ? [...tokens.slice(0, Math.max(last, dot) + 1), ...more, ...tokens.slice(Math.max(last, dot) + 1)] : tokens;
+    return dot < 0 ? [...tokens.slice(0, last + 1), { t: "." }, { t: "#" }, { t: "#" }, ...tokens.slice(last + 1)] : tokens;
 }
 
 /** The format's words around the digits, and `digits` in their place. Null where the format says more about the number than its unit: a share of a
