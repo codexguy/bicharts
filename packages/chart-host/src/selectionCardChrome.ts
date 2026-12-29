@@ -25,8 +25,8 @@ import { computeSelectionCard, countText, type SelectionCardModel } from "./sele
 import { hostText, type StringSource } from "./hostText";
 import { selectedMarkTip, type MarkTip } from "./markTip";
 import type { SourceFormats } from "./sourceDateFormat";
-import { markRows, positionsOf } from "./markRows";
-import { CALCULATED_MARK_ATTR, ROW_IDX_ATTR, CONTAINER_SLOT_CLICKED_MARKS } from "./contract";
+import { markRows, positionsOf, rowsOffTheMap } from "./markRows";
+import { CALCULATED_MARK_ATTR, CONTROL_CLASS, ROW_IDX_ATTR, CONTAINER_SLOT_CLICKED_MARKS, CONTAINER_SLOT_GEO, ROWS_UNMARKED_ATTR, ROWS_UNMARKED_PAGED } from "./contract";
 import { markKeyOf, rowIdxsFromMark, sameRowSet, type ClickedMarks } from "./selection";
 import { openRowsPanel, rowsCount, rowsTitle, type RowSource, type RowsPanel } from "./rowsPanel";
 
@@ -296,8 +296,17 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             showRows.type = "button";
             showRows.className = `${CARD_CLASS}-btn ${CARD_CLASS}-show-rows`;
             showRows.textContent = hostText(deps.strings, "rows.show", "Show rows");
-            showRows.style.minHeight = "24px";
-            if (model.rowsText) showRows.style.marginInlineStart = "8px";
+            Object.assign(showRows.style, { minHeight: "24px", padding: "2px 8px", color: "inherit", background: "transparent", opacity: "1", fontSize: "11px", fontWeight: "600",
+                                            border: "1px solid color-mix(in srgb, currentColor 60%, transparent)" });
+            // A host may dim this line as a footnote. The count stays quiet; the card's one action doesn't.
+            rows.style.opacity = "1";
+            if (model.rowsText) {
+                const count = document.createElement("span");
+                count.textContent = model.rowsText;
+                count.style.opacity = "0.8";
+                rows.replaceChildren(count);
+                showRows.style.marginInlineStart = "8px";
+            }
             rows.append(showRows);
         }
         if (rows.childNodes.length) el.append(rows);
@@ -326,7 +335,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         try {
             const list = markRows(deps.getPayload(), rowIdxs, cardOptions());
             if (!list) return;
-            const open = openRowsPanel({ container, source: deps.rows!, strings: deps.strings, cultureCode: deps.cultureCode, log }, list, name, marks, () => {
+            const open = openRowsPanel({ container, source: deps.rows!, strings: deps.strings, cultureCode: deps.cultureCode, log, hides: top => under(rowIdxs, top) }, list, name, marks, () => {
                 panel = null;
                 from.style.visibility = "visible";
                 if (from.isConnected) opener.focus({ preventScroll: true });
@@ -343,7 +352,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
     function showChip(model: SelectionCardModel, rowIdxs: readonly number[]): void {
         clearTransient();
         const el = document.createElement("div");
-        el.className = `${CARD_CLASS} ${CARD_CLASS}--chip`;
+        el.className = `${CARD_CLASS} ${CARD_CLASS}--chip ${CONTROL_CLASS}`;
         const c = deps.rows!.colors?.() ?? { background: "#ffffff", text: "#1f2937" };
         Object.assign(el.style, { position: "absolute", zIndex: "30", display: "flex", alignItems: "center", gap: "8px", boxSizing: "border-box",
             maxWidth: "calc(100% - 12px)", padding: "2px 4px 2px 8px", borderRadius: "4px", background: c.background, color: c.text, visibility: "hidden",
@@ -449,12 +458,26 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         return c && sameRowSet(c.selection, rowIdxs) ? Math.max(1, c.keys.length) : 1;
     }
 
+    /** Whether the picked marks all start below this page height. A mark counts as picked when all its rows are. */
+    function under(rowIdxs: readonly number[], top: number): boolean {
+        const picked = new Set(rowIdxs);
+        const marks = Array.from(container.querySelectorAll(`[${ROW_IDX_ATTR}]`)).filter(m => { const r = rowIdxsFromMark(m) ?? []; return r.length > 0 && r.every(i => picked.has(i)); });
+        const tops = marks.map(m => m.getBoundingClientRect()).filter(b => b.width > 0 && b.height > 0).map(b => b.top);
+        return tops.length > 0 && tops.every(t => t >= top - 4);
+    }
+
     /** Whether the drawn marks together name every row of the chart; calculated ones don't count. */
     function marksCover(): boolean {
         const payload = deps.getPayload();
         if (!payload?.rows?.length) return false;
         const named = Array.from(container.querySelectorAll(`[${ROW_IDX_ATTR}]:not([${CALCULATED_MARK_ATTR}="1"])`)).flatMap(m => rowIdxsFromMark(m) ?? []);
-        return positionsOf(payload, named).length === payload.rows.length;
+        const at = positionsOf(payload, named);
+        if (!at.length) return false;
+        const without = Array.from(container.querySelectorAll(`[${ROWS_UNMARKED_ATTR}]`)).map(e => (e.getAttribute(ROWS_UNMARKED_ATTR) ?? "").trim());
+        if (without.includes(ROWS_UNMARKED_PAGED)) return true;
+        const told = without.flatMap(v => (/^\d+(\s*,\s*\d+)*$/.test(v) ? v.split(",").map(Number) : []));
+        const settled = new Set([...at, ...positionsOf(payload, told), ...rowsOffTheMap(payload, (container as any)[CONTAINER_SLOT_GEO])]);
+        return settled.size === payload.rows.length;
     }
 
     /** The picked mark says it is calculated. By the clicked marks' own keys; without those, by its rows. */

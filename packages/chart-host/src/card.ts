@@ -9,5 +9,5 @@
 
 export { createSelectionCards, type SelectionCards, type SelectionCardsDeps } from "./selectionCardChrome";
 // The rows behind a mark (the card's "Show rows"): what a host supplies for it, and how a host with a sheet finds a drawn row again.
-export type { RowSource, GoToRows } from "./rowsPanel";
+export { rowsBehindInForce, type RowSource, type GoToRows } from "./rowsPanel";
 export { findRowsAgain, type RowFacts, type RowPlaces } from "./markRows";

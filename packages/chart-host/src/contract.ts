@@ -393,6 +393,15 @@ export const TABLE_SCROLLER_CLASS = "lch-table-body";
 // a host that re-creates itself on the same element keeps which word the reader clicked.
 export const CONTAINER_SLOT_CLICKED_MARKS = "__lchClickedMarks";
 
+// The geometry this draw was given (options.geo), or null: parked by the HOST, so that what stands beside the chart knows which
+// places the map can show at all.
+export const CONTAINER_SLOT_GEO = "__lchGeo";
+
+// Rows the drawing holds and no mark can name, on any element of the chart: their __rowIdx__ numbers ("3,17"), as for points that
+// fall outside a map of one continent; or "paged", when they are on a table's other pages. Anything else says nothing.
+export const ROWS_UNMARKED_ATTR = "data-lch-rows-unmarked";
+export const ROWS_UNMARKED_PAGED = "paged";
+
 // VIEW-ONLY view-state keys (contract 1.11.0): how the reader is LOOKING at the chart, not a
 // setting of it. `camera` is the D3 3D chart's orbit; `llmZoom` is a Mermaid diagram's zoom and
 // scroll, written by d3.llmMermaid's zoom pad. A host with a "remember my view" switch leaves

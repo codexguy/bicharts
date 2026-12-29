@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createSelectionCards, type SelectionCards, type SelectionCardsDeps, type RowSource, type GoToRows } from "../src/card";
+import { CONTAINER_SLOT_GEO } from "../src/contract";
 
 const whole = { marksNameAll: true, grain: "row", complete: true, filteredOut: 0 } as const;
 let container: HTMLElement, cards: SelectionCards, payload: any, logs: [string, unknown][];
@@ -87,6 +88,42 @@ describe("a list that isn't whole says so", () => {
         expect(cards.rowsPossible()).toBe(false);
         mark("5"); open([0, 1]);
         expect(text("said")).toBe("All 2 rows behind this mark.");
+    });
+    it("a row with no place on the map keeps no list back; a row that has one does", () => {
+        const draw = (idx: string) => { const m = document.createElement("i"); m.setAttribute("data-row-idx", idx); container.replaceChildren(m); mount({}); return cards.rowsPossible(); };
+        const map = (names: string[], cells: unknown[][]) => {
+            payload = { columns: [{ name: "Place", dataType: "String" }, { name: "__rowIdx__", dataType: "Int64" }, ...names.map(name => ({ name, dataType: "String" }))], rows: cells.map((c, i) => ["x", i, ...c]) };
+        };
+        const geo = (...ids: string[]) => { (container as any)[CONTAINER_SLOT_GEO] = ids.length ? { type: "FeatureCollection", features: ids.map(id => ({ id, properties: {} })) } : null; };
+        map(["__geoIso__"], [["FRA"], [null], [""], ["BRA"]]);
+        expect(draw("0")).toBe(false);                       // no geometry known: Brazil may be on it
+        geo("FRA", "DEU"); expect(draw("0")).toBe(true);     // a map of Europe has no Brazil
+        geo("FRA", "BRA"); expect(draw("0")).toBe(false);
+        expect(draw("0,3")).toBe(true);
+        expect(draw("99")).toBe(false);                      // no mark names a row at all
+        map(["__geoIso__"], [["33101"], ["99999"], ["10001"]]); geo("331", "100");
+        expect(draw("0")).toBe(false);
+        expect(draw("0,2")).toBe(true);
+        map(["__geoLat__", "__geoLon__"], [["1", "2"], [null, "2"], ["1", ""], ["0", "0"]]); geo("FRA");
+        expect(draw("0")).toBe(false);
+        expect(draw("0,3")).toBe(true);
+    });
+    it("a chart can say which rows no mark names, or that the rest are on other pages; anything else it says counts as nothing", () => {
+        const draw = (said: string) => { const m = document.createElement("i"), t = document.createElement("b"); m.setAttribute("data-row-idx", "0,1,2,3"); t.setAttribute("data-lch-rows-unmarked", said); container.replaceChildren(m, t); mount({}); return cards.rowsPossible(); };
+        expect([draw("4,5"), draw("paged"), draw("4, 5")]).toEqual([true, true, true]);
+        for (const said of ["4", "", "all", "4,5,x", "4;5"]) expect(draw(said), said).toBe(false);
+    });
+    it("one line has no figure under it: the line is the figure", () => {
+        mount({}); open([1]);
+        expect(q(".lch-rows tfoot")!.textContent).toBe("");
+    });
+    it("the figure under the list is the card's own, whatever the card works out", () => {
+        mount({}, { getAggregation: () => "average" }); cards.onSelect([1, 3]);
+        const card = q(".lch-selcard")!.textContent!;
+        show()!.click();
+        const under = q(".lch-rows tfoot")!;
+        expect(under.textContent).toBe("Average of Revenue3");
+        for (const part of Array.from(under.querySelectorAll("div"))) expect(card).toContain(part.textContent!);
     });
     it("signs only what a reader could go wrong without", () => {
         for (const [facts, sign] of [[{ marksNameAll: true }, false], [whole, false], [{ ...whole, grain: "group" }, false], [{ ...whole, columnsWithheld: true }, false],
@@ -239,4 +276,20 @@ it("doesn't call rows marks when there are too many names to give", () => {
     mount({}); open([0, 1, 2, 3, 4]);
     expect(text("title")).toBe("5 rows");
     expect(text("said")).toBe("All 5 rows behind these marks.");
+});
+
+it("takes the whole frame when it would lie over the mark that was picked", () => {
+    mount({}); Object.defineProperty(container, "clientHeight", { value: 600, configurable: true });
+    const at = (el: Element, top: number) => { el.getBoundingClientRect = () => ({ top, bottom: top + 20, left: 0, right: 20, width: 20, height: 20 }) as DOMRect; };
+    const old = HTMLElement.prototype.getBoundingClientRect, h = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { value: 20, configurable: true });
+    HTMLElement.prototype.getBoundingClientRect = function () { return ({ top: this.classList.contains("lch-rows") ? 400 : 0, bottom: 600, left: 0, right: 600, width: 600, height: 200 }) as DOMRect; };
+    try {
+        const marks = Array.from(container.querySelectorAll("[data-row-idx]")), one = marks.find(m => m.getAttribute("data-row-idx")!.split(",").includes("0"))!;
+        const rows = one.getAttribute("data-row-idx")!.split(",").map(Number);
+        marks.forEach(m => at(m, 100)); open(rows);
+        expect(q(".lch-rows")!.dataset.size).toBe("docked");
+        at(one, 450); open(rows);
+        expect(q(".lch-rows")!.dataset.size).toBe("whole");
+    } finally { HTMLElement.prototype.getBoundingClientRect = old; if (h) Object.defineProperty(HTMLElement.prototype, "offsetHeight", h); }
 });

@@ -11,6 +11,7 @@ import { computeSelectionCard, type SelectionCardOptions } from "./selectionCard
 import { formatSourceDate } from "./sourceDateFormat";
 import { chartNumberCulture } from "./numberCulture";
 import { hostText } from "./hostText";
+import { REGION_JOIN_COLUMN } from "./selectionMarker";
 
 /** What the host knows about the rows it handed over. Every field may be left out: unknown is an answer, and is said as one. */
 export interface RowFacts {
@@ -77,6 +78,25 @@ export function positionsOf(payload: RenderPayload, rowIdxs: readonly number[]):
     return [...out].sort((a, b) => a - b);
 }
 
+/** The rows that have no place on this map, by their position: the host found none for them, or the geometry it drew from has no such shape.
+ *  No mark can name them, so a missing mark says nothing against the chart. Empty for a chart that is no map. */
+export function rowsOffTheMap(payload: RenderPayload, geo: any): Set<number> {
+    const columns = payload.columns as any[], rows = payload.rows as any[][], off = new Set<number>();
+    const at = (name: string) => columns.findIndex(c => c?.name === name);
+    const join = at(REGION_JOIN_COLUMN), lat = at("__geoLat__"), lon = at("__geoLon__");
+    const none = (v: unknown) => v == null || v === "";
+    const features: any[] = Array.isArray(geo?.features) ? geo.features : [];
+    const ids = join >= 0 && features.length ? new Set(features.filter(f => f?.id != null && f.properties?.kind !== "border").map(f => String(f.id))) : null;
+    rows.forEach((r, i) => {
+        if (join >= 0) {
+            // A map of ZIP areas has one shape for the first three digits.
+            const v = none(r?.[join]) ? "" : String(r[join]);
+            if (!v || (ids?.size && !ids.has(v) && !(/^\d{5}/.test(v) && ids.has(v.slice(0, 3))))) off.add(i);
+        } else if (lat >= 0 && lon >= 0 && (none(r?.[lat]) || none(r?.[lon]))) off.add(i);
+    });
+    return off;
+}
+
 /** The list for a selection, or null when it names no row. */
 export function markRows(payload: RenderPayload | null | undefined, rowIdxs: readonly number[] | null | undefined,
                          opts: SelectionCardOptions = {}): MarkRows | null {
@@ -139,8 +159,8 @@ export function rowsCases(facts: RowFacts | null | undefined, state: { rows: num
     return [f.marksNameAll === true && f.complete === true && f.grain === "row" && f.filteredOut === 0 ? "all" : "unknown"];
 }
 
-/** Whether the card's figures may stand under the list: it is proven whole, and drawn whole. */
-export const showsTotals = (list: MarkRows, cases: readonly RowsCase[]) => cases.includes("all") && list.totals.size > 0;
+/** Whether the card's figures may stand under the list: it is proven whole, drawn whole, and more than the one line that already shows them. */
+export const showsTotals = (list: MarkRows, cases: readonly RowsCase[]) => cases.includes("all") && list.rows.length > 1 && list.totals.size > 0;
 
 // ---- FINDING THE ROWS AGAIN ----------------------------------------------------------------------------------------------------
 

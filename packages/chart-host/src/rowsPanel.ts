@@ -3,6 +3,7 @@
 //
 // Styled here through element styles, not by classes a host has to know, so it looks the same in every host.
 
+import { CONTROL_CLASS } from "./contract";
 import { hostText, type StringSource } from "./hostText";
 import { chartNumberCulture, isRightToLeft } from "./numberCulture";
 import { ROWS_MAX, ROWS_STEP, rowsCases, showsTotals, type MarkRows, type RowFacts, type RowsCase } from "./markRows";
@@ -24,12 +25,20 @@ export interface RowSource {
     colors?(): { background: string; text: string } | null;
 }
 
+/** Whether the rows are offered on a chart: never for a type that isn't reviewed (`all`). Else as its author chose ("1", "0"); not chosen (""), on for a
+ *  chart made with the feature (`on`), and off for one made before it. */
+export function rowsBehindInForce(setting: string, chart: { all?: boolean; on?: boolean } | null | undefined): boolean {
+    return !!chart?.all && (setting === "1" || (setting !== "0" && !!chart.on));
+}
+
 export interface RowsPanelDeps {
     container: HTMLElement;
     source: RowSource;
     strings?: StringSource | null;
     cultureCode?: string;
     log?: (tag: string, detail?: unknown) => void;
+    /** Whether a panel whose top edge is at this page height would hide the picked marks: then it takes the whole frame. */
+    hides?: (top: number) => boolean;
 }
 
 export interface RowsPanel {
@@ -77,13 +86,16 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     const openedAt = Date.now();
 
     const el = doc.createElement("div");
-    el.className = ROWS_PANEL_CLASS;
+    // Marked as a control, so that no host takes a press here for one on the mark that lies under it.
+    el.className = `${ROWS_PANEL_CLASS} ${CONTROL_CLASS}`;
     el.setAttribute("role", "region");
-    const heading = rowsTitle(strings, name, marks, N(total), total, N(marks));
+    // In a right-to-left panel the mark's own name keeps its own direction inside the sentence.
+    const rtl = !!strings && isRightToLeft(strings.lang);
+    const heading = rowsTitle(strings, rtl && name ? `\u2068${name}\u2069` : name, marks, N(total), total, N(marks));
     el.setAttribute("aria-label", heading);
     style(el, { position: "absolute", left: "0", right: "0", bottom: "0", zIndex: "40", boxSizing: "border-box", display: "flex", flexDirection: "column",
                 background: colors.background, color: colors.text, borderTop: line, font: "12px/1.35 system-ui, 'Segoe UI', sans-serif", textAlign: "start" });
-    if (strings && isRightToLeft(strings.lang)) el.dir = "rtl";
+    if (rtl) el.dir = "rtl";
     // The chart under it must not read a press or a key here as its own: a click on the panel would clear the selection.
     for (const type of ["click", "dblclick", "mousedown", "pointerdown", "touchstart", "wheel", "contextmenu"]) el.addEventListener(type, e => e.stopPropagation());
 
@@ -141,10 +153,13 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
                                                   whiteSpace: oneLine || header ? "nowrap" : "normal" });
         if (first) style(c, { position: "sticky", insetInlineStart: "0", zIndex: header ? "3" : "1" });
         if (header) style(c, { position: "sticky", top: "0", zIndex: first ? "3" : "2" });
+        // The table's own words read in their own direction, the cut's "…" at their own end; the column still lines up with the panel.
+        const own = (e: HTMLElement) => { if (!numeric) { e.dir = "auto"; if (rtl) e.style.textAlign = "right"; } return e; };
+        if (header) own(c);
         if (oneLine || header) c.textContent = text;
         else {
             // As wide as the frame has room for (fit), then a second line before it loses anything (trim).
-            const s = style(doc.createElement("div"), { width: "max-content", overflowWrap: "break-word" });
+            const s = own(style(doc.createElement("div"), { width: "max-content", overflowWrap: "break-word" }));
             s.textContent = text;
             c.append(s);
         }
@@ -365,11 +380,11 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     const cap = Math.floor(frame * MAX_FRACTION);
     /** The first `n` lines as they are drawn, and the totals when that is all of them. */
     const heightOf = (n: number) => Array.from(tbody.rows).slice(0, n).reduce((h, r) => h + r.offsetHeight, 0) + (total <= n ? tfoot.offsetHeight || 0 : 0);
-    const whole = frame > 0 && (frame < SHORT_FRAME || (rowH > 0 && cap < fixed + rowH * Math.min(MIN_ROWS, total)));
+    if (rowH > 0) el.style.height = `${Math.min(cap, fixed + heightOf(SEEN_ROWS) + 2)}px`;
+    const whole = frame > 0 && (frame < SHORT_FRAME || (rowH > 0 && (cap < fixed + rowH * Math.min(MIN_ROWS, total) || !!deps.hides?.(el.getBoundingClientRect().top))));
     back.hidden = !whole;
     shut.hidden = whole;
-    if (whole) style(el, { top: "0", borderTop: "none" });
-    else if (rowH > 0) el.style.height = `${Math.min(cap, fixed + heightOf(SEEN_ROWS) + 2)}px`;
+    if (whole) style(el, { top: "0", height: "auto", borderTop: "none" });
     el.dataset.size = whole ? "whole" : "docked";
     cut();
     title.focus({ preventScroll: true });

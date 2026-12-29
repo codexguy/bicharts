@@ -19,7 +19,7 @@
 // (contract v1.1 candidate, replay-gated) — deliberately not invented here.
 import { type RenderOptions, ROW_IDX_ATTR, MARK_CLASS, LEGEND_MARK_CLASS, AXIS_FILTER_CLASS,
     XFILTER_REFRESH_EVENT, CONTAINER_SLOT_ANIM_STOP, CONTAINER_SLOT_XF_CLEAR,
-    CONTAINER_SLOT_INITIAL_XF_MARK, CONTAINER_SLOT_UI_STATE, CONTAINER_SLOT_CLICKED_MARKS, HOST_CONTAINER_CLASS, SELECTION_ACTIVE_CLASS,
+    CONTAINER_SLOT_INITIAL_XF_MARK, CONTAINER_SLOT_UI_STATE, CONTAINER_SLOT_CLICKED_MARKS, CONTAINER_SLOT_GEO, HOST_CONTAINER_CLASS, SELECTION_ACTIVE_CLASS,
     MARK_SELECTED_CLASS, MARKS_INERT_CLASS, CONTROL_CLASS, ACTIVE_TICK_CLASS, DIM_OPACITY_VAR, DIM_OPACITY_DEFAULT, LIFT_SELECTED_CLASS,
     chartOwnsTimeline, periodTickSuppressesFeedback,
     HOST_CONTRACT_VERSION, CONTAINER_SLOT_HOST_SELECTION, type HostSelectionFact, type ViewStateProvider } from "./contract";
@@ -1972,6 +1972,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
             // WHAT THIS HOST HOLDS OF THE SELECTION (1.21.0), unless the caller states its own: the rows of THIS data the
             // selection holds and the hidden count a page filter reported. A draw with different data reads it afresh.
             if (raw.hostSelection == null) resolved.hostSelection = factFresh ? selectionFact() : undefined;
+            try { (container as any)[CONTAINER_SLOT_GEO] = resolved.geo ?? null; } catch { /* frozen element */ }
             try {
                 try {
                     outcome = renderFn(container, { columns: data.columns, rows: data.rows }, withCountryFlags(resolved));
