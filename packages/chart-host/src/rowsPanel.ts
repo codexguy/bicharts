@@ -124,8 +124,8 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
             case "all": return marks > 1 || !name
                 ? T("rows.case.all.marks", { one: "The only row behind these marks.", other: "All {n} rows behind these marks." }, { n: N(total) }, total)
                 : T("rows.case.all", { one: "The only row behind this mark.", other: "All {n} rows behind this mark." }, { n: N(total) }, total);
-            default: return marks > 1 || !name ? T("rows.case.unknown.marks", { one: "The only row of this chart's data behind these marks.", other: "All {n} rows of this chart's data behind these marks." }, { n: N(total) }, total)
-                : T("rows.case.unknown", { one: "The only row of this chart's data behind this mark.", other: "All {n} rows of this chart's data behind this mark." }, { n: N(total) }, total);
+            default: return marks > 1 || !name ? T("rows.case.unknown.marks", { one: "The only row the chart has for these marks.", other: "All {n} rows the chart has for these marks." }, { n: N(total) }, total)
+                : T("rows.case.unknown", { one: "The only row the chart has for this mark.", other: "All {n} rows the chart has for this mark." }, { n: N(total) }, total);
         }
     };
 

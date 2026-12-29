@@ -64,6 +64,8 @@ export interface SelectionCards {
     /** Drop the transient card AND every pin - used when the chart itself goes away. */
     clear(): void;
     destroy(): void;
+    /** Whether the drawn chart has rows to list at all, switched on or not: a host shows its setting only then. */
+    rowsPossible(): boolean;
 }
 
 const CARD_CLASS = "lch-selcard";
@@ -304,11 +306,8 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         return { el, pin, close, showRows };
     }
 
-    const rowsOn = () => {
-        try {
-            return !!deps.rows?.enabled() && deps.rows.facts().marksNameAll === true && marksCover();
-        } catch { return false; }
-    };
+    const rowsPossible = () => { try { return deps.rows?.facts().marksNameAll === true && marksCover(); } catch { return false; } };
+    const rowsOn = () => { try { return !!deps.rows?.enabled() && rowsPossible(); } catch { return false; } };
 
     /** What the arithmetic is told, for the card and for the rows under it alike. */
     const cardOptions = () => ({
@@ -469,6 +468,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
     }
 
     return {
+        rowsPossible,
         onSelect(rowIdxs: number[]): void {
             if (disposed) return;
             if (!deps.getEnabled()) { clearTransient(); return; }

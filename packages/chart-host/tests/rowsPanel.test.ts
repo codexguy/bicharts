@@ -45,7 +45,9 @@ describe("the card's way to the rows", () => {
         mount(); cards.onSelect([0, 1]);
         const before = q(".lch-selcard")!.outerHTML;
         expect(show()).toBeNull();
+        expect(cards.rowsPossible()).toBe(false);
         mount({ enabled: () => false }); cards.onSelect([0, 1]);
+        expect(cards.rowsPossible()).toBe(true);
         expect(q(".lch-selcard")!.outerHTML).toBe(before);
     });
     it("lists exactly the mark's rows, with the card's figure under them", () => {
@@ -59,7 +61,7 @@ describe("the card's way to the rows", () => {
 
 describe("a list that isn't whole says so", () => {
     it.each([
-        [{ marksNameAll: true }, "The only row of this chart's data behind this mark."],
+        [{ marksNameAll: true }, "The only row the chart has for this mark."],
         [{ ...whole, complete: false }, "This chart was drawn from part of the table. Rows beyond that aren't listed here."],
         [{ ...whole, complete: false, sentRows: 30000, sourceRows: 120000 }, "This chart was drawn from 30,000 of 120,000 rows. Rows beyond that aren't listed here."],
         [{ ...whole, grain: "group" }, "Each line is a total as the report grouped it, not a single record."],
@@ -81,6 +83,7 @@ describe("a list that isn't whole says so", () => {
         container.replaceChildren(); mount({});
         mark("0,1"); mark("2,3,4"); mark("0,1,2,3,4,5", true); cards.onSelect([0, 1]);
         expect(show()).toBeNull();
+        expect(cards.rowsPossible()).toBe(false);
         mark("5"); open([0, 1]);
         expect(text("said")).toBe("All 2 rows behind this mark.");
     });
