@@ -6,8 +6,9 @@
 
 import { catalogSource, type StringSource } from "./hostText";
 import { HOST_TEXT_CATALOGS } from "./hostTextCatalog";
+import { ROWS_TEXT_CATALOGS } from "./rowsTextCatalog";
 
-export { HOST_TEXT_CATALOGS };
+export { HOST_TEXT_CATALOGS, ROWS_TEXT_CATALOGS };
 
 /**
  * chart-host's own catalog for the reader's culture ("es-MX" reads "es"), or null when the package carries none for it -
@@ -19,5 +20,5 @@ export function chartHostStrings(cultureCode: string | null | undefined): String
     const lang = tag.split(/[-_]/)[0].toLowerCase();
     if (lang === "en") return null;
     const catalog = HOST_TEXT_CATALOGS[tag.toLowerCase()] ?? HOST_TEXT_CATALOGS[lang];
-    return catalog ? catalogSource(lang, catalog) : null;
+    return catalog ? catalogSource(lang, { ...catalog, ...ROWS_TEXT_CATALOGS[lang] }) : null;
 }
