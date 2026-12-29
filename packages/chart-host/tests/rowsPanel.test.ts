@@ -389,7 +389,9 @@ it("takes the whole frame when it would lie over the mark that was picked", () =
         const rows = one.getAttribute("data-row-idx")!.split(",").map(Number);
         marks.forEach(m => at(m, 100)); open(rows);
         expect(q(".lch-rows")!.dataset.size).toBe("docked");
-        at(one, 450); open(rows);
-        expect(q(".lch-rows")!.dataset.size).toBe("whole");
+        for (const [top, size] of [[450, "whole"], [394, "whole"], [380, "docked"]] as const) {   // 6 of its 20 pixels left, then all of them
+            at(one, top); open(rows);
+            expect(q(".lch-rows")!.dataset.size).toBe(size);
+        }
     } finally { HTMLElement.prototype.getBoundingClientRect = old; if (h) Object.defineProperty(HTMLElement.prototype, "offsetHeight", h); }
 });

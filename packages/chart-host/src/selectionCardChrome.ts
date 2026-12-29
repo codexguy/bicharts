@@ -72,9 +72,9 @@ function cardStyle(doc: Document): void {
         at("-title", "font-weight: 600; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"),
         at("-btn", `flex: 0 0 auto; font: inherit; font-size: 11px; line-height: 1; min-width: 24px; min-height: 24px; padding: 2px 6px; cursor: pointer; background: transparent; color: inherit; border: ${line}; border-radius: 3px;`),
         at("-btn:disabled", "opacity: .55; cursor: default;"),
-        at("-line", "display: flex; gap: 8px; margin-top: 3px;"),
+        at("-line", "display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: 3px;"),
         at("-label", "flex: 1 1 auto; opacity: .8;"),
-        at("-value", "flex: 0 0 auto; font-variant-numeric: tabular-nums;"),
+        at("-value", "flex: 0 1 auto; margin-inline-start: auto; text-align: end; font-variant-numeric: tabular-nums;"),
         at("-more", "margin-top: 4px; opacity: .8; font-size: 11px;"),
         at("-rows", "margin-top: 4px; opacity: .8; font-size: 11px;"),
     ].join("\n");
@@ -581,10 +581,10 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         return pickedMarks(rowIdxs).map(m => m.getBoundingClientRect()).filter(b => b.width > 0 && b.height > 0);
     }
 
-    /** Whether the picked marks all start below this page height. */
+    /** Whether a list from this page height down leaves too little of every picked mark to be seen: under half of it, up to 24 pixels. */
     function under(rowIdxs: readonly number[], top: number): boolean {
-        const tops = pickedBoxes(rowIdxs).map(b => b.top);
-        return tops.length > 0 && tops.every(t => t >= top - 4);
+        const boxes = pickedBoxes(rowIdxs);
+        return boxes.length > 0 && boxes.every(b => top - b.top <= Math.max(4, Math.min(b.height / 2, 24)));
     }
 
     /** Whether the drawn marks together name every row of the chart; calculated ones don't count. */
