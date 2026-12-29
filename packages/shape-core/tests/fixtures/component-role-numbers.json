@@ -1,0 +1,895 @@
+{
+ "about": "More cases for matchComponentRoles: which number may play which role. rawNumbers: the table's rows hold their own numbers (Excel, Sheets). The server's port runs the same file.",
+ "cases": [
+  {
+   "name": "a number that was no measure takes its namesake marked as one, where rows hold their own numbers",
+   "rawNumbers": true,
+   "roles": [
+    {
+     "name": "Year",
+     "dataType": "Integer",
+     "kind": "category",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Year",
+     "dataType": "Integer",
+     "isMeasure": true
+    }
+   ],
+   "expect": {
+    "outcome": "mapped",
+    "mapping": {
+     "Year": "Year"
+    },
+    "reasons": {
+     "Year": "name"
+    }
+   }
+  },
+  {
+   "name": "a number that was no measure never takes a namesake that may be a total",
+   "roles": [
+    {
+     "name": "Year",
+     "dataType": "Integer",
+     "kind": "category",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Year",
+     "dataType": "Integer",
+     "isMeasure": true
+    },
+    {
+     "name": "Code",
+     "dataType": "Integer"
+    }
+   ],
+   "expect": {
+    "outcome": "missing",
+    "mapping": {},
+    "missing": [
+     "Year"
+    ]
+   }
+  },
+  {
+   "name": "a total named after the role blocks it: Sum of Year",
+   "roles": [
+    {
+     "name": "Year",
+     "dataType": "Integer",
+     "kind": "category",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Sum of Year",
+     "dataType": "Integer",
+     "isMeasure": true,
+     "hostAggregation": "Sum"
+    },
+    {
+     "name": "Code",
+     "dataType": "Integer"
+    }
+   ],
+   "expect": {
+    "outcome": "missing",
+    "mapping": {},
+    "missing": [
+     "Year"
+    ]
+   }
+  },
+  {
+   "name": "a total named after the role blocks it in the reader's language: Summe von Jahr",
+   "roles": [
+    {
+     "name": "Jahr",
+     "dataType": "Integer",
+     "kind": "category",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Summe von Jahr",
+     "dataType": "Integer",
+     "isMeasure": true,
+     "hostAggregation": "Sum"
+    },
+    {
+     "name": "Code",
+     "dataType": "Integer"
+    }
+   ],
+   "expect": {
+    "outcome": "missing",
+    "mapping": {},
+    "missing": [
+     "Jahr"
+    ]
+   }
+  },
+  {
+   "name": "the exact name wins beside a total of the same field",
+   "roles": [
+    {
+     "name": "Year",
+     "dataType": "Integer",
+     "kind": "category",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Sum of Year",
+     "dataType": "Integer",
+     "isMeasure": true,
+     "hostAggregation": "Sum"
+    },
+    {
+     "name": "Year",
+     "dataType": "Integer"
+    }
+   ],
+   "expect": {
+    "outcome": "mapped",
+    "mapping": {
+     "Year": "Year"
+    },
+    "reasons": {
+     "Year": "name"
+    }
+   }
+  },
+  {
+   "name": "one total blocks only the role with the longest name in it",
+   "roles": [
+    {
+     "name": "Year",
+     "dataType": "Integer",
+     "kind": "category",
+     "required": true
+    },
+    {
+     "name": "Fiscal Year",
+     "dataType": "Integer",
+     "kind": "category",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Sum of Fiscal Year",
+     "dataType": "Integer",
+     "isMeasure": true,
+     "hostAggregation": "Sum"
+    },
+    {
+     "name": "Code",
+     "dataType": "Integer"
+    }
+   ],
+   "expect": {
+    "outcome": "missing",
+    "mapping": {
+     "Year": "Code"
+    },
+    "missing": [
+     "Fiscal Year"
+    ]
+   }
+  },
+  {
+   "name": "a total that only holds the name inside another word blocks nothing",
+   "roles": [
+    {
+     "name": "Year",
+     "dataType": "Integer",
+     "kind": "category",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Sum of Yearly",
+     "dataType": "Integer",
+     "isMeasure": true,
+     "hostAggregation": "Sum"
+    },
+    {
+     "name": "Code",
+     "dataType": "Integer"
+    }
+   ],
+   "expect": {
+    "outcome": "mapped",
+    "mapping": {
+     "Year": "Code"
+    },
+    "reasons": {
+     "Year": "kind"
+    }
+   }
+  },
+  {
+   "name": "an optional role whose namesake is a total is left out",
+   "roles": [
+    {
+     "name": "Year",
+     "dataType": "Integer",
+     "kind": "category",
+     "required": false
+    },
+    {
+     "name": "Sales",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Sum of Year",
+     "dataType": "Integer",
+     "isMeasure": true,
+     "hostAggregation": "Sum"
+    },
+    {
+     "name": "Sales",
+     "dataType": "Decimal",
+     "isMeasure": true
+    },
+    {
+     "name": "Code",
+     "dataType": "Integer"
+    }
+   ],
+   "expect": {
+    "outcome": "mapped",
+    "mapping": {
+     "Sales": "Sales"
+    },
+    "reasons": {
+     "Sales": "name"
+    }
+   }
+  },
+  {
+   "name": "a blocked total is not given to another role unasked",
+   "roles": [
+    {
+     "name": "Year",
+     "dataType": "Integer",
+     "kind": "category",
+     "required": false
+    },
+    {
+     "name": "Sales",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Sum of Year",
+     "dataType": "Integer",
+     "isMeasure": true,
+     "hostAggregation": "Sum"
+    }
+   ],
+   "expect": {
+    "outcome": "choose",
+    "mapping": {
+     "Sales": "Sum of Year"
+    },
+    "reasons": {},
+    "choices": {
+     "Sales": [
+      "Sum of Year"
+     ]
+    }
+   }
+  },
+  {
+   "name": "Japanese writes the name and the function together",
+   "roles": [
+    {
+     "name": "年",
+     "dataType": "Integer",
+     "kind": "category",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "年の合計",
+     "dataType": "Integer",
+     "isMeasure": true,
+     "hostAggregation": "Sum"
+    },
+    {
+     "name": "番号",
+     "dataType": "Integer"
+    }
+   ],
+   "expect": {
+    "outcome": "missing",
+    "mapping": {},
+    "missing": [
+     "年"
+    ]
+   }
+  },
+  {
+   "name": "Chinese puts the name at the end of the total",
+   "roles": [
+    {
+     "name": "年份",
+     "dataType": "Integer",
+     "kind": "category",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "求和项年份",
+     "dataType": "Integer",
+     "isMeasure": true,
+     "hostAggregation": "Sum"
+    },
+    {
+     "name": "编号",
+     "dataType": "Integer"
+    }
+   ],
+   "expect": {
+    "outcome": "missing",
+    "mapping": {},
+    "missing": [
+     "年份"
+    ]
+   }
+  },
+  {
+   "name": "a latitude takes the only latitude under another name, measure or not",
+   "roles": [
+    {
+     "name": "Latitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    },
+    {
+     "name": "Longitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Site Latitude",
+     "dataType": "Decimal"
+    },
+    {
+     "name": "Site Longitude",
+     "dataType": "Decimal"
+    }
+   ],
+   "expect": {
+    "outcome": "mapped",
+    "mapping": {
+     "Latitude": "Site Latitude",
+     "Longitude": "Site Longitude"
+    },
+    "reasons": {
+     "Latitude": "coordinate",
+     "Longitude": "coordinate"
+    }
+   }
+  },
+  {
+   "name": "a latitude never takes a number that is none",
+   "roles": [
+    {
+     "name": "Latitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Service Hours",
+     "dataType": "Decimal",
+     "isMeasure": true
+    }
+   ],
+   "expect": {
+    "outcome": "missing",
+    "mapping": {},
+    "missing": [
+     "Latitude"
+    ]
+   }
+  },
+  {
+   "name": "one measure beside an open latitude goes to the other role",
+   "roles": [
+    {
+     "name": "Latitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    },
+    {
+     "name": "Sales",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Service Hours",
+     "dataType": "Decimal",
+     "isMeasure": true
+    },
+    {
+     "name": "Site Latitude",
+     "dataType": "Decimal"
+    }
+   ],
+   "expect": {
+    "outcome": "mapped",
+    "mapping": {
+     "Latitude": "Site Latitude",
+     "Sales": "Service Hours"
+    },
+    "reasons": {
+     "Latitude": "coordinate",
+     "Sales": "kind"
+    }
+   }
+  },
+  {
+   "name": "two latitude roles and one latitude: nothing is guessed",
+   "roles": [
+    {
+     "name": "Latitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    },
+    {
+     "name": "Home Latitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Site Latitude",
+     "dataType": "Decimal"
+    }
+   ],
+   "expect": {
+    "outcome": "missing",
+    "mapping": {
+     "Latitude": "Site Latitude"
+    },
+    "missing": [
+     "Home Latitude"
+    ]
+   }
+  },
+  {
+   "name": "two places on both sides are the reader's choice",
+   "roles": [
+    {
+     "name": "Latitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    },
+    {
+     "name": "Longitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    },
+    {
+     "name": "Home Latitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    },
+    {
+     "name": "Home Longitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Latitude",
+     "dataType": "Decimal"
+    },
+    {
+     "name": "Longitude",
+     "dataType": "Decimal"
+    },
+    {
+     "name": "Site Latitude",
+     "dataType": "Decimal"
+    },
+    {
+     "name": "Site Longitude",
+     "dataType": "Decimal"
+    },
+    {
+     "name": "Depot Latitude",
+     "dataType": "Decimal"
+    },
+    {
+     "name": "Depot Longitude",
+     "dataType": "Decimal"
+    }
+   ],
+   "expect": {
+    "outcome": "choose",
+    "mapping": {
+     "Latitude": "Latitude",
+     "Longitude": "Longitude",
+     "Home Latitude": "Site Latitude",
+     "Home Longitude": "Site Longitude"
+    },
+    "reasons": {
+     "Latitude": "name",
+     "Longitude": "name"
+    },
+    "choices": {
+     "Home Latitude": [
+      "Site Latitude",
+      "Depot Latitude"
+     ],
+     "Home Longitude": [
+      "Site Longitude",
+      "Depot Longitude"
+     ]
+    }
+   }
+  },
+  {
+   "name": "the second place takes the other pair when the first matches by name",
+   "roles": [
+    {
+     "name": "Latitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    },
+    {
+     "name": "Longitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    },
+    {
+     "name": "Rep Home Latitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    },
+    {
+     "name": "Rep Home Longitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Latitude",
+     "dataType": "Decimal"
+    },
+    {
+     "name": "Longitude",
+     "dataType": "Decimal"
+    },
+    {
+     "name": "Technician Home Latitude",
+     "dataType": "Decimal"
+    },
+    {
+     "name": "Technician Home Longitude",
+     "dataType": "Decimal"
+    }
+   ],
+   "expect": {
+    "outcome": "mapped",
+    "mapping": {
+     "Latitude": "Latitude",
+     "Longitude": "Longitude",
+     "Rep Home Latitude": "Technician Home Latitude",
+     "Rep Home Longitude": "Technician Home Longitude"
+    },
+    "reasons": {
+     "Latitude": "name",
+     "Longitude": "name",
+     "Rep Home Latitude": "coordinate",
+     "Rep Home Longitude": "coordinate"
+    }
+   }
+  },
+  {
+   "name": "a latitude and a longitude of two places are not joined unasked",
+   "roles": [
+    {
+     "name": "Latitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    },
+    {
+     "name": "Longitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Home Latitude",
+     "dataType": "Decimal"
+    },
+    {
+     "name": "Site Longitude",
+     "dataType": "Decimal"
+    }
+   ],
+   "expect": {
+    "outcome": "choose",
+    "mapping": {
+     "Latitude": "Home Latitude",
+     "Longitude": "Site Longitude"
+    },
+    "reasons": {},
+    "choices": {
+     "Latitude": [
+      "Home Latitude"
+     ],
+     "Longitude": [
+      "Site Longitude"
+     ]
+    }
+   }
+  },
+  {
+   "name": "numbered places are two places",
+   "roles": [
+    {
+     "name": "Lat 1",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    },
+    {
+     "name": "Lon 1",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Lat 2",
+     "dataType": "Decimal"
+    },
+    {
+     "name": "Lon 3",
+     "dataType": "Decimal"
+    }
+   ],
+   "expect": {
+    "outcome": "choose",
+    "mapping": {
+     "Lat 1": "Lat 2",
+     "Lon 1": "Lon 3"
+    },
+    "reasons": {},
+    "choices": {
+     "Lat 1": [
+      "Lat 2"
+     ],
+     "Lon 1": [
+      "Lon 3"
+     ]
+    }
+   }
+  },
+  {
+   "name": "a coordinate word that is an ordinary word names no coordinate",
+   "roles": [
+    {
+     "name": "Latitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Lat pulldown reps",
+     "dataType": "Decimal",
+     "isMeasure": true
+    },
+    {
+     "name": "Long term debt",
+     "dataType": "Decimal",
+     "isMeasure": true
+    }
+   ],
+   "expect": {
+    "outcome": "missing",
+    "mapping": {},
+    "missing": [
+     "Latitude"
+    ]
+   }
+  },
+  {
+   "name": "coordinates named in another language",
+   "roles": [
+    {
+     "name": "Latitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    },
+    {
+     "name": "Longitude",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Latitudine sede",
+     "dataType": "Decimal"
+    },
+    {
+     "name": "Longitudine sede",
+     "dataType": "Decimal"
+    }
+   ],
+   "expect": {
+    "outcome": "mapped",
+    "mapping": {
+     "Latitude": "Latitudine sede",
+     "Longitude": "Longitudine sede"
+    },
+    "reasons": {
+     "Latitude": "coordinate",
+     "Longitude": "coordinate"
+    }
+   }
+  },
+  {
+   "name": "a date role beside a text namesake takes the only date",
+   "roles": [
+    {
+     "name": "Month",
+     "dataType": "DateTime",
+     "kind": "temporal",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Month",
+     "dataType": "String"
+    },
+    {
+     "name": "Order date",
+     "dataType": "DateTime"
+    }
+   ],
+   "expect": {
+    "outcome": "mapped",
+    "mapping": {
+     "Month": "Order date"
+    },
+    "reasons": {
+     "Month": "kind"
+    }
+   }
+  },
+  {
+   "name": "a number role never takes a date with its name",
+   "roles": [
+    {
+     "name": "Year",
+     "dataType": "Integer",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Year",
+     "dataType": "Integer",
+     "isTemporal": true
+    }
+   ],
+   "expect": {
+    "outcome": "missing",
+    "mapping": {},
+    "missing": [
+     "Year"
+    ]
+   }
+  },
+  {
+   "name": "a measure role never takes text with its name",
+   "roles": [
+    {
+     "name": "Hours",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Hours",
+     "dataType": "String"
+    }
+   ],
+   "expect": {
+    "outcome": "missing",
+    "mapping": {},
+    "missing": [
+     "Hours"
+    ]
+   }
+  },
+  {
+   "name": "another name and another mark is no match",
+   "roles": [
+    {
+     "name": "Hours",
+     "dataType": "Decimal",
+     "kind": "measure",
+     "required": true
+    }
+   ],
+   "fields": [
+    {
+     "name": "Quarter",
+     "dataType": "Integer"
+    }
+   ],
+   "expect": {
+    "outcome": "missing",
+    "mapping": {},
+    "missing": [
+     "Hours"
+    ]
+   }
+  }
+ ]
+}

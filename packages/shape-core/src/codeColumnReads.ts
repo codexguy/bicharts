@@ -81,7 +81,7 @@ export function codeReadsColumn(code: string | null | undefined, name: string): 
 }
 
 /** The helpers `own` reaches, directly or through one another; null when it calls one the code doesn't carry. */
-function helpersReached(own: string, helpers: ReadonlyMap<string, string>): Set<string> | null {
+export function helpersReached(own: string, helpers: ReadonlyMap<string, string>): Set<string> | null {
     const reached = new Set<string>();
     const todo = [own];
     while (todo.length) {

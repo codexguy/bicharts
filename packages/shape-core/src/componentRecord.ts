@@ -17,6 +17,9 @@
 // this. This module only decides which field plays which role.
 
 import { codeReadsColumn, codeReadsColumnsByRoleOrPosition } from "./codeColumnReads";
+import { kindOf, normName, refusedNamesakes, roleRuleContext, rowOf } from "./componentRoleRules";
+
+export { kindOf };
 
 /** The record's own format version. A reader refuses a record whose version it does not know. */
 export const COMPONENT_RECORD_VERSION = 1;
@@ -47,6 +50,16 @@ export interface FieldInfo {
     isTemporal?: boolean;
     valueNature?: string;
     distinctCount?: number;
+    /** How the host worked the value out over several records ("Sum", "Average"...). Absent: it didn't, or it can't say. */
+    hostAggregation?: string;
+    /** The most decimals any value has; 0 for whole numbers. Absent when the host doesn't measure it. */
+    numericPrecision?: number;
+}
+
+/** What the matcher is told about the table as a whole. */
+export interface MatchOptions {
+    /** Each row holds its own number, never a total over records (Excel, Sheets). */
+    rawNumbers?: boolean;
 }
 
 /** A saved component. Everything a host needs to draw it again, and nothing about the data it was saved on. */
@@ -73,13 +86,6 @@ export interface ComponentRecord {
     savedAt: string;
 }
 
-/** The kind a field plays. Temporal first: a year stored as a number is a date axis, not a measure. */
-export function kindOf(f: FieldInfo): RoleKind {
-    if (f.isTemporal || f.dataType === "DateTime") return "temporal";
-    if (f.isMeasure) return "measure";
-    return "category";
-}
-
 /**
  * The roles a chart's code needs, from the columns it was generated for. A column is required when the code reads it by
  * name; when the code reads columns by role or position, or names none of them, every column is required (the same
@@ -103,24 +109,13 @@ export function captureComponentRoles(code: string, columns: readonly FieldInfo[
     return { roles, readsByPosition: byPosition };
 }
 
-/** How a role found its field: the same name, or the only field of its kind (or the only one of its nature too). */
-export type MatchReason = "name" | "kind" | "nature";
+/** How a role found its field: the same name, a latitude for a latitude, or the only field of its kind (or of its nature too). */
+export type MatchReason = "name" | "coordinate" | "kind" | "nature";
 
 export type RebindOutcome =
     | { outcome: "mapped"; mapping: Record<string, string>; reasons: Record<string, MatchReason> }
     | { outcome: "choose"; mapping: Record<string, string>; reasons: Record<string, MatchReason>; choices: Record<string, string[]> }
     | { outcome: "missing"; mapping: Record<string, string>; missing: ComponentRole[] };
-
-const norm = (s: string): string => s.trim().toLowerCase();
-const numeric = (t?: string): boolean => t === "Integer" || t === "Decimal";
-
-/** Can a field of this kind and type play this role? A number for a number, a date for a date, anything for a category. */
-function fits(role: ComponentRole, f: FieldInfo): boolean {
-    const k = kindOf(f);
-    if (role.kind !== k) return false;
-    if (role.kind === "measure") return numeric(f.dataType ?? "Decimal") || f.isMeasure === true;
-    return true;
-}
 
 /** Closest first: the same nature, then the nearest distinct count (on a log scale), then the table's own order. */
 function rank(role: ComponentRole, cands: FieldInfo[], order: Map<string, number>): FieldInfo[] {
@@ -137,26 +132,58 @@ function rank(role: ComponentRole, cands: FieldInfo[], order: Map<string, number
 }
 
 /**
- * Which field of the new table plays each role. Each field plays at most one role. The same name wins first (when its
- * kind fits); then each remaining role, fewest candidates first, takes the only field of its kind - or the only one of its
- * nature among several. A required role left with several candidates makes the outcome "choose"; one with none makes it
- * "missing". An optional role with no clear field is simply left out.
+ * Which field of the new table plays each role. Each field plays at most one role; which field may play which role is
+ * componentRoleRules.ts. The same name wins first; then a latitude or longitude, when only one field can be it; then each
+ * remaining role, fewest candidates first, takes the only field of its kind - or the only one of its nature among several. A
+ * required role left with several candidates makes the outcome "choose"; one with none makes it "missing". An optional role with
+ * no clear field is simply left out. A role whose namesake is there only as a total takes nothing in its place.
  */
-export function matchComponentRoles(roles: readonly ComponentRole[], fields: readonly FieldInfo[]): RebindOutcome {
+export function matchComponentRoles(roles: readonly ComponentRole[], fields: readonly FieldInfo[], opts: MatchOptions = {}): RebindOutcome {
     const order = new Map(fields.map((f, i) => [f.name, i] as [string, number]));
+    const cx = roleRuleContext(roles, fields, opts.rawNumbers === true);
     const used = new Set<string>();
     const mapping: Record<string, string> = {};
     const reasons: Record<string, MatchReason> = {};
+    const settle = (role: ComponentRole, field: string, why: MatchReason) => { mapping[role.name] = field; reasons[role.name] = why; used.add(field); };
 
     for (const role of roles) {
-        const same = fields.find(f => !used.has(f.name) && norm(f.name) === norm(role.name) && fits(role, f));
-        if (same) { mapping[role.name] = same.name; reasons[role.name] = "name"; used.add(same.name); }
+        const named = fields.filter(f => !used.has(f.name) && normName(f.name) === normName(role.name));
+        const same = named.find(f => rowOf(role, f, cx) === 1) ?? named.find(f => rowOf(role, f, cx) > 0);
+        if (same) settle(role, same.name, "name");
     }
 
     const open = () => roles.filter(r => !(r.name in mapping));
-    const candidates = (r: ComponentRole) => fields.filter(f => !used.has(f.name) && fits(r, f));
+    const candidates = (r: ComponentRole) => fields.filter(f => !used.has(f.name) && rowOf(r, f, cx) > 0);
     const ambiguous: Record<string, string[]> = {};
     const missing: ComponentRole[] = [];
+
+    const refused = refusedNamesakes(roles, fields, new Set(Object.keys(mapping)), used, cx);
+    const totals = new Set(refused.values());
+    for (const role of roles) if (refused.has(role.name)) { if (role.required) missing.push(role); else ambiguous[role.name] = []; }
+    // A refused total goes to another role only by the reader's own choice, so it stands last in one.
+    const several = (role: ComponentRole, cands: FieldInfo[]) => {
+        const list = role.required ? rank(role, cands, order).map(f => f.name) : [];
+        ambiguous[role.name] = [...list.filter(n => !totals.has(n)), ...list.filter(n => totals.has(n))];
+    };
+
+    // Coordinates: clear when one role and one field are left for that axis, and the two halves of a place stay one place.
+    const axisRoles = open().filter(r => cx.roleAxes.has(r.name) && !refused.has(r.name) && candidates(r).length > 0);
+    const only = new Map<string, string>();
+    for (const role of axisRoles) {
+        const cands = candidates(role);
+        const rivals = axisRoles.filter(r => cx.roleAxes.get(r.name)!.axis === cx.roleAxes.get(role.name)!.axis);
+        if (cands.length === 1 && rivals.length === 1 && !totals.has(cands[0].name)) only.set(role.name, cands[0].name);
+    }
+    const onePlace = (role: ComponentRole): boolean => {
+        const mine = cx.roleAxes.get(role.name)!;
+        const half = roles.find(r => { const a = cx.roleAxes.get(r.name); return !!a && a.axis !== mine.axis && a.place === mine.place; });
+        if (!half) return true;
+        const other = cx.fieldAxes.get(mapping[half.name] ?? only.get(half.name) ?? "");
+        return !!other && other.place === cx.fieldAxes.get(only.get(role.name)!)!.place;
+    };
+    const clear = axisRoles.filter(r => only.has(r.name) && onePlace(r));
+    for (const role of axisRoles) if (!clear.includes(role)) several(role, candidates(role));
+    for (const role of clear) settle(role, only.get(role.name)!, "coordinate");
 
     // Settle the clearest roles first, so a role with one candidate isn't robbed by one with several.
     for (let guard = roles.length; guard > 0 && open().length; guard--) {
@@ -166,11 +193,11 @@ export function matchComponentRoles(roles: readonly ComponentRole[], fields: rea
         const role = pending[0];
         const cands = candidates(role);
         if (!cands.length) { if (role.required) missing.push(role); else ambiguous[role.name] = []; continue; }
-        if (cands.length === 1) { mapping[role.name] = cands[0].name; reasons[role.name] = "kind"; used.add(cands[0].name); continue; }
+        if (cands.length === 1 && !totals.has(cands[0].name)) { settle(role, cands[0].name, "kind"); continue; }
         const ofNature = role.valueNature ? cands.filter(f => f.valueNature === role.valueNature) : [];
-        if (ofNature.length === 1) { mapping[role.name] = ofNature[0].name; reasons[role.name] = "nature"; used.add(ofNature[0].name); continue; }
+        if (ofNature.length === 1 && !totals.has(ofNature[0].name)) { settle(role, ofNature[0].name, "nature"); continue; }
         // Several could play it: an optional role is left out; a required one becomes a choice, best guess first.
-        ambiguous[role.name] = role.required ? rank(role, cands, order).map(f => f.name) : [];
+        several(role, cands);
     }
 
     if (missing.length) return { outcome: "missing", mapping, missing };

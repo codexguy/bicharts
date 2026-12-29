@@ -526,7 +526,7 @@
    }
   },
   {
-   "name": "a same-named field of another kind is not taken by name",
+   "name": "a number takes its namesake though only one of them is marked a measure",
    "roles": [
     {
      "name": "Year",
@@ -549,10 +549,10 @@
    "expect": {
     "outcome": "mapped",
     "mapping": {
-     "Year": "Total"
+     "Year": "Year"
     },
     "reasons": {
-     "Year": "kind"
+     "Year": "name"
     }
    }
   },

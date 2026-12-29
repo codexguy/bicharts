@@ -288,7 +288,10 @@ export { stripJsComments } from "./codeComments";
 // A COMPONENT YOU KEEP: the saved record every host and store share, the roles its code needs, and the re-bind
 // onto another table (a rename, never a rewrite). See componentRecord.ts.
 export { COMPONENT_RECORD_VERSION, kindOf as componentRoleKind, captureComponentRoles, matchComponentRoles, rebindComponentRows, readComponentRecord } from "./componentRecord";
-export type { ComponentRecord, ComponentRole, FieldInfo, RoleKind, MatchReason, RebindOutcome } from "./componentRecord";
+export type { ComponentRecord, ComponentRole, FieldInfo, RoleKind, MatchReason, MatchOptions, RebindOutcome } from "./componentRecord";
+// May the saved code draw this table unchanged? The server decides; a host previews. See componentExact.ts.
+export { componentExactDifference, codeReadsByNameOnly } from "./componentExact";
+export type { ExactSaved, ExactOptions } from "./componentExact";
 // A kept component drawn on made-up rows built from its roles only. See componentSampleRows.ts.
 export { componentSampleRows, componentPictureSeed, SAMPLE_LAST_MONTH } from "./componentSampleRows";
 export type { SampleRows } from "./componentSampleRows";
