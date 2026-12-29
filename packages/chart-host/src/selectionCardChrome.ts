@@ -26,8 +26,8 @@ import { hostText, type StringSource } from "./hostText";
 import { selectedMarkTip, type MarkTip } from "./markTip";
 import type { SourceFormats } from "./sourceDateFormat";
 import { markRows } from "./markRows";
-import { CONTAINER_SLOT_CLICKED_MARKS } from "./contract";
-import { sameRowSet, type ClickedMarks } from "./selection";
+import { CALCULATED_MARK_ATTR, CONTAINER_SLOT_CLICKED_MARKS } from "./contract";
+import { markKeyOf, rowIdxsFromMark, sameRowSet, type ClickedMarks } from "./selection";
 import { openRowsPanel, rowsCount, rowsTitle, type RowSource, type RowsPanel } from "./rowsPanel";
 
 export interface SelectionCardsDeps {
@@ -195,7 +195,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
     /** Build the DOM. Text is set through textContent, never innerHTML: every string here comes
      *  from the reader's own data, and a column called `<img onerror=...>` is a value someone
      *  can type. */
-    function build(model: SelectionCardModel, compact: boolean, own?: OwnWords): BuiltCard {
+    function build(model: SelectionCardModel, compact: boolean, own?: OwnWords, calculated = false): BuiltCard {
         const el = document.createElement("div");
         el.className = CARD_CLASS;
 
@@ -283,7 +283,13 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         rows.className = `${CARD_CLASS}-rows`;
         rows.textContent = model.rowsText;
         let showRows: HTMLButtonElement | null = null;
-        if (rowsOn()) {
+        if (rowsOn() && calculated) {
+            const c = document.createElement("div");
+            c.textContent = hostText(deps.strings, "rows.case.calculated", "Calculated from the data; it has no rows of its own.");
+            c.style.maxWidth = SENTENCE_WIDTH;
+            rows.textContent = "";
+            rows.append(c);
+        } else if (rowsOn()) {
             showRows = document.createElement("button");
             showRows.type = "button";
             showRows.className = `${CARD_CLASS}-btn ${CARD_CLASS}-show-rows`;
@@ -315,7 +321,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
     function openRows(rowIdxs: readonly number[], name: string, marks: number, from: HTMLElement, opener: HTMLElement): void {
         panel?.close();
         try {
-            const list = markRows(deps.getPayload(), rowIdxs, cardOptions(), deps.rows!.facts());
+            const list = markRows(deps.getPayload(), rowIdxs, cardOptions());
             if (!list) return;
             const open = openRowsPanel({ container, source: deps.rows!, strings: deps.strings, cultureCode: deps.cultureCode, log }, list, name, marks, () => {
                 panel = null;
@@ -365,7 +371,8 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
 
         // Measure at full content, THEN decide whether it fits. Deciding first and measuring
         // after is how everything always fits and the question can never be answered.
-        let built = build(model, false, own);
+        const calculated = isCalculated(rowIdxs);
+        let built = build(model, false, own, calculated);
         let el: HTMLElement = built.el;
         el.style.visibility = "hidden";
         container.append(el);
@@ -381,7 +388,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             // A mark with words of its own gives up the row count first, then the plain columns, then the list of what it holds. Its
             // name, its amount and its caution stay: a caution about a total the card doesn't show is half an answer.
             const short = { ...model, rowsText: "" }, bare = { ...short, dimensionLines: [] };
-            const tries = own ? [() => build(short, false, own), () => build(bare, false, own), () => build(bare, false, { ...own, lines: [] })] : [() => build(model, true)];
+            const tries = own ? [() => build(short, false, own, calculated), () => build(bare, false, own, calculated), () => build(bare, false, { ...own, lines: [] }, calculated)] : [() => build(model, true, undefined, calculated)];
             for (const t of tries) {
                 el.remove();
                 built = t();
@@ -439,6 +446,16 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         return c && sameRowSet(c.selection, rowIdxs) ? Math.max(1, c.keys.length) : 1;
     }
 
+    /** The picked mark says it is calculated. By the clicked marks' own keys; without those, by its rows. */
+    function isCalculated(rowIdxs: readonly number[]): boolean {
+        const marks = Array.from(container.querySelectorAll(`[${CALCULATED_MARK_ATTR}="1"]`));
+        if (!marks.length) return false;
+        const c = (container as any)[CONTAINER_SLOT_CLICKED_MARKS] as ClickedMarks | null | undefined;
+        const clicked = c && c.keys.length && sameRowSet(c.selection, rowIdxs) ? new Set(c.keys) : null;
+        // Equal keys (a line and a bar over the same rows, no key of their own) can't be told apart: then no list is the honest answer.
+        return marks.some(m => (clicked ? clicked.has(markKeyOf(m)) : sameRowSet(rowIdxsFromMark(m), rowIdxs)));
+    }
+
     return {
         onSelect(rowIdxs: number[]): void {
             if (disposed) return;
@@ -473,7 +490,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
             if (model.suppressedColumns.length) {
                 log("selcard-not-aggregatable", { columns: model.suppressedColumns.join(", ") });
             }
-            if (deps.chip) { if (rowsOn()) showChip(model, rowIdxs.slice()); else clearTransient(); return; }
+            if (deps.chip) { if (rowsOn() && !isCalculated(rowIdxs)) showChip(model, rowIdxs.slice()); else clearTransient(); return; }
             show(model, rowIdxs.slice(), own);
         },
         clear: clearAll,

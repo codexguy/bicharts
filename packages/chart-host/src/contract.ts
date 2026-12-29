@@ -293,6 +293,9 @@ export const NOTE_STYLE_ATTR = "data-bic-note-style";
 export const SELECTION_RULE_ATTR = "data-lch-sel-rule";
 export const SELECTION_RULE_CLICKED_MARKS = "clicked-marks";
 export const MARK_KEY_ATTR = "data-mark-key";
+/** "1" on a mark that is CALCULATED (a fitted curve, a forecast, a simulated value): it has no rows of its own, whatever its
+ *  data-row-idx says, which may stay for selecting. A host that lists the rows behind a mark says so instead of listing. */
+export const CALCULATED_MARK_ATTR = "data-lch-calculated";
 
 // A DECLARATION, not a mark: present on any element the chart drew, it says this chart draws no
 // per-row data marks by design, so zero marks against a full table is its normal picture rather than

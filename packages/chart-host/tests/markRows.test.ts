@@ -27,24 +27,21 @@ describe("the list of a mark's rows", () => {
         expect(cells(payload(), [0, 2, 3])).toEqual([
             ["2024", "1,234,567.5", "0.1", "Denver"], ["2025", "0.3", "0.2", "Denver"], ["2025", "400", "(blank)", "(blank)"]]);
     });
-    it("gives the card's own figures as totals, and over groups only the sums", () => {
-        const opts = { aggregation: "average" };
+    it("gives the card's own figures as totals", () => {
         expect(markRows(payload(), [1, 3], { aggregation: "sum" })!.totals.get("Revenue")).toEqual({ label: "Sum of Revenue", text: "600" });
-        expect(markRows(payload(), [1, 3], opts)!.totals.has("Revenue")).toBe(true);
-        expect(markRows(payload(), [1, 3], opts, { grain: "group" })!.totals.size).toBe(0);
     });
-    it("shows no totals while a row is missing from the drawing", () => {
+    it("shows totals only under a list that is proven whole", () => {
         const m = markRows(payload(), [0, 1])!;
-        expect(showsTotals(m, 1)).toBe(false);
-        expect(showsTotals(m, 2)).toBe(true);
+        expect(showsTotals(m, ["all"])).toBe(true);
+        for (const c of ["window", "unknown", "grouped", "filtered", "partial", "columns", "changed"] as const) expect(showsTotals(m, [c])).toBe(false);
     });
 });
 
 describe("what is said about the list", () => {
-    const whole = { grain: "row", complete: true, filteredOut: 0 } as const, state = { rows: 6, drawn: 6 };
+    const whole = { marksNameAll: true, grain: "row", complete: true, filteredOut: 0 } as const, state = { rows: 6, drawn: 6 };
     it("says all only when the host proved every part of it", () => {
         expect(rowsCases(whole, state)).toEqual(["all"]);
-        for (const facts of [undefined, null, {}, { grain: "row" }, { ...whole, grain: undefined }, { ...whole, complete: undefined },
+        for (const facts of [undefined, null, {}, { grain: "row" }, { ...whole, marksNameAll: undefined }, { ...whole, grain: undefined }, { ...whole, complete: undefined },
                              { ...whole, filteredOut: undefined }] as any[])
             expect(rowsCases(facts, state)).toEqual(["unknown"]);
     });

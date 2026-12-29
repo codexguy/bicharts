@@ -23,6 +23,8 @@ export interface RowFacts {
     sourceRows?: number;
     /** Rows the reader's own filter or hidden rows kept out; 0 when the host knows of none. */
     filteredOut?: number;
+    /** True when the chart's type is declared to name every row its marks are drawn from. Without it a mark may name fewer. */
+    marksNameAll?: boolean;
     /** True when columns were kept back from the chart. */
     columnsWithheld?: boolean;
 }
@@ -49,7 +51,7 @@ export interface MarkRows {
     /** Payload positions, each once, in the source's order. */
     rows: number[];
     columns: RowsColumn[];
-    /** The card's figures by column name. Left out of the drawing unless every row is drawn. */
+    /** The card's figures by column name. Drawn only under a list that is proven whole (showsTotals). */
     totals: Map<string, RowsTotal>;
     /** What one cell reads, whole. */
     text(row: number, column: RowsColumn): string;
@@ -76,7 +78,7 @@ function positionsOf(payload: RenderPayload, rowIdxs: readonly number[]): number
 
 /** The list for a selection, or null when it names no row. */
 export function markRows(payload: RenderPayload | null | undefined, rowIdxs: readonly number[] | null | undefined,
-                         opts: SelectionCardOptions = {}, facts: RowFacts = {}): MarkRows | null {
+                         opts: SelectionCardOptions = {}): MarkRows | null {
     const all: any[] = (payload?.columns as any[]) ?? [], data: any[][] = (payload?.rows as any[][]) ?? [];
     if (!payload || !all.length || !data.length) return null;
     const rows = positionsOf(payload, rowIdxs ?? []);
@@ -95,8 +97,6 @@ export function markRows(payload: RenderPayload | null | undefined, rowIdxs: rea
     const totals = new Map<string, RowsTotal>();
     const card = computeSelectionCard(payload, rowIdxs as number[], { ...opts, maxMeasures: all.length });
     for (const l of card?.lines ?? []) {
-        // An average of groups isn't the mark's average, and neither is a count of them its count: over groups only a sum stands.
-        if (facts.grain === "group" && l.aggregation !== "sum") continue;
         if (l.value != null) totals.set(l.column, { label: l.label, text: l.valueText });
     }
 
@@ -135,11 +135,11 @@ export function rowsCases(facts: RowFacts | null | undefined, state: { rows: num
     if (state.drawn < state.rows) out.push("window");
     if (out.length) return out;
     // Proof, field by field: what the host didn't say it doesn't know.
-    return [f.complete === true && f.grain === "row" && f.filteredOut === 0 ? "all" : "unknown"];
+    return [f.marksNameAll === true && f.complete === true && f.grain === "row" && f.filteredOut === 0 ? "all" : "unknown"];
 }
 
-/** Whether the card's figures may stand under the list: every row is drawn. */
-export const showsTotals = (list: MarkRows, drawn: number) => drawn >= list.rows.length && list.totals.size > 0;
+/** Whether the card's figures may stand under the list: it is proven whole, and drawn whole. */
+export const showsTotals = (list: MarkRows, cases: readonly RowsCase[]) => cases.includes("all") && list.totals.size > 0;
 
 // ---- FINDING THE ROWS AGAIN ----------------------------------------------------------------------------------------------------
 

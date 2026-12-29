@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createSelectionCards, type SelectionCards, type SelectionCardsDeps, type RowSource, type GoToRows } from "../src/card";
 
-const whole = { grain: "row", complete: true, filteredOut: 0 } as const;
+const whole = { marksNameAll: true, grain: "row", complete: true, filteredOut: 0 } as const;
 let container: HTMLElement, cards: SelectionCards, payload: any, logs: [string, unknown][];
 
 function table(n: number) {
@@ -145,6 +145,29 @@ describe("closing", () => {
         open([0]); heard.mockClear();
         q(".lch-rows-status")!.click();
         expect(heard).not.toHaveBeenCalled();
+    });
+});
+
+describe("a calculated mark", () => {
+    const mark = (attrs: Record<string, string>) => { const m = document.createElement("i"); for (const k in attrs) m.setAttribute(k, attrs[k]); container.append(m); };
+    it("says so and offers no list, though it carries rows", () => {
+        mark({ "data-row-idx": "0,1,2", "data-lch-calculated": "1" }); mount({}); cards.onSelect([0, 1, 2]);
+        expect(show()).toBeNull();
+        expect(q(".lch-selcard-rows")!.textContent).toBe("Calculated from the data; it has no rows of its own.");
+        mount({}, { chip: true }); cards.onSelect([0, 1, 2]);
+        expect(q(".lch-selcard")).toBeNull();
+    });
+    it("leaves the marks beside it alone, also one over the same rows that was clicked by its own key", () => {
+        mark({ "data-row-idx": "0,1,2", "data-lch-calculated": "1" }); mount({});
+        cards.onSelect([0]);
+        expect(show()).not.toBeNull();
+        (container as any).__lchClickedMarks = { keys: ["bar-1"], selection: [0, 1, 2] };
+        cards.onSelect([0, 1, 2]);
+        expect(show()).not.toBeNull();
+    });
+    it("changes nothing while the rows are off", () => {
+        mark({ "data-row-idx": "0", "data-lch-calculated": "1" }); mount(); cards.onSelect([0]);
+        expect(q(".lch-selcard-rows")!.textContent).toBe("1 of 6 rows");
     });
 });
 

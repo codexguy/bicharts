@@ -217,7 +217,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         if (all) { all.disabled = changed; all.style.opacity = changed ? "0.5" : ""; all.hidden = tooMany; }
         for (const tr of Array.from(tbody.rows)) if (sheet) tr.style.cursor = changed ? "default" : "pointer";
         tfoot.replaceChildren();
-        if (showsTotals(list, drawn)) {
+        if (showsTotals(list, cases)) {
             const tr = doc.createElement("tr");
             if (placed) tr.append(cell("td", "", false, true));
             list.columns.forEach((c, i) => {
