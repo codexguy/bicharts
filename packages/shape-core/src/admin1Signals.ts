@@ -166,6 +166,8 @@ export function buildProvinceIsoColumn(
     const groups: Record<string, ProvinceGroup> = {};
     const byName = opts.provinceKind === "admin1-name";
     const unsure = unsureProvinceNames(byName ? rows.map(r => (r.province === null || r.province === undefined ? "" : String(r.province))) : []);
+    const several = new Map<string, boolean>();   // by name: does it fit several provinces?
+    const fitsSeveral = (pv: string) => several.get(pv) ?? (several.set(pv, provinceIdsForName(pv).size > 1), several.get(pv)!);
     // The country the other names share settles a name that fits several. Asked for only once there is one.
     let oneCountry: string | null | undefined;
     const sharedCountry = () => oneCountry !== undefined ? oneCountry : (oneCountry = countryOfProvinceNames(rows
@@ -179,7 +181,7 @@ export function buildProvinceIsoColumn(
         let country = r.country === null || r.country === undefined || String(r.country).trim() === "" ? null : String(r.country).trim();
         const pv = r.province === null || r.province === undefined ? "" : String(r.province).trim();
         if (pv) {
-            if (byName && country === null && provinceIdsForName(pv).size > 1) country = sharedCountry();
+            if (byName && country === null && fitsSeveral(pv)) country = sharedCountry();
             const pid = unsure(pv, country) ? null : provinceIdForValue(pv, opts.provinceKind, country);
             if (pid && onMap(pid)) {
                 iso[i] = pid; source[i] = "province"; matchedRows++;

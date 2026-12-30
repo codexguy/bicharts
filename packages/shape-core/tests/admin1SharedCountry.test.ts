@@ -57,6 +57,12 @@ describe("a province name that fits several countries", () => {
         expect(place(["Bahia", "Ceará", "Paraná", "Amazonas", "Santa Catarina", "Federal District"]).unmatched, "no more clear names than open ones").toHaveLength(3);
     });
 
+    it("stays unmatched where the map doesn't know as many names as it is sure of", () => {
+        const known = ["Bahia", "Ceará", "Paraná", "Pernambuco", "Amazonas"];
+        expect(place([...known, "North", "South", "Inland"]).iso[4]).toBe(id("BR", "amazonas"));
+        expect(place([...known, "North", "South", "Inland", "Coast"]).iso[4]).toBeNull();
+    });
+
     it("leaves a row's own country the last word", () => {
         const rows = [...BRAZIL.map(province => ({ province, country: null as string | null })), { province: "Amazonas", country: "Brazil" }];
         expect(buildProvinceIsoColumn(rows, { provinceKind: "admin1-name" }).matchedRows).toBe(8);

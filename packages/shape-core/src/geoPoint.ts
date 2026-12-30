@@ -971,10 +971,13 @@ export function buildGeoPointColumns(
     const unsure = unsureProvinceNames(rows.map(r => text(r.state)));
     // A row that says no more than a province name several countries have goes to the country the other names share.
     let oneCountry: string | null | undefined;
+    const ambiguous = new Map<string, boolean>();
     const settled = (r: typeof rows[number]) => {
         const blank = (v: any) => text(v).trim() === "";
         if (blank(r.state) || !blank(r.country) || !blank(r.city) || !blank(r.zip) || !blank(r.lat) || !blank(r.lon)) return null;
-        if (resolveProvinceValue(text(r.state), { region: region ?? null }).status !== "ambiguous") return null;
+        const state = text(r.state);
+        if (!ambiguous.has(state)) ambiguous.set(state, resolveProvinceValue(state, { region: region ?? null }).status === "ambiguous");
+        if (!ambiguous.get(state)) return null;
         if (oneCountry === undefined) oneCountry = countryOfProvinceNames(rows.filter(x => !blank(x.state)).map(x => ({ name: text(x.state).trim(), country: text(x.country).trim() || null })));
         return oneCountry;
     };

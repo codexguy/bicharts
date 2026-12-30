@@ -269,24 +269,29 @@ const CLEAR_NAMES_MIN = 3;
 /**
  * The country the province names of ONE COLUMN share, for the names in it that fit several (Amazonas lies in Brazil, Colombia, Peru and
  * Venezuela), or null. Every name that means one province has to be in it, at least three do, and they outnumber the open ones. An open name
- * that isn't in that country says the column holds another one too, so nothing is settled then.
+ * that isn't in that country says the column holds another one too, so nothing is settled then. Nor is it where the map doesn't know as many
+ * names as it is sure of.
  */
 export function countryOfProvinceNames(names: Iterable<{ name: string; country?: string | null }>): string | null {
     if (!state.lookup) return null;
-    const all = [...names], unsure = unsureProvinceNames(all.map(n => n.name));
+    // Each different one once: a table names the same province on many rows.
+    const seen = new Map<string, { name: string; country?: string | null }>();
+    for (const n of names) seen.set(n.name + "\u0001" + (n.country ?? ""), n);
+    const all = [...seen.values()], unsure = unsureProvinceNames(all.map(n => n.name)), unknown = new Set<string>();
     const clear = new Set<string>(), open = new Map<string, Set<string>>();
     let cc: string | null = null;
     for (const { name, country } of all) {
         if (unsure(name, country)) continue;
         const pids = provinceIdsForName(name, country), key = normalizePlaceName(name);
         if (pids.size > 1) open.set(key, pids);
+        if (pids.size === 0) unknown.add(key);
         if (pids.size !== 1) continue;
         const own = [...pids][0].split("-")[0];
         if (cc !== null && cc !== own) return null;
         cc = own;
         clear.add(key);
     }
-    if (cc === null || clear.size < CLEAR_NAMES_MIN || clear.size <= open.size) return null;
+    if (cc === null || clear.size < CLEAR_NAMES_MIN || clear.size <= open.size || clear.size <= unknown.size) return null;
     for (const pids of open.values()) if (![...pids].some(p => p.split("-")[0] === cc)) return null;
     return cc;
 }
