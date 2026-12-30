@@ -135,6 +135,29 @@ describe("the panel's own look", () => {
     it("gives up its tint before the text gets hard to read", () => {
         expect(paint("#ffffff", "#767676").paper).toBe("rgb(255, 255, 255)");
     });
+    // What the eye gets, by WCAG's own arithmetic: the panel's is not asked.
+    const rgb = (s: string) => s.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+    const light = (c: number[]) => { const [r, g, b] = c.map(v => v / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const ratio = (a: number[], b: number[]) => { const [x, y] = [light(a), light(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+    const drawn = (background: string, text: string, highContrast = false) => {
+        open(12, { colors: () => ({ background, text, highContrast }) });
+        const bar = ((q(".lch-rows-scroll")!.style as any).scrollbarColor ?? "").match(/rgb\([^)]*\)/g) ?? [], faint = q(".lch-rows-search-hint")!.style.opacity;
+        const paper = rgb(q(".lch-rows")!.style.background || "rgb(0,0,0)"), ink = [1, 3, 5].map(i => parseInt(text.slice(i, i + 2), 16));
+        return { bar, faint, paper, hint: paper.map((v, i) => v + (ink[i] - v) * Number(faint || 1)) };
+    };
+    it.each([["#ffffff", "#1f2937"], ["#252423", "#f3f2f1"], ["#1b1a19", "#c8c6c4"], ["#ffffff", "#666666"]])("on %s with %s the hint is weaker than a word and the scrollbar is the panel's own", (background, text) => {
+        const d = drawn(background, text);
+        expect(ratio(d.hint, d.paper)).toBeGreaterThanOrEqual(4.45);
+        expect(Number(d.faint || 1)).toBeLessThanOrEqual(text === "#666666" ? 1 : 0.8);
+        const [thumb, track] = d.bar.map(rgb);
+        expect(track).toEqual(rgb(q(".lch-rows-head")!.style.background));
+        expect(ratio(thumb, track)).toBeGreaterThanOrEqual(2.95);
+        expect(ratio(thumb, track)).toBeLessThan(ratio([1, 3, 5].map(i => parseInt(text.slice(i, i + 2), 16)), track));
+    });
+    it("a high-contrast theme keeps the system's scrollbar and a full hint", () => {
+        const d = drawn("#000000", "#ffff00", true);
+        expect([d.bar.length, d.faint]).toEqual([0, ""]);
+    });
     it("in a high-contrast theme it is a box in the theme's two colors", () => {
         const l = paint("#000000", "#ffff00", true);
         expect(l.shadow).toBe("none"); expect(l.border).toContain("2px"); expect(l.paper).toBe(l.band);

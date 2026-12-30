@@ -89,7 +89,7 @@ export function rowsTitle(strings: StringSource | null | undefined, name: string
 /** The panel's own shades: a sheet that lies on the chart, not its lower half. Mixed from the frame's two colors, and lighter where the text would
  *  get hard to read. With no color to reckon with, or in a high-contrast theme, the frame's own background and a stronger line. */
 function shades(background: string, text: string, plain: boolean) {
-    const b = toRGBA(background), t = toRGBA(text), none = { paper: background, band: background, edge: text, hit: "", shadow: "none", soft: false };
+    const b = toRGBA(background), t = toRGBA(text), none = { paper: background, band: background, edge: text, hit: "", shadow: "none", soft: false, faint: "", bar: "" };
     if (plain || !b || !t) return none;
     const base = compositeOver(b, [255, 255, 255]), ink = compositeOver(t, base);
     const mix = (to: readonly number[], share: number, on: readonly number[] = base) => on.map((v, i) => v + (to[i] - v) * share) as [number, number, number];
@@ -101,7 +101,10 @@ function shades(background: string, text: string, plain: boolean) {
     // The yellow the interactive table marks a hit with.
     const hit = pick([0.4, 0.28, 0.2, 0.12], s => mix([255, 214, 0], s, paper));
     return { paper: css(paper), band: css(band), edge: css(edge), hit: css(hit), shadow: `0 -2px 6px rgba(0, 0, 0, ${relativeLuminance(base) < 0.2 ? 0.4 : 0.12})`,
-             soft: reads(band, mix(ink, 0.8, band)) >= 4.5 };
+             soft: reads(band, mix(ink, 0.8, band)) >= 4.5,
+             // The field's hint, weaker than a typed word; and the scrollbar, where a browser's own is white on every theme.
+             faint: String([0.7, 0.75, 0.8, 0.85, 0.9, 0.95].find(s => reads(paper, mix(ink, s, paper)) >= 4.5) ?? ""),
+             bar: `${css(mix(ink, [0.45, 0.5, 0.55, 0.6, 0.7, 0.8, 0.9].find(s => reads(band, mix(ink, s, band)) >= 3) ?? 1, band))} ${css(band)}` };
 }
 
 const style = (el: HTMLElement, s: Partial<CSSStyleDeclaration>) => { Object.assign(el.style, s); return el; };
@@ -120,7 +123,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     const facts = source.facts() ?? {}, total = list.rows.length, sheet = !!source.goTo, lines = countsLines(source);
     const colors: { background: string; text: string; highContrast?: boolean } = source.colors?.() ?? { background: "#ffffff", text: "#1f2937" };
     const forced = (() => { try { return doc.defaultView?.matchMedia?.("(forced-colors: active)").matches === true; } catch { return false; } })();
-    const plain = forced || !!colors.highContrast, { paper, band, edge, hit, shadow, soft } = shades(colors.background, colors.text, plain);
+    const plain = forced || !!colors.highContrast, { paper, band, edge, hit, shadow, soft, faint, bar } = shades(colors.background, colors.text, plain);
     const line = "1px solid color-mix(in srgb, currentColor 22%, transparent)";
     /** The rows the list holds now: all of them, or those a search found. */
     let shown = list.rows, words: string[] = [];
@@ -173,7 +176,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     box.setAttribute("role", "searchbox");
     box.setAttribute("aria-label", T("rows.search.label", "Search the table"));
     // Not the field's own placeholder: a browser draws that in one gray for every theme, too faint on a dark one.
-    const hint = style(make("span", "search-hint", T("rows.search", "Search")), { position: "absolute", top: "0", [rtl ? "right" : "left"]: "9px", lineHeight: "24px", pointerEvents: "none", opacity: soft ? "0.8" : "" });
+    const hint = style(make("span", "search-hint", T("rows.search", "Search")), { position: "absolute", top: "0", [rtl ? "right" : "left"]: "9px", lineHeight: "24px", pointerEvents: "none", opacity: faint });
     hint.setAttribute("aria-hidden", "true");
     box.autocomplete = "off"; box.spellcheck = false; box.maxLength = SEARCH_MAX_CHARS;
     const wipe = style(button("search-clear", "×"), { position: "absolute", top: "0", [rtl ? "left" : "right"]: "0", border: "none", padding: "0", height: "24px", display: "none" });
@@ -193,7 +196,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     // edge, whatever the heading there covers. The heading makes up for those pixels.
     const status = style(make("div", "status"), { padding: "0 8px 4px", position: "relative", zIndex: "5", background: band });
     status.setAttribute("role", "status");
-    const scroller = style(make("div", "scroll"), { overflow: "auto", flex: "1 1 auto", minHeight: "0", marginTop: `-${LAP}px` });
+    const scroller = style(make("div", "scroll"), { overflow: "auto", flex: "1 1 auto", minHeight: "0", marginTop: `-${LAP}px`, scrollbarColor: bar });
     const foot = style(make("div", "foot"), { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 8px", padding: "4px 8px" });
     el.append(head, status, scroller, foot);
 
