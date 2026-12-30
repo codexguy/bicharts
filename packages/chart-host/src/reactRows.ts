@@ -13,6 +13,7 @@ export interface PageRowsDeps {
     container: HTMLElement;
     getPayload(): any;
     getAggregation(): string;
+    getCode(): string | null | undefined;
     getFacts(): RowFacts;
     cultureCode?: string;
 }
@@ -23,6 +24,7 @@ export function mountPageRows(deps: PageRowsDeps): SelectionCards {
         container,
         getPayload: deps.getPayload,
         getAggregation: deps.getAggregation,
+        getCode: deps.getCode,
         // The card is there for its rows: on a chart that can't list them, a click is as it was.
         getEnabled: () => cards.rowsPossible(),
         getPinLimit: () => 3,

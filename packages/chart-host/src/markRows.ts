@@ -6,6 +6,7 @@
 // A LIST THAT LOOKS COMPLETE AND ISN'T is worse than none, so "all" needs proof: every fact has to come from the host, and a host that
 // says nothing about its data gets a sentence that speaks of the chart's data only (rowsCases). Nothing here is sent or logged.
 
+import { columnsTheCodeReads } from "@bicharts/shape-core";
 import type { RenderPayload } from "./payload";
 import { computeSelectionCard, isMeasureColumn, type SelectionCardOptions } from "./selectionCard";
 import { formatSourceDate } from "./sourceDateFormat";
@@ -100,19 +101,27 @@ export function rowsOffTheMap(payload: RenderPayload, geo: any): Set<number> {
     return off;
 }
 
-/** The list for a selection, or null when it names no row. */
+/** The columns a chart's code reads: none without code, and every one when that can't be told (code that picks its columns by role or by place). */
+export function drawnColumns(payload: RenderPayload | null | undefined, code: string | null | undefined): string[] {
+    const names = ((payload?.columns as any[]) ?? []).map(c => String(c?.name ?? "")).filter(n => n && !isPlumbing(n));
+    return columnsTheCodeReads(code, names, names);
+}
+
+/** The list for a selection, or null when it names no row. `drawn` is what drawnColumns() says of the chart. */
 export function markRows(payload: RenderPayload | null | undefined, rowIdxs: readonly number[] | null | undefined,
-                         opts: SelectionCardOptions = {}): MarkRows | null {
+                         opts: SelectionCardOptions & { drawn?: readonly string[] } = {}): MarkRows | null {
     const all: any[] = (payload?.columns as any[]) ?? [], data: any[][] = (payload?.rows as any[][]) ?? [];
     if (!payload || !all.length || !data.length) return null;
     const rows = positionsOf(payload, rowIdxs ?? []);
     if (!rows.length) return null;
 
     const own = all.map((c, index) => ({ c, index })).filter(({ c }) => c && !isPlumbing(c.name));
-    // What names the mark first (the card's header column), then the amounts, then the rest, each in the source's order.
-    const isAmount = (c: any) => c.isMeasure === true;
-    const name = own.find(({ c }) => !isAmount(c));
-    const ordered = [...(name ? [name] : []), ...own.filter(x => isAmount(x.c)), ...own.filter(x => x !== name && !isAmount(x.c))];
+    // What names the mark first, then what the chart drew, then the rest, each in the source's order. A chart that doesn't tell what it drew
+    // keeps the source's order after the name: the reader's two anchors are the mark and the sheet, and an order of our own would be a third.
+    const isAmount = (c: any) => c.isMeasure === true, drew = new Set(opts.drawn ?? []);
+    const name = own.find(({ c }) => !isAmount(c) && drew.has(c.name)) ?? own.find(({ c }) => !isAmount(c));
+    const rank = (x: { c: any }) => x === name ? 0 : drew.has(x.c.name) ? 1 : 2;
+    const ordered = own.slice().sort((a, b) => rank(a) - rank(b));
     const columns = ordered.map(({ c, index }) => ({
         name: String(c.name), index, numeric: rows.some(r => typeof data[r]?.[index] === "number"),
         date: /^datetime/i.test(String(c.dataType ?? "")),

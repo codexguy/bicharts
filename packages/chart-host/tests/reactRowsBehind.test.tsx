@@ -53,6 +53,14 @@ describe("BicChart rowsBehind", () => {
         expect(el.querySelector(".lch-rows-all, .lch-rows-goto")).toBeNull();
         expect(document.getElementById("lch-selcard-look")).not.toBeNull();
     });
+    it("the columns the chart reads come first, the page's order after them", async () => {
+        const code = CODE.replace("var by = {};", 'var by = {}, at = data.columns.findIndex(function (c) { return c.name === "City"; });').replace(/r\[0\]/g, "r[at]");
+        const data = { columns: [{ name: "Note", dataType: "String" }, { name: "Cost", dataType: "Double", isMeasure: true }, ...DATA.columns],
+                       rows: DATA.rows.map(r => ["n", 9, ...r]) };
+        await draw({ rowsBehind: true, code, data: data as any }); await click("Miami");
+        await act(async () => show()!.click());
+        expect(list()).toEqual(["Miamin92", "Miamin94"]);
+    });
     it("a page that knows its rows are whole says so, and one whose query sums says that", async () => {
         await draw({ rowsBehind: { complete: true, grain: "row", filteredOut: 0 } }); await click("Miami");
         await act(async () => show()!.click());

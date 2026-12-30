@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { markRows, rowsName, rowsCases, showsTotals, findRowsAgain } from "../src/markRows";
+import { drawnColumns, markRows, rowsName, rowsCases, showsTotals, findRowsAgain } from "../src/markRows";
 
 const col = (name: string, dataType: string, isMeasure = false) => ({ name, dataType, isMeasure });
 const payload = (over: any = {}) => ({
@@ -18,14 +18,32 @@ describe("the list of a mark's rows", () => {
     });
     it("reads the row through __rowIdx__, not by position", () => {
         const p = payload(); p.rows.reverse();
-        expect(cells(p, [0])[0][1]).toBe("1,234,567.5");
+        expect(cells(p, [0])[0]).toEqual(["2024", "Denver", "1,234,567.5", "0.1"]);
     });
-    it("puts the naming column first, then the amounts, and never shows plumbing", () => {
-        expect(markRows(payload(), [0])!.columns.map(c => c.name)).toEqual(["Year", "Revenue", "Rate", "City"]);
+    describe("the order of its columns", () => {
+        const order = (code: string | null) => { const p = payload(); return markRows(p, [0], { drawn: drawnColumns(p, code) })!.columns.map(c => c.name); };
+        it("is the source's, and never shows plumbing, when nothing is known of the chart", () => {
+            expect(markRows(payload(), [0])!.columns.map(c => c.name)).toEqual(["Year", "City", "Revenue", "Rate"]);
+            expect(order(null)).toEqual(["Year", "City", "Revenue", "Rate"]);
+        });
+        it("starts with what names the mark, then what the chart drew; an amount it didn't draw stays in its place", () => {
+            expect(order(`const x = at("City"), y = at("Rate");`)).toEqual(["City", "Rate", "Year", "Revenue"]);
+            expect(order(`rows.map(d => d.Year + d.Rate)`)).toEqual(["Year", "Rate", "City", "Revenue"]);
+            expect(order(`const y = at("Rate");`)).toEqual(["Year", "Rate", "City", "Revenue"]);
+        });
+        it("is the source's when the chart picks its columns by role, or names none", () => {
+            expect(order(`const y = columns.findIndex(c => c.isMeasure), x = at("City");`)).toEqual(["Year", "City", "Revenue", "Rate"]);
+            expect(order(`draw(rows);`)).toEqual(["Year", "City", "Revenue", "Rate"]);
+        });
+    });
+    it("a region made from several rows lists each of them, and no other region's", () => {
+        const p = { columns: [col("State", "String"), col("Sales", "Double", true), col("__geoIso__", "String"), col("__rowIdx__", "Int64")],
+                    rows: [["Ohio", 1, "39", 0], ["Utah", 2, "49", 1], ["Ohio", 3, "39", 2], ["Ohio", 4, "39", 3], ["Utah", 5, "49", 4]] };
+        expect(cells(p, [0, 2, 3])).toEqual([["Ohio", "1"], ["Ohio", "3"], ["Ohio", "4"]]);
     });
     it("shows whole values: a year ungrouped, an amount grouped, no binary noise, a blank said", () => {
         expect(cells(payload(), [0, 2, 3])).toEqual([
-            ["2024", "1,234,567.5", "0.1", "Denver"], ["2025", "0.3", "0.2", "Denver"], ["2025", "400", "(blank)", "(blank)"]]);
+            ["2024", "Denver", "1,234,567.5", "0.1"], ["2025", "Denver", "0.3", "0.2"], ["2025", "(blank)", "400", "(blank)"]]);
     });
     it("gives the card's own figures as totals", () => {
         expect(markRows(payload(), [1, 3], { aggregation: "sum" })!.totals.get("Revenue")).toEqual({ label: "Sum of Revenue", text: "600" });

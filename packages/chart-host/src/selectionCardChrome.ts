@@ -26,7 +26,7 @@ import { hostText, type StringSource } from "./hostText";
 import { isRightToLeft } from "./numberCulture";
 import { selectedMarkTip, type MarkTip } from "./markTip";
 import type { SourceFormats } from "./sourceDateFormat";
-import { markRows, positionsOf, rowsName, rowsOffTheMap } from "./markRows";
+import { drawnColumns, markRows, positionsOf, rowsName, rowsOffTheMap } from "./markRows";
 import { CALCULATED_MARK_ATTR, CONTROL_CLASS, LEGEND_MARK_CLASS, ROW_IDX_ATTR, CONTAINER_SLOT_CLICKED_MARKS, CONTAINER_SLOT_GEO, ROWS_UNMARKED_ATTR, ROWS_UNMARKED_PAGED } from "./contract";
 import { clearSpot, type Box } from "./clearSpot";
 import { markKeyOf, rowIdxsFromMark, sameRowSet, type ClickedMarks } from "./selection";
@@ -47,6 +47,8 @@ export interface SelectionCardsDeps {
      *  re-read on every resize and every edit. Optional: without it the card still renders a
      *  locale date, never the ISO. */
     getSourceFormats?: () => SourceFormats | null;
+    /** The code of the chart on screen, for the list of rows: the columns the chart drew come first in it. Absent, or null, the source's order holds. */
+    getCode?: () => string | null | undefined;
     getEnabled: () => boolean;
     getPinLimit: () => number;
     cultureCode?: string;
@@ -437,7 +439,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
      *  words, nor `beside` (the card) carries. In a host with a sheet it always does: the row's number, and the way to it. */
     function tellsMore(rowIdxs: readonly number[], beside = ""): boolean {
         if (deps.rows?.goTo) return true;
-        const list = markRows(deps.getPayload(), rowIdxs, cardOptions());
+        const list = rowsOf(rowIdxs);
         if (!list || list.rows.length !== 1) return !!list;
         const marks = pickedMarks(rowIdxs).map(m => `${m.getAttribute("aria-label") ?? ""} ${m.querySelector("title")?.textContent ?? ""}`);
         const seen = [beside, ...marks, ...hoverBoxes().map(b => b.text)].join(" ").trim();
@@ -457,12 +459,17 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         sourceFormats: deps.getSourceFormats?.() ?? null,
     });
 
+    const rowsOf = (rowIdxs: readonly number[]) => {
+        const payload = deps.getPayload();
+        return markRows(payload, rowIdxs, { ...cardOptions(), drawn: drawnColumns(payload, deps.getCode?.()) });
+    };
+
     /** What the picked mark is called in its list's heading: its own name, else what its rows share, else "" for a mere count. */
     function nameOf(m: SelectionCardModel, rowIdxs: readonly number[]): string {
         const header = m.headerIsCount ? "" : m.header;
         if (selectedMarkTip(container, rowIdxs as number[])) return header;
         try {
-            const payload = deps.getPayload(), list = markRows(payload, rowIdxs, cardOptions());
+            const payload = deps.getPayload(), list = rowsOf(rowIdxs);
             return list ? rowsName(payload, list, header) : header;
         } catch { return header; }
     }
@@ -471,7 +478,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
     function openRows(rowIdxs: readonly number[], name: string, marks: number, from: HTMLElement, opener: HTMLElement): void {
         panel?.close();
         try {
-            const list = markRows(deps.getPayload(), rowIdxs, cardOptions());
+            const list = rowsOf(rowIdxs);
             if (!list) return;
             const open = openRowsPanel({ container, source: deps.rows!, strings: deps.strings, cultureCode: deps.cultureCode, log, one: pressedOne(rowIdxs), hides: top => under(rowIdxs, top) }, list, name, marks, () => {
                 panel = null;

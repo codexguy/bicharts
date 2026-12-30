@@ -537,6 +537,7 @@ export function BicChart(props: BicChartProps) {
                 container: el,
                 getPayload: () => dataRef.current,
                 getAggregation: () => String((cardOptionsRef.current as any)?.aggregation ?? ""),
+                getCode: () => code,
                 getFacts: () => rowFactsRef.current,
                 cultureCode: (cardOptionsRef.current as any)?.cultureCode,
             });
