@@ -219,14 +219,16 @@ function shapeFromModel(fmt: string): NumberShape | null {
     let sym = bracketSym;
     let symAfter = false;
     if (!sym) {
-        const lit = /"([^"]*[$\u20AC\u00A3\u00A5][^"]*)"/.exec(noTok);
-        const cur = lit ? null : /\\?([$\u20AC\u00A3\u00A5])/.exec(noTok);
+        const lit = /"([^"]*\p{Sc}[^"]*)"/u.exec(noTok);
+        const cur = lit ? null : /\\?((?:HK|[A-Z]{0,2}[AC-JLN-Z])?\$|\p{Sc})/u.exec(noTok);   // "R$" and "US$" whole, never "M$"
         if (lit) sym = lit[1].trim();
         else if (cur) sym = cur[1];
     }
     if (sym) {
-        const firstDigit = noTok.search(/[0#]/);
-        const at = noTok.indexOf(sym);
+        // The sign's side, in the format with its token written as the sign.
+        const flat = sec.replace(/\[\$([^\-\]]+)[^\]]*\]/g, "$1").replace(/\[[^\]]*\]/g, "");
+        const firstDigit = flat.search(/[0#]/);
+        const at = flat.indexOf(sym);
         symAfter = at >= 0 && firstDigit >= 0 && at > firstDigit;
     }
     const dm = /\.([0#]+)/.exec(bare);

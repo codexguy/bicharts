@@ -294,8 +294,14 @@ function scan(s: string, dialect: SourceFormatDialect): Section | null {
         }
         if (ch === "\\") { text(s[++i] ?? ""); continue; }
         if (excel && (ch === "_" || ch === "*")) { i++; if (ch === "_") text(" "); continue; }
-        // .NET has no brackets; what a report means by one isn't known here.
-        if (!excel && ch === "[") return null;
+        // .NET has no brackets. A report writes a currency sign in one ([$€-407]); what it means by any other isn't known here.
+        if (!excel && ch === "[") {
+            const sign = /^\[\$([^\-\]]+)(?:-[^\]]*)?\]/.exec(s.slice(i));
+            if (!sign) return null;
+            text(sign[1]);
+            i += sign[0].length - 1;
+            continue;
+        }
         if (excel && ch === "[") {
             const end = s.indexOf("]", i), inside = s.slice(i + 1, end), test = /^(<=|>=|<>|<|>|=)\s*(-?[\d.]+)$/.exec(inside);
             if (end < 0) return null;
