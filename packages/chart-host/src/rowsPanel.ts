@@ -51,6 +51,8 @@ export interface RowsPanel {
 export const ROWS_PANEL_CLASS = "lch-rows";
 /** The panel appears under a pointer that may still be pressing, so its rows take no press at first. */
 const SETTLE_MS = 700;
+/** How far the sentence above the list lies over its upper edge, in pixels. */
+const LAP = 3;
 /** Under this frame height, or with room for fewer rows than MIN_ROWS, the panel is the whole frame. */
 const SHORT_FRAME = 220, MAX_FRACTION = 0.6, SEEN_ROWS = 6, MIN_ROWS = 3;
 /** A line of text at the panel's own size, and the narrowest a text column is made before the table scrolls sideways instead. */
@@ -133,9 +135,11 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     // The way out comes first, so that a narrow heading wraps the other button and never this one.
     head.append(title, back, ...(all ? [all] : []), shut);
 
-    const status = style(make("div", "status"), { padding: "0 8px 4px" });
+    // It lies LAP pixels over the list's upper edge, and over all in it: on a page drawn at 103% a row on its way out can shine through at that
+    // edge, whatever the heading there covers. The heading makes up for those pixels.
+    const status = style(make("div", "status"), { padding: "0 8px 4px", position: "relative", zIndex: "5", background: colors.background });
     status.setAttribute("role", "status");
-    const scroller = style(make("div", "scroll"), { overflow: "auto", flex: "1 1 auto", minHeight: "0" });
+    const scroller = style(make("div", "scroll"), { overflow: "auto", flex: "1 1 auto", minHeight: "0", marginTop: `-${LAP}px` });
     const foot = style(make("div", "foot"), { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 8px", padding: "4px 8px" });
     el.append(head, status, scroller, foot);
 
@@ -171,7 +175,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
                                                   whiteSpace: oneLine || header ? "nowrap" : "normal" });
         if (first) style(c, { position: "sticky", [side]: "0", zIndex: header ? "3" : "1" });
         // Two pixels past the edge: on a page drawn at 103% the edge falls between two pixels, and a row on its way out would show there.
-        if (header) style(c, { position: "sticky", top: "-2px", paddingTop: "5px", zIndex: first ? "3" : "2" });
+        if (header) style(c, { position: "sticky", top: "-2px", paddingTop: `${5 + LAP}px`, zIndex: first ? "3" : "2" });
         // The table's own words read in their own direction, the cut's "…" at their own end; the column still lines up with the panel.
         const own = (e: HTMLElement) => { if (!numeric) { e.dir = "auto"; if (rtl) e.style.textAlign = "right"; } return e; };
         if (header) own(c);
@@ -392,7 +396,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         const said = make("span", "said", cases.map(sentence).join(" "));
         if (!caution) said.style.opacity = "0.8";
         status.append(said);
-        status.style.background = caution ? "color-mix(in srgb, #d97706 14%, transparent)" : "";
+        status.style.background = caution ? `color-mix(in srgb, #d97706 14%, ${colors.background})` : colors.background;
         if (all) { all.disabled = changed; all.style.opacity = changed ? "0.5" : ""; all.hidden = tooMany; }
         for (const b of gotos()) { b.disabled = changed; style(b, { textDecoration: changed ? "none" : "underline", cursor: changed ? "default" : "pointer" }); }
         tfoot.replaceChildren();
@@ -465,7 +469,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     // ---- size: up to six rows, at most 60% of the frame; a short frame is all panel ----
     const frame = container.clientHeight || 0;
     const rowH = tbody.rows[0]?.offsetHeight || 0;
-    const fixed = head.offsetHeight + status.offsetHeight + (thead.offsetHeight || 0) + foot.offsetHeight;
+    const fixed = head.offsetHeight + status.offsetHeight + (thead.offsetHeight || 0) + foot.offsetHeight - LAP;
     const cap = Math.floor(frame * MAX_FRACTION);
     /** The first `n` lines as they are drawn, and the totals when that is all of them. */
     const heightOf = (n: number) => Array.from(tbody.rows).slice(0, n).reduce((h, r) => h + r.offsetHeight, 0) + (total <= n ? tfoot.offsetHeight || 0 : 0);

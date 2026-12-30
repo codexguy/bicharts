@@ -57,6 +57,17 @@ describe("the heading on a narrow chart", () => {
     });
 });
 
+describe("the edge the rows scroll out at", () => {
+    it("lies under the sentence above it, which nothing in the list is drawn over", () => {
+        mount({}, {}); open([0, 1, 2]);
+        const said = q(".lch-rows-status")!, z = (e: HTMLElement) => Number(e.style.zIndex || 0);
+        expect(parseFloat(q(".lch-rows-scroll")!.style.marginTop)).toBeLessThanOrEqual(-3);
+        expect(said.style.position).toBe("relative");
+        expect(Math.max(...Array.from(q(".lch-rows-scroll")!.querySelectorAll<HTMLElement>("*")).map(z))).toBeLessThan(z(said));
+        expect(["", "transparent"]).not.toContain(said.style.background || said.style.backgroundColor);
+    });
+});
+
 describe("the card's way to the rows", () => {
     it("is absent without a source, and while the source is off, and the card is then as it was", () => {
         mount(); cards.onSelect([0, 1]);
