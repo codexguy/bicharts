@@ -129,6 +129,13 @@ describe("the panel's own look", () => {
             expect(l.shadow).toContain("6px"); expect(l.radius).toContain("6px");
         }
     });
+    const parts = (l: { paper: string; band: string }) => [l.paper, l.band, q(".lch-rows tfoot td")!.style.background];
+    it("is a light gray on a light page, and a step a dark page can show", () => {
+        expect(parts(paint("#ffffff", "#1f2937"))).toEqual(["rgb(246, 246, 247)", "rgb(237, 238, 239)", "rgb(237, 238, 239)"]);
+        expect(q(".lch-rows tbody td")!.style.borderBottom).toContain("12%");
+        expect(parts(paint("#1e1e1e", "#e8e8e8"))).toEqual(["rgb(42, 42, 42)", "rgb(50, 50, 50)", "rgb(50, 50, 50)"]);
+        expect(q(".lch-rows tbody td")!.style.borderBottom).toContain("22%");
+    });
     it("is solid over a page that is see-through", () => {
         expect(paint("transparent", "#1f2937").paper).toMatch(/^rgb\(/);
     });
@@ -161,6 +168,36 @@ describe("the panel's own look", () => {
     it("in a high-contrast theme it is a box in the theme's two colors", () => {
         const l = paint("#000000", "#ffff00", true);
         expect(l.shadow).toBe("none"); expect(l.border).toContain("2px"); expect(l.paper).toBe(l.band);
+    });
+});
+
+describe("the columns while a search is on", () => {
+    // jsdom lays nothing out: a column is as wide as the lines on it ask for, and the list is higher than its frame while it holds many.
+    afterEach(() => vi.restoreAllMocks());
+    const lay = () => {
+        const many = () => container.querySelectorAll(".lch-rows tbody tr").length > 5;
+        vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+            const least = parseFloat(this.style.minWidth) || 0;
+            return { left: 0, right: 0, top: 0, bottom: 0, height: 0, width: this.tagName === "TH" ? Math.max(least, many() ? 100 : 60) : 0 } as DOMRect;
+        });
+        vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(() => many() ? 500 : 50);
+        vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => 100);
+    };
+    const wide = () => Array.from(container.querySelectorAll<HTMLElement>(".lch-rows th")).map(h => h.getBoundingClientRect().width);
+    it("stay where the whole list put them, and so does the scrollbar's room", () => {
+        lay(); open(12, sheet);
+        const before = wide(), bar = () => q(".lch-rows-scroll")!.style.overflowY;
+        expect([before, bar()]).toEqual([[100, 100, 100], "scroll"]);
+        type("miami"); expect([rows().length, wide(), bar()]).toEqual([4, before, "scroll"]);
+        type("oslo"); expect([rows().length, wide(), bar()]).toEqual([0, before, "scroll"]);
+        type(""); expect([rows().length, wide()]).toEqual([12, before]);
+    });
+    it("a list that never needed a scrollbar shows none", () => {
+        lay(); open(4, sheet); expect(q(".lch-rows-scroll")!.style.overflowY).not.toBe("scroll");
+    });
+    it("the row numbers and their heading stand on the same side", () => {
+        open(12, sheet);
+        expect([q(".lch-rows th")!.textContent, q(".lch-rows th")!.style.textAlign, q(".lch-rows tbody td")!.style.textAlign]).toEqual(["Row", "end", "end"]);
     });
 });
 

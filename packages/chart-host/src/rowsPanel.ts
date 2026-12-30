@@ -57,6 +57,8 @@ export const ROWS_PANEL_CLASS = "lch-rows";
 const SETTLE_MS = 700;
 /** How far the sentence above the list lies over its upper edge, in pixels. */
 const LAP = 3;
+/** The table lies this much above the list's own edge, at rest as on its way, so the headings don't move with the first turn of the wheel. */
+const TUCK = 2;
 /** Under this frame height, or with room for fewer rows than MIN_ROWS, the panel is the whole frame. */
 const SHORT_FRAME = 220, MAX_FRACTION = 0.6, SEEN_ROWS = 6, MIN_ROWS = 3;
 /** A line of text at the panel's own size, and the narrowest a text column is made before the table scrolls sideways instead. */
@@ -89,18 +91,20 @@ export function rowsTitle(strings: StringSource | null | undefined, name: string
 /** The panel's own shades: a sheet that lies on the chart, not its lower half. Mixed from the frame's two colors, and lighter where the text would
  *  get hard to read. With no color to reckon with, or in a high-contrast theme, the frame's own background and a stronger line. */
 function shades(background: string, text: string, plain: boolean) {
-    const b = toRGBA(background), t = toRGBA(text), none = { paper: background, band: background, edge: text, hit: "", shadow: "none", soft: false, faint: "", bar: "" };
+    const b = toRGBA(background), t = toRGBA(text), none = { paper: background, band: background, edge: text, hit: "", shadow: "none", soft: false, faint: "", bar: "", rule: 22 };
     if (plain || !b || !t) return none;
     const base = compositeOver(b, [255, 255, 255]), ink = compositeOver(t, base);
     const mix = (to: readonly number[], share: number, on: readonly number[] = base) => on.map((v, i) => v + (to[i] - v) * share) as [number, number, number];
     const reads = (on: [number, number, number], what = ink) => contrastRatio(relativeLuminance(what), relativeLuminance(on));
     const css = (c: readonly number[]) => `rgb(${c.map(Math.round).join(", ")})`;
     const pick = (shares: number[], make: (share: number) => [number, number, number]) => make(shares.find(s => reads(make(s)) >= 4.5) ?? 0);
-    const paper = pick([0.06, 0.04, 0.02], s => mix(ink, s)), band = pick([0.1, 0.07, 0.04, 0.02], s => mix(ink, s));
+    // Beside a white sheet a little gray is much; on a dark page the same step can't be seen.
+    const dark = relativeLuminance(base) < 0.2;
+    const paper = pick(dark ? [0.06, 0.04, 0.02] : [0.04, 0.02], s => mix(ink, s)), band = pick(dark ? [0.1, 0.07, 0.04, 0.02] : [0.08, 0.04, 0.02], s => mix(ink, s));
     const edge = mix(ink, [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9].find(s => reads(base, mix(ink, s)) >= 3) ?? 1);
     // The yellow the interactive table marks a hit with.
     const hit = pick([0.4, 0.28, 0.2, 0.12], s => mix([255, 214, 0], s, paper));
-    return { paper: css(paper), band: css(band), edge: css(edge), hit: css(hit), shadow: `0 -2px 6px rgba(0, 0, 0, ${relativeLuminance(base) < 0.2 ? 0.4 : 0.12})`,
+    return { paper: css(paper), band: css(band), edge: css(edge), hit: css(hit), shadow: `0 -2px 6px rgba(0, 0, 0, ${dark ? 0.4 : 0.12})`, rule: dark ? 22 : 12,
              soft: reads(band, mix(ink, 0.8, band)) >= 4.5,
              // The field's hint, weaker than a typed word; and the scrollbar, where a browser's own is white on every theme.
              faint: String([0.7, 0.75, 0.8, 0.85, 0.9, 0.95].find(s => reads(paper, mix(ink, s, paper)) >= 4.5) ?? ""),
@@ -123,8 +127,8 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     const facts = source.facts() ?? {}, total = list.rows.length, sheet = !!source.goTo, lines = countsLines(source);
     const colors: { background: string; text: string; highContrast?: boolean } = source.colors?.() ?? { background: "#ffffff", text: "#1f2937" };
     const forced = (() => { try { return doc.defaultView?.matchMedia?.("(forced-colors: active)").matches === true; } catch { return false; } })();
-    const plain = forced || !!colors.highContrast, { paper, band, edge, hit, shadow, soft, faint, bar } = shades(colors.background, colors.text, plain);
-    const line = "1px solid color-mix(in srgb, currentColor 22%, transparent)";
+    const plain = forced || !!colors.highContrast, { paper, band, edge, hit, shadow, soft, faint, bar, rule } = shades(colors.background, colors.text, plain);
+    const lined = (share: number) => `1px solid color-mix(in srgb, currentColor ${share}%, transparent)`, line = lined(22);
     /** The rows the list holds now: all of them, or those a search found. */
     let shown = list.rows, words: string[] = [];
     let drawn = Math.min(ROWS_STEP, total), changed = false, closed = false, tooMany = false;
@@ -225,14 +229,14 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     // The side the held columns stand on. By name, not "inline-start": a heading takes the direction of its own words, and would hold on to the other side.
     const side = rtl ? "right" : "left";
     const table = make("table", "table");
-    style(table, { borderCollapse: "separate", borderSpacing: "0", minWidth: "100%" });
+    style(table, { borderCollapse: "separate", borderSpacing: "0", minWidth: "100%", marginTop: `-${TUCK}px` });
     const cell = (tag: "th" | "td", text: string, numeric: boolean, first: boolean, header = false, oneLine = numeric) => {
-        const c = style(doc.createElement(tag), { padding: `3px ${pad}px`, textAlign: numeric ? "end" : "start", borderBottom: line, verticalAlign: "top",
+        const c = style(doc.createElement(tag), { padding: `3px ${pad}px`, textAlign: numeric ? "end" : "start", borderBottom: lined(rule), verticalAlign: "top",
                                                   fontWeight: header ? "600" : "400", background: header ? band : paper,
                                                   whiteSpace: oneLine || header ? "nowrap" : "normal" });
         if (first) style(c, { position: "sticky", [side]: "0", zIndex: header ? "3" : "1" });
-        // Two pixels past the edge: on a page drawn at 103% the edge falls between two pixels, and a row on its way out would show there.
-        if (header) style(c, { position: "sticky", top: "-2px", paddingTop: `${5 + LAP}px`, zIndex: first ? "3" : "2" });
+        // Past the edge: on a page drawn at 103% the edge falls between two pixels, and a row on its way out would show there.
+        if (header) style(c, { position: "sticky", top: `-${TUCK}px`, paddingTop: `${4 + LAP + TUCK}px`, zIndex: first ? "3" : "2" });
         // The table's own words read in their own direction, the cut's "…" at their own end; the column still lines up with the panel.
         const own = (e: HTMLElement) => { if (!numeric) { e.dir = "auto"; if (rtl) e.style.textAlign = "right"; } return e; };
         if (header && plain) c.style.borderBottom = `1px solid ${edge}`;
@@ -251,7 +255,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     const placed = sheet && list.rows.some(r => place(r) != null);
     const thead = doc.createElement("thead"), tbody = doc.createElement("tbody"), tfoot = doc.createElement("tfoot");
     const hr = doc.createElement("tr");
-    if (placed) hr.append(cell("th", T("rows.row", "Row"), false, true, true));
+    if (placed) hr.append(cell("th", T("rows.row", "Row"), true, true, true));
     list.columns.forEach((c, i) => hr.append(cell("th", c.name, c.numeric, !placed && i === 0, true)));
     for (const th of Array.from(hr.children)) th.setAttribute("scope", "col");
     thead.append(hr);
@@ -292,6 +296,18 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         }
         for (const tr of rows) for (const [i, s] of texts(tr)) { const w = widths.get(i); if (w) s.style.maxWidth = `${w}px`; }
     }
+    /** The columns stay where the whole list put them while a search is on, and the scrollbar keeps its room once the list has needed it:
+     *  the eye is on a column while the hand types. A later line that needs more still gets it. */
+    function settle(): void {
+        if (words.length) return;
+        const heads = Array.from(hr.children) as HTMLElement[];
+        if (scroller.scrollHeight > scroller.clientHeight + 1) scroller.style.overflowY = "scroll";
+        for (const h of heads) h.style.minWidth = "";
+        const wide = heads.map(h => h.getBoundingClientRect().width / scaled());
+        heads.forEach((h, i) => { if (wide[i]) style(h, { boxSizing: "border-box", minWidth: `${wide[i]}px` }); });
+    }
+    /** How much larger than its own pixels the page draws the panel. */
+    function scaled(): number { return el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth || 1 : 1; }
     /** The width of a heading's own words. */
     function textWidth(th: HTMLElement): number {
         try { const r = doc.createRange(); r.selectNodeContents(th); return Math.ceil(r.getBoundingClientRect().width); } catch { return 0; }
@@ -303,7 +319,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         pads(0);
         const view = scroller.clientHeight;
         if (!view || scroller.scrollHeight <= view + 1) return;
-        let at = thead.offsetHeight, best: number | null = null;
+        let at = thead.offsetHeight - TUCK, best: number | null = null;
         for (let i = 0; i < rows.length; i++) {
             const h = rows[i].offsetHeight;
             for (const y of h >= 2 * LINE ? [at + LINE * 0.7, at + LINE * 1.7] : [at + h / 2]) {
@@ -466,9 +482,10 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         tfoot.replaceChildren();
         if (showsTotals(list, cases)) {
             const tr = doc.createElement("tr");
-            if (placed) tr.append(cell("td", "", false, true));
+            if (placed) tr.append(style(cell("td", "", false, true), { background: band }));
             list.columns.forEach((c, i) => {
                 const t = list.totals.get(c.name), td = cell("td", "", true, !placed && i === 0);
+                td.style.background = band;
                 if (t) {
                     const l = style(doc.createElement("div"), { fontSize: "11px", whiteSpace: "nowrap" });
                     l.textContent = t.label;
@@ -492,6 +509,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
                 fit(from);
                 trim(from);
                 markHits(from);
+                settle();
                 hold();
                 cut();
                 snap();
@@ -628,7 +646,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     // ---- size: up to six rows, at most 60% of the frame; a short frame is all panel ----
     const frame = container.clientHeight || 0;
     const rowH = tbody.rows[0]?.offsetHeight || 0;
-    const fixed = head.offsetHeight + status.offsetHeight + (thead.offsetHeight || 0) + foot.offsetHeight - LAP;
+    const fixed = head.offsetHeight + status.offsetHeight + (thead.offsetHeight ? thead.offsetHeight - TUCK : 0) + foot.offsetHeight - LAP;
     const cap = Math.floor(frame * MAX_FRACTION);
     /** The first `n` lines as they are drawn, and the totals when that is all of them. */
     const heightOf = (n: number) => Array.from(tbody.rows).slice(0, n).reduce((h, r) => h + r.offsetHeight, 0) + (total <= n ? tfoot.offsetHeight || 0 : 0);
@@ -640,11 +658,13 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     // Back to chart is wider than the close control it stands in for.
     if (whole) placeSearch();
     el.dataset.size = whole ? "whole" : "docked";
+    settle();
+    hold();
     cut();
     snap();
     // A host may take some of the frame back, and the search takes a line: the last line in view is cut anew.
-    let seen = scroller.clientHeight;
-    const resized = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (scroller.clientHeight === seen) return; seen = scroller.clientHeight; cut(); snap(); }) : null;
+    let seen = scroller.clientHeight, across = el.clientWidth;
+    const resized = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (el.clientWidth !== across) { across = el.clientWidth; settle(); hold(); snap(); } if (scroller.clientHeight === seen) return; seen = scroller.clientHeight; cut(); snap(); }) : null;
     resized?.observe(scroller);
     title.focus({ preventScroll: true });
     return { el, close, escape };
