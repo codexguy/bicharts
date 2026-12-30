@@ -92,7 +92,7 @@
   },
   "dependencies": {
     "pako": "3.0.2",
-    "papaparse": "^5.4.1"
+    "papaparse": "^5.7.1"
   },
   "devDependencies": {
     "@types/papaparse": "^5.3.14"
