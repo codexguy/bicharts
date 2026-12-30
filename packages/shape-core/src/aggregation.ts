@@ -53,7 +53,7 @@ export type AggAdditivity =
 
 /** WHICH signal decided, so a surface can explain itself and a test can pin the path rather
  *  than only the verdict. Ordered by strength: a measured verdict beats a name. */
-export type AggBasis = "measured" | "host-flag" | "name" | "role" | "default";
+export type AggBasis = "measured" | "host-flag" | "name" | "format" | "role" | "default";
 
 export type AggNature = "Categorical" | "Ordinal" | "Continuous";
 
@@ -82,6 +82,34 @@ export interface AggregationColumn {
     additivity?: string | null;
     /** Power BI's DataViewMetadataColumn.discourageAggregationAcrossGroups. */
     discourageAggregationAcrossGroups?: boolean;
+    /** What the column's own numbers and their format say, from every row the surface holds (`readAggregationNumbers`),
+     *  never from the picked ones: the answer must not change from click to click. Absent: the name alone decides. */
+    numbers?: AggregationNumbers | null;
+}
+
+/** What a column's numbers say about adding them up. */
+export interface AggregationNumbers {
+    /** How every number in the column is shown, where its format says so. */
+    shownAs: "percent" | "currency" | null;
+    /** They can be rates: none beyond 200 either way and at least one that isn't whole. Whole numbers alone may be counts. */
+    canBeRates: boolean;
+    /** Together they make one whole, 1 or 100: two numbers or more, none negative. */
+    makeAWhole: boolean;
+}
+
+/** Reads `AggregationNumbers` from all of a column's cells; what isn't a finite number is passed over. */
+export function readAggregationNumbers(cells: Iterable<unknown>, shownAs: AggregationNumbers["shownAs"] = null): AggregationNumbers {
+    let count = 0, sum = 0, small = true, fraction = false, negative = false;
+    for (const n of cells) {
+        if (typeof n !== "number" || !Number.isFinite(n)) continue;
+        count++;
+        sum += n;
+        if (Math.abs(n) > 200) small = false;
+        if (!Number.isInteger(n)) fraction = true;
+        if (n < 0) negative = true;
+    }
+    const near = (whole: number) => Math.abs(sum - whole) <= whole * 0.01;
+    return { shownAs, canBeRates: small && fraction, makeAWhole: count > 1 && !negative && (near(1) || near(100)) };
 }
 
 // ── the name lists — CANONICAL; see the header note about the parity test ────────────────────
@@ -765,6 +793,28 @@ export function nameLooksLevelNotSum(name: string | null | undefined): boolean {
     return false;
 }
 
+// ── rates a name only suggests ───────────────────────────────────────────────────────────────
+//
+// A change against last year and a target's attainment are rates in most tables and amounts in some: "Revenue YoY" can be
+// 0.22 or 1,250,000. So the name is not enough, and these words are not in the arrays above: the numbers have to agree
+// (tests/fixtures/rates-not-summed.json).
+
+const PERIOD_CHANGE_WORDS = new Set(["yoy", "qoq"]);
+/** Words of their own as well, so only as the last word of the name. */
+const PERIOD_CHANGE_LAST_WORDS = new Set(["mom", "wow"]);
+const ATTAINMENT_LAST_WORDS = new Set(["attainment", "achievement", "adherence", "compliance"]);
+const AMOUNT_WORDS = new Set([...LEVEL_SUM_TOKENS, "change", "changes", "difference", "diff", "delta", "variance", "count"]);
+
+/** Does this column NAME suggest a rate that its numbers can confirm? */
+export function nameSuggestsRate(name: string | null | undefined): boolean {
+    if (!name) return false;
+    // The camel split takes "YoY" apart ("Yo Y").
+    const t = levelTokens(String(name).replace(/([YQMW])o\1(?![a-z])/g, (s) => " " + s.toLowerCase() + " ").trim());
+    if (t.length === 0 || t.some((x) => AMOUNT_WORDS.has(x))) return false;
+    const last = t[t.length - 1];
+    return t.some((x) => PERIOD_CHANGE_WORDS.has(x)) || PERIOD_CHANGE_LAST_WORDS.has(last) || ATTAINMENT_LAST_WORDS.has(last);
+}
+
 // ── the classifier ───────────────────────────────────────────────────────────────────────────
 
 const NUMERIC_DATATYPE = /int|double|decimal|single|float|number|currency|money/i;
@@ -824,6 +874,14 @@ export function classifyForAggregation(col: AggregationColumn | null | undefined
     }
     if (nameLooksLevelNotSum(c.name)) {
         return { nature, additivity: "intensive_rate", basis: "name", suppressed: false };
+    }
+    const n = c.numbers;
+    if (n && n.shownAs !== "currency" && (n.shownAs === "percent" || n.canBeRates) && nameSuggestsRate(c.name)) {
+        return { nature, additivity: "intensive_rate", basis: "name", suppressed: false };
+    }
+    // Shown as percents: a rate, unless they are the shares of one whole.
+    if (n?.shownAs === "percent") {
+        return { nature, additivity: n.makeAWhole ? "part_of_whole" : "intensive_rate", basis: "format", suppressed: false };
     }
     return { nature, additivity: "additive", basis: "default", suppressed: false };
 }

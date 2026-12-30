@@ -69,6 +69,9 @@ export {
     // A price, a stock's open/high/low/close, a temperature, a level or a per-case duration in
     // days: not summed, by phrase rules the token arrays cannot say (tests/fixtures/level-not-sum.json).
     nameLooksLevelNotSum,
+    // A change against last year or a target's attainment: a rate where the numbers agree (tests/fixtures/rates-not-summed.json).
+    nameSuggestsRate,
+    readAggregationNumbers,
     stripHostAggPrefix,
     hasDefaultAggPrefix,
     // "Sum of Sum of Revenue" -> "Sum of Revenue" (2026-09-04). IndexedText.setColumns applies
@@ -85,7 +88,7 @@ export {
     POSITIONAL_SUFFIX_TOKENS,
 } from "./aggregation";
 export type {
-    AggKind, AggAdditivity, AggBasis, AggNature, AggregationClass, AggregationColumn,
+    AggKind, AggAdditivity, AggBasis, AggNature, AggregationClass, AggregationColumn, AggregationNumbers,
 } from "./aggregation";
 
 // The wire contract + column value shape.

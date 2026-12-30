@@ -27,7 +27,7 @@ import type { RenderPayload } from "./payload";
 // shape-core, which is BUNDLED into this package rather than imported by consumers, so the card
 // can simply ask.
 import {
-    classifyForAggregation, allowedAggregations, defaultAggregation, shareOfTotalIsHonest,
+    classifyForAggregation, allowedAggregations, defaultAggregation, readAggregationNumbers, shareOfTotalIsHonest,
 } from "@bicharts/shape-core";
 // A DATE IS NOT A STRING (2026-09-09). `buildRenderPayload` coerces Date cells to `toISOString()`
 // because that is the wire the prompt contract states, and this file then read those same cells
@@ -35,7 +35,7 @@ import {
 // header's own job is to say what was clicked "in their own data's words"; that string is the
 // machine's. See sourceDateFormat.ts for why the SOURCE's format is what gets matched.
 import { formatSourceDate, type SourceFormats } from "./sourceDateFormat";
-import { formatSourceFigure } from "./sourceNumberFormat";
+import { columnShownAs, formatSourceFigure } from "./sourceNumberFormat";
 // The card's words in the reader's language when the host passes a text source; English, as before, when it does not.
 import { hostText, isLocalized, type StringSource } from "./hostText";
 // Its numbers in Latin digits for a right-to-left reader, as the chart's own (numberCulture.ts); its words stay in the
@@ -417,7 +417,8 @@ export function computeSelectionCard(
 
     const lines: SelectionCardLine[] = [];
     for (const c of shown) {
-        const col = columns[c];
+        // Read from every row of the chart, not from the picked ones, so the label stays the same from click to click.
+        const col = { ...columns[c], numbers: readAggregationNumbers(rows.map(r => r?.[c]), columnShownAs(rows, c, columns[c], opts.sourceFormats)) };
         const colAgg = resolveAgg(col, agg, auto);
         const selVals: number[] = [];
         const selRaw: any[] = [];

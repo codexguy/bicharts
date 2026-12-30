@@ -63,6 +63,33 @@ export function numberFormatOf(row: number, column: any, formats: SourceFormats 
     return format ? { format, dialect: formats!.dialect } : { format: column?.modelFormat as string | undefined, dialect: "dotnet" };
 }
 
+/** Whether a format shows a number as a percent or as money; null for neither. */
+function kindOfFormat(raw: string | null | undefined, dialect: SourceFormatDialect): "percent" | "currency" | null {
+    const f = String(raw ?? "").trim();
+    if (dialect === "dotnet") {
+        if (/^p\d{0,2}$/i.test(f) || /^percent(age)?$/i.test(f)) return "percent";
+        if (/^c\d{0,2}$/i.test(f) || /^currency$/i.test(f)) return "currency";
+    }
+    if (/\p{Sc}/u.test(f.replace(/\[\$-[^\]]*\]/g, "")) || /\[\$[^\]-]/.test(f)) return "currency";
+    // A quoted or escaped percent sign is text and multiplies nothing.
+    return /%/.test(f.replace(/"[^"]*"|'[^']*'|\\./g, "")) ? "percent" : null;
+}
+
+/** How EVERY number of a column is shown: as percents, as money, or null when they differ or no format says so. */
+export function columnShownAs(data: readonly any[][], at: number, column: any, formats: SourceFormats | null | undefined): "percent" | "currency" | null {
+    const read = new Map<string, "percent" | "currency" | null>();
+    let all: "percent" | "currency" | null = null;
+    for (let r = 0; r < data.length; r++) {
+        if (typeof data[r]?.[at] !== "number") continue;
+        const { format, dialect } = numberFormatOf(r, column, formats), key = dialect + (format ?? "");
+        let kind = read.get(key);
+        if (kind === undefined) read.set(key, kind = kindOfFormat(format, dialect));
+        if (!kind || (all && all !== kind)) return null;
+        all = kind;
+    }
+    return all;
+}
+
 /** The calculations whose result is still an amount of the same kind as the cells. */
 const KEEPS_UNIT = new Set(["sum", "average", "min", "max", "median"]);
 
