@@ -143,7 +143,8 @@ describe("the panel's own look", () => {
 
 describe("where the search stands", () => {
     // jsdom lays nothing out: the heading's width and its buttons' are given.
-    const sizes = (frame: number, width: number) => {
+    const sizes = (frame: number, width: number, name = 17) => {
+        vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return this.className === "lch-rows-title" ? name : 0; });
         const of = (e: HTMLElement) => e.hidden || e.style.display === "none" ? 0 : ({ "lch-rows-all": 86, "lch-rows-back": 79, "lch-rows-close": 26, "lch-rows-search-open": 24 } as Record<string, number>)[e.className] ?? 0;
         vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return this.className === "lch-rows-head" ? width - 2 : 0; });
         vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) { return of(this); });
@@ -159,6 +160,10 @@ describe("where the search stands", () => {
         expect(q(".lch-rows-head")!.lastElementChild!.className).toBe("lch-rows-close");
         // The name keeps its place and nothing wraps: 455 less the name, the two buttons, the gaps and the padding.
         expect(parseFloat(q(".lch-rows-find")!.style.flexBasis)).toBeLessThanOrEqual(455 - 96 - 86 - 26 - 3 * 8 - 16);
+    });
+    it("behind a button also where the field would leave the name three lines", () => {
+        sizes(480, 457, 33); open(12, sheet); expect(place()).toEqual({ field: true, button: false });
+        sizes(480, 457, 49); open(12, sheet); expect(place()).toEqual({ field: false, button: true });
     });
     it("behind a button in a narrow frame; pressing it again ends the search", () => {
         sizes(480, 320); open(12, sheet);

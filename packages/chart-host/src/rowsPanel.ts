@@ -390,7 +390,8 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
             const atRight = (end === 1) !== rtl;
             const f = !wide ? undefined : free.find(x => atRight ? x.box.left < to - 1 && x.box.right > to + 1 : x.box.left < from - 1 && x.box.right > from + 1);
             // A column wider than the room is whole nowhere: it is shown as far as it goes, and fades.
-            const solid = !!f && f.box.width <= to - from + 1 && (f.column.numeric || f.column.date);
+            // With no row under it, a cut heading alone hardly shows that it fades.
+            const solid = !!f && f.box.width <= to - from + 1 && (f.column.numeric || f.column.date || !shown.length);
             if (!f) { c.style.display = "none"; return; }
             if (solid) off.push(f.at);
             const left = atRight ? Math.max(f.box.left, from) : from, right = atRight ? to : Math.min(f.box.right, to), width = solid ? right - left : Math.min(right - left, 28);
@@ -577,8 +578,11 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         const wide = head.clientWidth, others = [back, all, shut].reduce((w, b) => w + (b?.offsetWidth ? b.offsetWidth + 8 : 0), 16);
         const room = wide - others - 10 - MIN_TITLE;
         if (!searching || !wide) return;
-        // No wider than leaves the name its place: a heading that wraps would push the close control down.
-        if (wide >= FIELD_FROM && room >= MIN_FIELD) { find.style.flexBasis = `${Math.min(MAX_FIELD, room)}px`; return; }
+        if (wide >= FIELD_FROM && room >= MIN_FIELD) {
+            // No wider than leaves the name its place: a heading that wraps would push the close control down. And only beside a name of two lines at most.
+            find.style.flexBasis = `${Math.min(MAX_FIELD, room)}px`;
+            if (title.offsetHeight <= 2 * LINE + 2) return;
+        }
         lens.style.display = "inline-flex";
         // Too narrow for the name beside the buttons: the name takes the first line, they the second.
         if (wide - others - lens.offsetWidth - 8 < MIN_TITLE) title.style.flexBasis = "100%";
