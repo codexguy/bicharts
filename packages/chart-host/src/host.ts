@@ -846,9 +846,11 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
     // is told it is drawn on and what is there can't differ.
     const stylePage = readStylePage(config.code);
     const pagePainter = stylePagePainter(container);
+    let pagePaint: string | null = null;      // the style's background in force
+    let pageLetGo = false;                    // taken off with a chart that said it can't draw this data
     const resolveForHost = (input: ResolveOptionsInput): RenderOptions => {
         const page = stylePageInForce(stylePage, input);
-        if (stylePage) pagePainter.paint(page?.paint ?? null);
+        if (stylePage) { pagePainter.paint(pagePaint = page?.paint ?? null); pageLetGo = false; }
         const out = resolveOptions(page ? { ...input, ...page.options } : input);
         const named = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
         const bg = named(out.backgroundColor) ? out.backgroundColor : undefined;
@@ -1873,6 +1875,8 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
         if (config.onInvalidSentinel && isInvalidSentinelError(message)) {
             stopAnim();
             container.innerHTML = "";
+            // An empty frame isn't left in the style's color; the next draw puts it back.
+            if (pagePaint) { pagePainter.paint(null); pageLetGo = true; }
             config.onInvalidSentinel({ reason: invalidSentinelReason(message), message });
             return null;
         }
@@ -1899,6 +1903,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
             if (hasRendered && keepScroll) rememberScroll(container, scrollKey());   // where the reader was, before the clear sends it to the top
             container.innerHTML = "";            // the host owns clearing between renders
             undoTableTurn(container);
+            if (pageLetGo) { pagePainter.paint(pagePaint); pageLetGo = false; }
             container.classList?.add(HOST_CONTAINER_CLASS);      // an older host leaving this element may have taken it
             selfRedraw?.takeRecords();           // ...so that clear is not the chart redrawing itself
             focusTrack?.forget();                // ...and focus across it is focusWas's, given back after the draw
