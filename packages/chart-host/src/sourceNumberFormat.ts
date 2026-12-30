@@ -63,22 +63,30 @@ export function numberFormatOf(row: number, column: any, formats: SourceFormats 
     return format ? { format, dialect: formats!.dialect } : { format: column?.modelFormat as string | undefined, dialect: "dotnet" };
 }
 
-/** Whether a format shows a number as a percent or as money; null for neither. */
-function kindOfFormat(raw: string | null | undefined, dialect: SourceFormatDialect): "percent" | "currency" | null {
+type ShownAs = "percent" | "currency" | "whole" | null;
+
+/** Whether a format shows a number as a percent, as money or without decimals; null for none of them. */
+function kindOfFormat(raw: string | null | undefined, dialect: SourceFormatDialect): ShownAs {
     const f = String(raw ?? "").trim();
     if (dialect === "dotnet") {
         if (/^p\d{0,2}$/i.test(f) || /^percent(age)?$/i.test(f)) return "percent";
         if (/^c\d{0,2}$/i.test(f) || /^currency$/i.test(f)) return "currency";
+        if (/^[nf]0$/i.test(f)) return "whole";
     }
     if (/\p{Sc}/u.test(f.replace(/\[\$-[^\]]*\]/g, "")) || /\[\$[^\]-]/.test(f)) return "currency";
     // A quoted or escaped percent sign is text and multiplies nothing.
-    return /%/.test(f.replace(/"[^"]*"|'[^']*'|\\./g, "")) ? "percent" : null;
+    const bare = f.replace(/"[^"]*"|'[^']*'|\\./g, "");
+    if (/%/.test(bare)) return "percent";
+    if (/%/.test(f)) return null;   // 0"%" shows 12 as "12%": numbers in percents, and no amount
+    // The part for numbers above zero, without its color or the padding of Excel's own accounting formats ("_(* #,##0_)").
+    const digits = bare.replace(/\[[^\]]*\]|[_*]./g, "").split(";")[0];
+    return /[0#]/.test(digits) && !/[^0#,()+\s-]/.test(digits) ? "whole" : null;
 }
 
-/** How EVERY number of a column is shown: as percents, as money, or null when they differ or no format says so. */
-export function columnShownAs(data: readonly any[][], at: number, column: any, formats: SourceFormats | null | undefined): "percent" | "currency" | null {
-    const read = new Map<string, "percent" | "currency" | null>();
-    let all: "percent" | "currency" | null = null;
+/** How EVERY number of a column is shown: as percents, as money, without decimals, or null when they differ or no format says so. */
+export function columnShownAs(data: readonly any[][], at: number, column: any, formats: SourceFormats | null | undefined): ShownAs {
+    const read = new Map<string, ShownAs>();
+    let all: ShownAs = null;
     for (let r = 0; r < data.length; r++) {
         if (typeof data[r]?.[at] !== "number") continue;
         const { format, dialect } = numberFormatOf(r, column, formats), key = dialect + (format ?? "");

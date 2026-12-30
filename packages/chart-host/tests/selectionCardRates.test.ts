@@ -1,3 +1,4 @@
+import * as fs from "node:fs";
 import { describe, it, expect } from "vitest";
 import { computeSelectionCard } from "../src/selectionCard";
 import { markRows } from "../src/markRows";
@@ -39,6 +40,24 @@ describe("the selection card on rates", () => {
         const split = payload([col("Allocation", { modelFormat: "0%" })], [["A", 0.4], ["B", 0.35], ["C", 0.25]]);
         for (const picked of [[0], [1], [0, 1], [0, 1, 2]]) expect(lines(split, picked)[0]).toMatch(/^Sum of Allocation: \d+% .*of total/);
         for (const picked of [[0], [1], [0, 1], [2]]) expect(lines(DATA, picked)[0]).toMatch(/^Average of RevenueYoY/);
+    });
+
+    it("adds up a variance whose format says amount, and no other", () => {
+        const first = (name: string, more: any, opts: any = {}) => lines(payload([col(name, more)], [["East", 12000], ["East", -3000], ["West", 500]]), [0, 1], opts)[0];
+        const { varianceCases } = JSON.parse(fs.readFileSync(new URL("../../shape-core/tests/fixtures/rates-not-summed.json", import.meta.url), "utf8"));
+        for (const c of varianceCases) {
+            const line = lines(payload([col(c.name, { modelFormat: c.format, additivity: c.additivity })], c.numbers.map((n: number, i: number) => ["R" + i, n])), [0])[0];
+            expect(line, `${c.name} ${c.format}`).toMatch(c.expect === "sum" ? /^Sum of/ : /^(Average|Variance) /);
+        }
+        const excel = (f: string) => ({ sourceFormats: { dialect: "excel", byColumn: { "Budget Variance": f } } });
+        expect(first("Budget Variance", { modelFormat: "$#,##0;($#,##0)" })).toMatch(/^Sum of Budget Variance: \$9,000 .*of total/);
+        for (const f of ["#,0", "#,##0;(#,##0)", "0", "N0", "C2"]) expect(first("Budget Variance", { modelFormat: f })).toMatch(/^Sum of/);
+        for (const f of ["$#,##0.00", "#,##0", "_(* #,##0_);_(* (#,##0);_(* \"-\"??_);_(@_)", "#,##0;[Red]-#,##0", "[$-409]#,##0"]) expect(first("Budget Variance", {}, excel(f))).toMatch(/^Sum of/);
+        for (const f of ["0.00", "#,##0.00", "General", "0%", '0.0"%"', "[$-409]0.00", "d/m/yyyy", "0E+0"]) expect(first("Budget Variance", {}, excel(f))).toMatch(/^Average of/);
+        expect(first("Budget Variance", {})).toMatch(/^Average of/);
+        expect(first("Variance of Sales", { modelFormat: "$#,##0" })).toMatch(/^Average of/);
+        const mixed = { sourceFormats: { dialect: "excel", byColumn: {}, ofCell: (r: number) => (r === 2 ? "0.0" : "#,##0") } };
+        expect(first("Budget Variance", {}, mixed)).toMatch(/^Average of/);
     });
 
     it("the total under the rows says the same", () => {

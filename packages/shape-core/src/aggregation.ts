@@ -89,8 +89,8 @@ export interface AggregationColumn {
 
 /** What a column's numbers say about adding them up. */
 export interface AggregationNumbers {
-    /** How every number in the column is shown, where its format says so. */
-    shownAs: "percent" | "currency" | null;
+    /** How every number in the column is shown, where its format says so; "whole": without decimals, neither percent nor money. */
+    shownAs: "percent" | "currency" | "whole" | null;
     /** They can be rates: none beyond 200 either way and at least one that isn't whole. Whole numbers alone may be counts. */
     canBeRates: boolean;
     /** Together they make one whole, 1 or 100: two numbers or more, none negative. */
@@ -835,6 +835,20 @@ export function nameIsRateInPercents(name: string | null | undefined): boolean {
     return has(PERCENT_RATE_WORDS.last, last) || (last === "time" && t[t.length - 2] === "on");
 }
 
+/** A VARIANCE THAT IS AN AMOUNT. "Budget Variance" is a difference of two amounts and adds up; "Delivery Variance" may be the
+ *  statistic, which doesn't. The name can't tell them apart, so the column's format decides: money, or a number without
+ *  decimals. Not the sign of its numbers: a filter that leaves only the positive ones would turn a sum into an average.
+ *  "Variance of X" is what a host calls the statistic, in the format of X ("Variance de X" in French). Any other word that says
+ *  rate still does, and so does "per". */
+export function varianceIsAnAmount(name: string | null | undefined, shownAs: AggregationNumbers["shownAs"] | undefined): boolean {
+    if (shownAs !== "currency" && shownAs !== "whole") return false;
+    const t = levelTokens(String(name ?? ""));
+    if (!t.includes("variance") || t.includes("per")) return false;
+    if (t.some((x, i) => x === "variance" && VARIANCE_OF.has(t[i + 1]))) return false;
+    return !nameLooksIntensiveRate(t.filter((x) => x !== "variance").join(" "));
+}
+const VARIANCE_OF = new Set(["of", "de", "des", "du", "d"]);
+
 // ── the classifier ───────────────────────────────────────────────────────────────────────────
 
 const NUMERIC_DATATYPE = /int|double|decimal|single|float|number|currency|money/i;
@@ -889,13 +903,13 @@ export function classifyForAggregation(col: AggregationColumn | null | undefined
     if (c.discourageAggregationAcrossGroups === true) {
         return { nature, additivity: "intensive_rate", basis: "host-flag", suppressed: false };
     }
-    if (nameLooksIntensiveRate(c.name)) {
+    const n = c.numbers;
+    if (nameLooksIntensiveRate(c.name) && !varianceIsAnAmount(c.name, n?.shownAs)) {
         return { nature, additivity: "intensive_rate", basis: "name", suppressed: false };
     }
     if (nameLooksLevelNotSum(c.name)) {
         return { nature, additivity: "intensive_rate", basis: "name", suppressed: false };
     }
-    const n = c.numbers;
     if (n && n.shownAs !== "currency" && (n.shownAs === "percent" || n.canBeRates) && nameSuggestsRate(c.name)) {
         return { nature, additivity: "intensive_rate", basis: "name", suppressed: false };
     }
