@@ -815,6 +815,25 @@ export function nameSuggestsRate(name: string | null | undefined): boolean {
     return t.some((x) => PERIOD_CHANGE_WORDS.has(x)) || PERIOD_CHANGE_LAST_WORDS.has(last) || ATTAINMENT_LAST_WORDS.has(last);
 }
 
+/** Words that name a rate once the numbers are shown as percents, and may be an amount or a count otherwise ("Discount" is
+ *  0.15 or 1,250). As the last word, before a word of `after`; a name with a word of `never` says how a whole is divided. The
+ *  numbers have no say: 60% and 40% churn add up to one whole by accident, and a filter would turn an average into a sum. */
+export const PERCENT_RATE_WORDS = {
+    last: ["churn", "conversion", "discount", "return", "attrition", "penetration", "sla", "growth", "retention", "satisfaction", "completion", "adoption"],
+    after: ["goal", "target", "performance", "delivery"],
+    never: ["of", "to", "mix", "split", "allocation", "contribution", "distribution", "breakdown", "composition"],
+} as const;
+
+/** Is a percent column of this NAME a rate, whatever its numbers add up to? */
+export function nameIsRateInPercents(name: string | null | undefined): boolean {
+    const has = (words: readonly string[], w: string | undefined) => w !== undefined && words.includes(w);
+    const t = levelTokens(String(name ?? "")).filter((x) => !/^\d+$/.test(x));
+    if (t.some((x) => has(PERCENT_RATE_WORDS.never, x))) return false;
+    while (t.length > 1 && has(PERCENT_RATE_WORDS.after, t[t.length - 1])) t.pop();
+    const last = t[t.length - 1];
+    return has(PERCENT_RATE_WORDS.last, last) || (last === "time" && t[t.length - 2] === "on");
+}
+
 // ── the classifier ───────────────────────────────────────────────────────────────────────────
 
 const NUMERIC_DATATYPE = /int|double|decimal|single|float|number|currency|money/i;
@@ -877,6 +896,9 @@ export function classifyForAggregation(col: AggregationColumn | null | undefined
     }
     const n = c.numbers;
     if (n && n.shownAs !== "currency" && (n.shownAs === "percent" || n.canBeRates) && nameSuggestsRate(c.name)) {
+        return { nature, additivity: "intensive_rate", basis: "name", suppressed: false };
+    }
+    if (n?.shownAs === "percent" && nameIsRateInPercents(c.name)) {
         return { nature, additivity: "intensive_rate", basis: "name", suppressed: false };
     }
     // Shown as percents: a rate, unless they are the shares of one whole.

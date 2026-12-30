@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import * as fs from "node:fs";
 import { classifyForAggregation, defaultAggregation, isAggregationAllowed, readAggregationNumbers, shareOfTotalIsHonest } from "../src/index";
+import { PERCENT_RATE_WORDS } from "../src/aggregation";
 
 // A RATE IS NOT ADDED UP, WHERE THE NAME SUGGESTS ONE AND THE NUMBERS AGREE, OR WHERE THE FORMAT SAYS PERCENT.
 //
@@ -23,5 +24,10 @@ describe("rates are not summed", () => {
 
     it("a name that already meant a rate is one still, whatever the numbers add up to", () => {
         expect(defaultAggregation({ name: "Market Share", isMeasure: true, numbers: readAggregationNumbers([0.4, 0.6], "percent") })).toBe("average");
+    });
+
+    it("the words that name a rate in percents are the ones in the shared table", () => {
+        const table = JSON.parse(fs.readFileSync(new URL("./fixtures/rates-not-summed.json", import.meta.url), "utf8")) as { percentRates: unknown };
+        expect(PERCENT_RATE_WORDS).toEqual(table.percentRates);
     });
 });
