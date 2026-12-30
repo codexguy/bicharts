@@ -20,7 +20,7 @@
     "validate:visual": "node scripts/validate-visual.mjs"
   },
   "dependencies": {
-    "@bicharts/chart-host": "^0.6.157",
+    "@bicharts/chart-host": "^0.6.159",
     "@microsoft/fabric-app-data": "1.1.0",
     "@microsoft/fabric-app-data-embed-client": "1.0.0",
     "@microsoft/fabric-app-data-proxy": "1.0.0",
