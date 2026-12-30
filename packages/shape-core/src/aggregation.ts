@@ -817,17 +817,18 @@ export function nameSuggestsRate(name: string | null | undefined): boolean {
 
 /** Words that name a rate once the numbers are shown as percents, and may be an amount or a count otherwise ("Discount" is
  *  0.15 or 1,250). As the last word, before a word of `after`; a name with a word of `never` says how a whole is divided. The
- *  numbers have no say: 60% and 40% churn add up to one whole by accident, and a filter would turn an average into a sum. */
+ *  "gt", "ct" and "rt" are Power BI's own names for a share of a total ("%GT Discount"). The numbers have no say: 60% and 40%
+ *  churn add up to one whole by accident, and a filter would turn an average into a sum. */
 export const PERCENT_RATE_WORDS = {
     last: ["churn", "conversion", "discount", "return", "attrition", "penetration", "sla", "growth", "retention", "satisfaction", "completion", "adoption"],
-    after: ["goal", "target", "performance", "delivery"],
-    never: ["of", "to", "mix", "split", "allocation", "contribution", "distribution", "breakdown", "composition"],
+    after: ["goal", "target", "performance", "delivery", "q", "fy", "ytd", "qtd", "mtd"],
+    never: ["of", "to", "mix", "split", "allocation", "contribution", "distribution", "breakdown", "composition", "gt", "ct", "rt"],
 } as const;
 
 /** Is a percent column of this NAME a rate, whatever its numbers add up to? */
 export function nameIsRateInPercents(name: string | null | undefined): boolean {
     const has = (words: readonly string[], w: string | undefined) => w !== undefined && words.includes(w);
-    const t = levelTokens(String(name ?? "")).filter((x) => !/^\d+$/.test(x));
+    const t = levelTokens(String(name ?? "").replace(/%/g, " ")).filter((x) => !/^\d+$/.test(x));   // "Churn %" is "Churn"
     if (t.some((x) => has(PERCENT_RATE_WORDS.never, x))) return false;
     while (t.length > 1 && has(PERCENT_RATE_WORDS.after, t[t.length - 1])) t.pop();
     const last = t[t.length - 1];

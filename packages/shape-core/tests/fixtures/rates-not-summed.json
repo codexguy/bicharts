@@ -1,7 +1,7 @@
 {
   "rule": "a rate is averaged and has no share of a total; an amount and the shares of one whole are summed",
   "fields": "name; numbers: every value of the column; shownAs: percent, currency or null; additivity: as measured, if any; expect: average or sum",
-  "percentRates": { "last": ["churn", "conversion", "discount", "return", "attrition", "penetration", "sla", "growth", "retention", "satisfaction", "completion", "adoption"], "after": ["goal", "target", "performance", "delivery"], "never": ["of", "to", "mix", "split", "allocation", "contribution", "distribution", "breakdown", "composition"] },
+  "percentRates": { "last": ["churn", "conversion", "discount", "return", "attrition", "penetration", "sla", "growth", "retention", "satisfaction", "completion", "adoption"], "after": ["goal", "target", "performance", "delivery", "q", "fy", "ytd", "qtd", "mtd"], "never": ["of", "to", "mix", "split", "allocation", "contribution", "distribution", "breakdown", "composition", "gt", "ct", "rt"] },
   "cases": [
     { "name": "RevenueYoY", "numbers": [0.22, -0.05, 0.11], "shownAs": null, "expect": "average" },
     { "name": "Sum of RevenueYoY", "numbers": [0.22, -0.05, 0.11], "shownAs": null, "additivity": "additive", "expect": "average" },
@@ -65,6 +65,18 @@
     { "name": "Discount", "numbers": [10.5, 20.25], "shownAs": null, "expect": "sum", "why": "may be an amount: these names count only in percents" },
     { "name": "Discount", "numbers": [10.5, 20.25], "shownAs": "currency", "expect": "sum" },
     { "name": "Discount Allocation", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "sum", "why": "the shares of one whole" },
+    { "name": "Churn %", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "average" },
+    { "name": "Churn (%)", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "average" },
+    { "name": "Discount%", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "average" },
+    { "name": "On-Time Delivery %", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "average" },
+    { "name": "SLA %", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "average" },
+    { "name": "% Churn", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "average" },
+    { "name": "Churn Q1", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "average" },
+    { "name": "Churn FY25", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "average" },
+    { "name": "Churn YTD %", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "average" },
+    { "name": "%GT Discount", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "sum", "why": "a share of the grand total, as Power BI names it" },
+    { "name": "%GT Sum of Discount", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "sum" },
+    { "name": "%CT Churn", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "sum" },
     { "name": "Contribution to Growth", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "sum", "why": "the shares of one whole" },
     { "name": "Churn", "numbers": [0.6, 0.4], "shownAs": "percent", "additivity": "part_of_whole", "expect": "sum", "why": "measured: each month adds up to one whole" }
   ]
