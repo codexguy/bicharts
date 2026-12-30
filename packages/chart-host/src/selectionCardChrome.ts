@@ -477,13 +477,17 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         } catch { return header; }
     }
 
+    /** The list or its text, as the reader left it on this chart; another chart starts with the list. */
+    let view = { text: false }, viewOf: string | null | undefined;
     /** Open the rows of the card at `from`. The card steps aside if the panel would cover it, and comes back with the focus. */
     function openRows(rowIdxs: readonly number[], name: string, marks: number, from: HTMLElement, opener: HTMLElement): void {
         panel?.close();
         try {
             const list = rowsOf(rowIdxs);
             if (!list) return;
-            const open = openRowsPanel({ container, source: deps.rows!, strings: deps.strings, cultureCode: deps.cultureCode, log, one: pressedOne(rowIdxs), hides: top => under(rowIdxs, top) }, list, name, marks, () => {
+            const code = deps.getCode?.();
+            if (code !== viewOf) { view = { text: false }; viewOf = code; }
+            const open = openRowsPanel({ container, view, source: deps.rows!, strings: deps.strings, cultureCode: deps.cultureCode, log, one: pressedOne(rowIdxs), hides: top => under(rowIdxs, top) }, list, name, marks, () => {
                 panel = null;
                 from.style.visibility = "visible";
                 if (from.isConnected) opener.focus({ preventScroll: true });

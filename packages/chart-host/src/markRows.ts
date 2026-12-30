@@ -61,6 +61,8 @@ export interface MarkRows {
     totals: Map<string, RowsTotal>;
     /** What one cell reads, whole. */
     text(row: number, column: RowsColumn): string;
+    /** The cell's value as the payload holds it. */
+    raw(row: number, column: RowsColumn): unknown;
 }
 
 /** Rows drawn at once, added by each press, and at most. */
@@ -154,7 +156,7 @@ export function markRows(payload: RenderPayload | null | undefined, rowIdxs: rea
         }
         return String(raw);
     };
-    return { rows, columns, totals, text };
+    return { rows, columns, totals, text, raw: (row, column) => data[row]?.[column.index] };
 }
 
 /** A number whose source states no format: the card's two decimals, and never the stored digits behind them. Unlike the card it is not shortened

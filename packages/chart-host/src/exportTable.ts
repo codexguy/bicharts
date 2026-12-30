@@ -283,7 +283,8 @@ export function excelNumberFormat(col: Pick<ExportColumn, "d3Format" | "modelFor
 
 // A text cell that starts like a formula would RUN in a spreadsheet that opens the file; it is written with a leading
 // apostrophe, so it reads as the text it is. Numbers are written as numbers and are never touched.
-const FORMULA_START_RE = /^[=+\-@\t\r]/;
+// The full-width signs count too: some spreadsheets read them as the plain ones.
+export const FORMULA_START_RE = /^[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20]/;
 
 function csvField(s: string): string {
     return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;

@@ -1,5 +1,6 @@
 // THE ROWS PANEL: the rows behind a mark, docked to the bottom of the chart's own frame. markRows.ts decides what it holds and what may
-// be said about it; this draws it. It reads and points, nothing else: no row leaves the page, and the log gets counts and case names only.
+// be said about it; this draws it. It reads and points, nothing else: no row leaves the page but by
+// the reader's own copy, and the log gets counts and case names only.
 //
 // Styled here through element styles, not by classes a host has to know, so it looks the same in every host.
 
@@ -8,6 +9,7 @@ import { hostText, type StringSource } from "./hostText";
 import { chartNumberCulture, isRightToLeft } from "./numberCulture";
 import { compositeOver, contrastRatio, relativeLuminance, toRGBA } from "./labelContrast";
 import { SEARCH_MAX_CHARS, SEARCH_MIN_ROWS, searchable, searchHits, searchWords } from "./rowsSearch";
+import { rowsAsTable, rowsAsText } from "./rowsText";
 import { ROWS_MAX, ROWS_STEP, rowsCases, showsTotals, type MarkRows, type RowFacts, type RowsCase } from "./markRows";
 
 /** What going to the rows came to. Only "found" has selected anything. */
@@ -25,6 +27,8 @@ export interface RowSource {
     goTo?(rows: number[]): Promise<GoToRows>;
     /** The frame's own colors. Without them, dark on white. `highContrast`: the reader's theme allows these two and no other. */
     colors?(): { background: string; text: string; highContrast?: boolean } | null;
+    /** Whether the reader may switch the list to text to copy. Each host decides; without an answer there is no such switch. */
+    asText?(): boolean;
 }
 
 /** Whether the rows are offered on a chart: never for a type that isn't reviewed (`all`). Else as its author chose ("1", "0"); not chosen (""), on for a
@@ -43,6 +47,8 @@ export interface RowsPanelDeps {
     one?: boolean;
     /** Whether a panel whose top edge is at this page height would hide the picked marks: then it takes the whole frame. */
     hides?: (top: number) => boolean;
+    /** Whether the list shows as text. Kept by the caller, so that the next mark's list opens the way the reader left this one. */
+    view?: { text: boolean };
 }
 
 export interface RowsPanel {
@@ -57,6 +63,8 @@ export const ROWS_PANEL_CLASS = "lch-rows";
 const SETTLE_MS = 700;
 /** How far the sentence above the list lies over its upper edge, in pixels. */
 const LAP = 3;
+/** How far the notice lies over the heading above it, in pixels. */
+const LIFT = 2;
 /** The table lies this much above the list's own edge, at rest as on its way, so the headings don't move with the first turn of the wheel. */
 const TUCK = 2;
 /** Under this frame height, or with room for fewer rows than MIN_ROWS, the panel is the whole frame. */
@@ -67,6 +75,8 @@ const LINE = 1.35 * 12, MIN_TEXT = 64;
 const FIELD_FROM = 400, MIN_TITLE = 96, MIN_FIELD = 140, MAX_FIELD = 200;
 /** The keys gather for a moment before a search; over so many cells the first one reads the list in slices, so the page never stands still. */
 const TYPING_MS = 40, SLICE_FROM = 60000, SLICE_MS = 8;
+/** How long the panel says that the text was copied. */
+const SAID_MS = 2000;
 
 /** A count as the reader groups it: "1,240". */
 export function rowsCount(n: number, culture?: string): string {
@@ -193,19 +203,37 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     lens.title = T("rows.search", "Search");
     lens.setAttribute("aria-expanded", "false");
     const searching = total >= SEARCH_MIN_ROWS;
+    // The list as text to copy: a switch after the search, with its word where there is room.
+    const view = deps.view ?? { text: false }, offersText = (() => { try { return source.asText?.() === true; } catch { return false; } })();
+    if (!offersText) view.text = false;
+    const flip = style(button("text", ""), { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "6px", padding: "0 4px" });
+    flip.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M1.5 3h11M1.5 7h11M1.5 11h7"/></svg>';
+    const flipWord = style(make("span", "text-word", T("rows.text", "Text to copy")), { display: "none" });
+    flip.append(flipWord);
+    flip.title = T("rows.text", "Text to copy");
+    flip.setAttribute("aria-label", T("rows.text", "Text to copy"));
+    flip.setAttribute("aria-pressed", "false");
+    // Its place is kept while the list shows, so that nothing in the heading moves when it comes.
+    const copyWord = T("rows.text.copy", "Copy"), copy = style(button("copy", copyWord), { padding: "2px 10px", visibility: "hidden" });
+    copy.setAttribute("aria-label", copyWord);
     // The way out comes first, so that a narrow heading wraps the other button and never this one.
-    head.append(title, back, ...(searching ? [find] : []), ...(all ? [all] : []), ...(searching ? [lens] : []), shut);
+    head.append(title, back, ...(searching ? [find, lens] : []), ...(offersText ? [copy, flip] : []), ...(all ? [all] : []), shut);
 
     // It lies LAP pixels over the list's upper edge, and over all in it: on a page drawn at 103% a row on its way out can shine through at that
     // edge, whatever the heading there covers. The heading makes up for those pixels.
-    const status = style(make("div", "status"), { padding: "0 8px 4px", position: "relative", zIndex: "5", background: band });
+    const status = style(make("div", "status"), { padding: `${LIFT}px 8px 4px`, marginTop: `-${LIFT}px`, boxSizing: "border-box", position: "relative", zIndex: "5", background: band });
+    // Over the heading's lower edge too, for the same reason.
     status.setAttribute("role", "status");
     const scroller = style(make("div", "scroll"), { overflow: "auto", flex: "1 1 auto", minHeight: "0", marginTop: `-${LAP}px`, scrollbarColor: bar });
+    const body = style(make("div", "body"), { display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: "0", position: "relative" });
+    body.append(scroller);
     const foot = style(make("div", "foot"), { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 8px", padding: "4px 8px" });
-    el.append(head, status, scroller, foot);
+    el.append(head, status, body, foot);
 
     // Without a name the pick may be a lasso's: "these marks", unless it is known to be one.
     const several = marks > 1 || (!name && !deps.one);
+    /** How many lines the reader has before them. */
+    const listed = () => view.text ? Math.min(shown.length, ROWS_MAX) : drawn;
     const sentence = (c: RowsCase): string => {
         switch (c) {
             case "changed": return T("rows.case.changed", "The table has changed since this chart was drawn. Redraw the chart to go to the rows.");
@@ -215,7 +243,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
             case "grouped": return T("rows.case.grouped", "Each line is a total as the report grouped it, not a single record.");
             case "filtered": return T("rows.case.filtered", "A filter is on. Rows it hides aren't in the chart or in this list.");
             case "columns": return T("rows.case.columns", "Only the columns sent to the chart are listed.");
-            case "window": return lines ? T("rows.case.window.lines", "Showing {drawn} of {all} lines.", { drawn: N(drawn), all: N(total) }, total) : T("rows.case.window", "Showing {drawn} of {all} rows.", { drawn: N(drawn), all: N(total) }, total);
+            case "window": return lines ? T("rows.case.window.lines", "Showing {drawn} of {all} lines.", { drawn: N(listed()), all: N(total) }, total) : T("rows.case.window", "Showing {drawn} of {all} rows.", { drawn: N(listed()), all: N(total) }, total);
             case "all": return several
                 ? T("rows.case.all.marks", { one: "The only row behind these marks.", other: "All {n} rows behind these marks." }, { n: N(total) }, total)
                 : T("rows.case.all", { one: "The only row behind this mark.", other: "All {n} rows behind this mark." }, { n: N(total) }, total);
@@ -466,17 +494,18 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     function say(): void {
         // While a search is on, the list isn't everything, and says so before all else. The second number stays the one in the heading.
         const cases: RowsCase[] = words.length ? ["window", ...rowsCases(facts, { rows: total, drawn: total, changed }).filter(c => c !== "all" && c !== "unknown")]
-            : rowsCases(facts, { rows: total, drawn, changed });
+            : rowsCases(facts, { rows: total, drawn: listed(), changed });
         // Plain description has no sign. What a reader could go wrong without has one: the list lacks rows, or can't lead back to them.
         const caution = cases.some(c => c === "partial" || c === "filtered" || c === "changed");
         status.replaceChildren();
+        status.style.minHeight = "";
         if (caution) {
             const sign = style(make("span", "sign", "!"), { display: "inline-block", width: "14px", height: "14px", lineHeight: "14px", marginInlineEnd: "6px",
                 borderRadius: "50%", textAlign: "center", fontSize: "11px", fontWeight: "700", background: "#d97706", color: "#000" });
             sign.setAttribute("aria-hidden", "true");
             status.append(sign);
         }
-        const said = make("span", "said", cases.map(sentence).join(" "));
+        const said = make("span", "said", [...cases.map(sentence), ...(view.text && !shown.length ? [nothing.textContent] : [])].join(" "));
         if (!caution && soft) said.style.opacity = "0.8";
         status.append(said);
         status.style.background = caution ? `color-mix(in srgb, #d97706 14%, ${band})` : band;
@@ -502,7 +531,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
             tfoot.append(tr);
         }
         foot.replaceChildren();
-        if (drawn < Math.min(shown.length, ROWS_MAX)) {
+        if (!view.text && drawn < Math.min(shown.length, ROWS_MAX)) {
             const step = Math.min(ROWS_STEP, Math.min(shown.length, ROWS_MAX) - drawn);
             const more = button("more", T("rows.more", "Show {n} more", { n: N(step) }, step));
             more.addEventListener("click", () => {
@@ -521,11 +550,94 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
                 (foot.querySelector("button") ?? title).focus({ preventScroll: true });
             });
             foot.append(more);
-        } else if (drawn < shown.length && sheet) foot.append(T("rows.rest", "The rest are in the sheet."));
+        } else if (listed() < shown.length && sheet) foot.append(T("rows.rest", "The rest are in the sheet."));
         if (tooMany) foot.append(T("rows.too_many", "This Excel can't select separate rows together. Press a row number to go to it."));
         foot.style.display = foot.childNodes.length ? "flex" : "none";
         log("rows-panel", { rows: total, drawn, cases: cases.join(",") });
     }
+
+    // ---- the rows as text ----
+    // It lies over the list, which stays as it was under it.
+    const area = style(make("textarea", "area"), { position: "absolute", inset: "0", zIndex: "6", boxSizing: "border-box", width: "100%", height: "100%", margin: "0",
+        padding: "4px 8px", border: `1px solid ${edge}`, borderRadius: "0", background: paper, color: "inherit", font: "12px/1.5 ui-monospace, Consolas, Menlo, monospace", whiteSpace: "pre",
+        overflow: "auto", resize: "none", scrollbarColor: bar, outlineOffset: "-2px", display: "none" }) as HTMLTextAreaElement;
+    area.wrap = "off"; area.spellcheck = false;
+    // Not `readOnly`: a report page takes the keys pressed in a field it can't write to for its own, so the copy key would copy the
+    // visual and Delete would remove it. This field takes the keys as any other does, and refuses every change itself.
+    area.setAttribute("aria-readonly", "true");
+    area.inputMode = "none";
+    let written = "";
+    area.addEventListener("beforeinput", e => e.preventDefault());
+    // Text composed from several keys can't be refused beforehand, so it is taken out again.
+    area.addEventListener("input", () => { if (area.value !== written) { area.value = written; area.select(); } });
+    area.setAttribute("aria-label", T("rows.text", "Text to copy"));
+    if (offersText) body.append(area);
+    let spoken: ReturnType<typeof setTimeout> | undefined;
+    // All of it at the first press, so that the copy key is the next one; a part that the reader marks stays marked.
+    area.addEventListener("focus", () => { area.select(); style(area, { outline: `2px solid ${plain ? "Highlight" : "currentColor"}` }); });
+    area.addEventListener("blur", () => { area.style.outline = "none"; });
+    // A press on text that is already marked takes the mark away only after the click, so look once that is done.
+    area.addEventListener("click", () => setTimeout(() => { if (!closed && doc.activeElement === area && area.selectionStart === area.selectionEnd) area.select(); }));
+    // All of the text is copied as a table too, by the button and by the copy key alike. A part of it is copied as the text alone.
+    const both = (e: ClipboardEvent) => {
+        const to = e.clipboardData;
+        if (!to || area.selectionStart !== 0 || area.selectionEnd !== area.value.length) return;
+        const rows = shown.slice(0, ROWS_MAX);
+        to.setData("text/plain", rowsAsText(list, rows));
+        to.setData("text/html", rowsAsTable(list, rows));
+        e.preventDefault();
+    };
+    for (const type of ["copy", "cut"] as const) area.addEventListener(type, both);
+    /** Says in the line above the text what became of the copy, for a moment. */
+    function tell(text: string, ms: number): void {
+        const line = status.querySelector<HTMLElement>(`.${ROWS_PANEL_CLASS}-said`);
+        if (closed || !line) return;
+        clearTimeout(spoken);
+        // A notice of two lines keeps its room, so that the text under it stays where it is.
+        status.style.minHeight = `${status.offsetHeight}px`;
+        line.textContent = text;
+        spoken = setTimeout(() => { if (!closed && view.text) say(); }, ms);
+    }
+    copy.addEventListener("click", async () => {
+        area.focus({ preventScroll: true });
+        area.select();
+        // The browser's own copy needs no permission; some frames refuse one of the two ways, some both.
+        let route = "";
+        try { if (doc.execCommand?.("copy")) route = "browser"; } catch { /* the other way */ }
+        if (!route) try { const c = doc.defaultView?.navigator?.clipboard; if (c) { await c.writeText(area.value); route = "clipboard"; } } catch { /* the reader's own key */ }
+        log("rows-copy", { rows: Math.min(shown.length, ROWS_MAX), route: route || "none" });
+        tell(route ? T("rows.text.copied", "Copied") : T("rows.text.keys", "Press Ctrl+C (Cmd+C on a Mac) to copy, then Escape."), route ? SAID_MS : 3 * SAID_MS);
+    });
+    /** The text follows the list: the same rows, in the same order, up to the same limit. */
+    function fill(): void {
+        if (!view.text) return;
+        area.value = written = rowsAsText(list, shown.slice(0, ROWS_MAX));
+        area.scrollTop = 0; area.scrollLeft = 0;
+        if (doc.activeElement === area) area.select();
+    }
+    /** Draws the switch and what it stands on. */
+    function face(): void {
+        flip.setAttribute("aria-pressed", String(view.text));
+        const on = view.text;
+        style(flip, plain ? { background: on ? (forced ? "Highlight" : colors.text) : "transparent", color: on ? (forced ? "HighlightText" : colors.background) : "inherit" }
+            : { background: on ? "color-mix(in srgb, currentColor 14%, transparent)" : "transparent", borderColor: on ? edge : "", boxShadow: on ? `inset 0 0 0 1px ${edge}` : "none" });
+        if (!on) flip.style.border = line;
+        flip.style.setProperty("forced-color-adjust", plain && on ? "none" : "");
+        area.style.display = on ? "block" : "none";
+        copy.style.visibility = on ? "" : "hidden";
+        // Out of sight and out of the Tab key's way, with its place and its scroll kept.
+        scroller.style.visibility = on ? "hidden" : "";
+        for (const c of covers) c.style.visibility = on ? "hidden" : "";
+        fill();
+    }
+    flip.addEventListener("click", () => {
+        view.text = !view.text;
+        log("rows-text", { on: view.text, rows: Math.min(shown.length, ROWS_MAX) });
+        face();
+        say();
+        if (view.text) area.focus({ preventScroll: true });
+        else { cut(); snap(); }
+    });
 
     // ---- the search ----
     /** What each row says, as a search reads it: its cells, one after another, so that no word is found across two of them. */
@@ -556,6 +668,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         cut();
         snap();
         scroller.scrollTop = 0;
+        fill();
         log("rows-search", { rows: total, found: shown.length });
     }
     function hitLook(m: HTMLElement, on: boolean): void {
@@ -601,9 +714,23 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     });
     /** Decides where the search goes: as soon as the heading's buttons are known. */
     function placeSearch(): void {
-        const wide = head.clientWidth, others = [back, all, shut].reduce((w, b) => w + (b?.offsetWidth ? b.offsetWidth + 8 : 0), 16);
+        const wide = head.clientWidth;
+        if (offersText && wide) {
+            // The switch's word, where it leaves the name and a full search field their room.
+            flipWord.style.display = "";
+            const rest = [back, all, shut, flip, copy].reduce((w, b) => w + (b?.offsetWidth ? b.offsetWidth + 8 : 0), 16);
+            if (wide - rest - MIN_TITLE * 1.5 < (searching ? MAX_FIELD + 8 : 0)) flipWord.style.display = "none";
+        }
+        // Where its word would send a button to one more line, the copy button is a sign.
+        if (offersText && wide && [back, all, shut, flip, copy].reduce((w, b) => w + (b?.offsetWidth ? b.offsetWidth + 8 : 0), 8 + (searching ? 32 : 0)) > wide) {
+            style(copy, { display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "0" });
+            copy.title = copyWord;
+            copy.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="4.5" width="8" height="8" rx="1"/><path d="M9.5 4.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg>';
+        }
+        const others = [back, all, shut, ...(offersText ? [flip, copy] : [])].reduce((w, b) => w + (b?.offsetWidth ? b.offsetWidth + 8 : 0), 16);
         const room = wide - others - 10 - MIN_TITLE;
-        if (!searching || !wide) return;
+        if (!wide) return;
+        if (!searching) { title.style.flexBasis = wide - others < MIN_TITLE ? "100%" : `${MIN_TITLE}px`; return; }
         if (wide >= FIELD_FROM && room >= MIN_FIELD) {
             // No wider than leaves the name its place: a heading that wraps would push the close control down. And only beside a name of two lines at most.
             find.style.flexBasis = `${Math.min(MAX_FIELD, room)}px`;
@@ -613,6 +740,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         // Too narrow for the name beside the buttons: the name takes the first line, they the second.
         if (wide - others - lens.offsetWidth - 8 < MIN_TITLE) title.style.flexBasis = "100%";
         style(find, { flex: "1 1 100%", display: "none" });
+        if (title.offsetHeight > 2 * LINE + 2) title.style.flexBasis = "100%";
         head.append(find);
     }
 
@@ -621,6 +749,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         if (closed) return;
         closed = true;
         clearTimeout(typing);
+        clearTimeout(spoken);
         resized?.disconnect();
         el.remove();
         onClose();
@@ -651,7 +780,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     // ---- size: up to six rows, at most 60% of the frame; a short frame is all panel ----
     const frame = container.clientHeight || 0;
     const rowH = tbody.rows[0]?.offsetHeight || 0;
-    const fixed = head.offsetHeight + status.offsetHeight + (thead.offsetHeight ? thead.offsetHeight - TUCK : 0) + foot.offsetHeight - LAP;
+    const fixed = head.offsetHeight + status.offsetHeight - LIFT + (thead.offsetHeight ? thead.offsetHeight - TUCK : 0) + foot.offsetHeight - LAP;
     const cap = Math.floor(frame * MAX_FRACTION);
     /** The first `n` lines as they are drawn, and the totals when that is all of them. */
     const heightOf = (n: number) => Array.from(tbody.rows).slice(0, n).reduce((h, r) => h + r.offsetHeight, 0) + (total <= n ? tfoot.offsetHeight || 0 : 0);
@@ -663,6 +792,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     // Back to chart is wider than the close control it stands in for.
     if (whole) placeSearch();
     el.dataset.size = whole ? "whole" : "docked";
+    if (view.text) { face(); say(); }
     settle();
     hold();
     cut();

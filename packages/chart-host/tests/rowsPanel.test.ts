@@ -55,6 +55,24 @@ describe("the heading on a narrow chart", () => {
         expect(text("title")!.endsWith(kept().textContent!)).toBe(true);
         expect(kept().textContent!.startsWith("\u20682\u2069")).toBe(true);
     });
+    it("gives a name of more than two lines a line of its own, with the controls below it", () => {
+        const wide: Record<string, number> = { "lch-rows-all": 94, "lch-rows-text": 24, "lch-rows-close": 24, "lch-rows-search-open": 24 };
+        const width = (e: HTMLElement) => Object.entries(wide).find(([c]) => e.classList.contains(c))?.[1] ?? 0;
+        const spies = (lines: number) => [
+            vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(318),
+            vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) { return width(this); }),
+            vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+                return !this.classList.contains("lch-rows-title") ? 0 : this.style.flexBasis === "100%" ? 16 : Math.round(lines * 16.2);
+            })];
+        const basis = (lines: number) => {
+            payload = table(12);
+            const on = spies(lines);
+            try { mount({ ...withSheet, asText: () => true }); open(Array.from({ length: 12 }, (_, i) => i)); return q(".lch-rows-title")!.style.flexBasis; }
+            finally { on.forEach(s => s.mockRestore()); }
+        };
+        expect(basis(2)).toBe("96px");
+        expect(basis(3)).toBe("100%");
+    });
 });
 
 describe("the edge the rows scroll out at", () => {

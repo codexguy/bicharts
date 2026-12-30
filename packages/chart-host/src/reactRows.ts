@@ -15,6 +15,8 @@ export interface PageRowsDeps {
     getAggregation(): string;
     getCode(): string | null | undefined;
     getFacts(): RowFacts;
+    /** Whether the page lets its readers take the rows as text. */
+    getAsText?(): boolean;
     cultureCode?: string;
 }
 
@@ -31,7 +33,7 @@ export function mountPageRows(deps: PageRowsDeps): SelectionCards {
         cultureCode: deps.cultureCode,
         strings: chartHostStrings(deps.cultureCode),
         ownLook: true,
-        rows: { enabled: () => true, facts: deps.getFacts, colors: () => pageColors(container) },
+        rows: { enabled: () => true, facts: deps.getFacts, colors: () => pageColors(container), asText: () => deps.getAsText?.() === true },
     });
     return cards;
 }

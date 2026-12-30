@@ -145,6 +145,11 @@ describe("tableToCsv", () => {
         expect(lines[0]).toBe("'=HEADER(),n");
         expect(lines.slice(1, -1)).toEqual(["'=SUM(A1:A9),-5", "'+1,3", "'-x,0", "'@cmd,1", "'\tTab,2", "\"'\rcr\",2", "a=b,1"]);
     });
+    it("a line feed and the full-width signs count as the start of a formula too", () => {
+        const csv = tableToCsv({ columns: [{ name: "T", type: "text" }], rows: [["\n=1"], ["\uFF1D1"], ["\uFF0B1"], ["\uFF0D1"], ["\uFF20a"]] } as any);
+        expect(csv).toContain("\"'\n=1\"");
+        for (const c of ["\uFF1D1", "\uFF0B1", "\uFF0D1", "\uFF20a"]) expect(csv).toContain(`\n'${c}`);
+    });
 
     it("writes numbers plainly (a point, no grouping), reads numeric text, and blanks what is not a number", () => {
         const t: ExportTable = { columns: [{ name: "n", type: "number", d3Format: ",.2f" }], rows: [[1234567.5], [" 42 "], ["1e3"], ["n/a"], [NaN], [Infinity], [true], [0], [-0.001]] };

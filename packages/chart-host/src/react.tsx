@@ -43,7 +43,10 @@ export { createFilter, createFilterScope, fromVegaInteraction, filterScopeOf, AN
          type Filter, type FilterOptions, type FilterScope, type FilterChangeReason, type ScopedFilter, type ScopeSource } from "./filterScope";
 
 /** What a page knows about the rows it gave a chart (rowsBehind). */
-export type PageRowFacts = Omit<RowFacts, "marksNameAll">;
+export type PageRowFacts = Omit<RowFacts, "marksNameAll"> & {
+    /** Lets the reader switch the list to text and copy it. Off unless the page says so: it is a way out for the rows. */
+    asText?: boolean;
+};
 
 export interface BicChartProps {
     /** Generated render() source (an ES module's `code` export, or the raw string). */
@@ -198,7 +201,7 @@ export interface BicChartProps {
      * `capabilities.rows.all` (the component chart-mcp writes sets it for you); where the drawn marks don't together name every
      * row, nothing is offered. No row leaves the page. An object turns it on and says what the page knows about the rows it handed over:
      * `{ complete: true, grain: "row", filteredOut: 0 }` for a whole table, `{ grain: "group" }` for a query that sums. What it doesn't say,
-     * the list doesn't promise. Rows a group or `scopedBy` filtered away are told by themselves.
+     * the list doesn't promise. `asText: true` adds a switch that shows the rows as text to copy. Rows a group or `scopedBy` filtered away are told by themselves.
      */
     rowsBehind?: boolean | PageRowFacts;
     className?: string;
@@ -397,7 +400,9 @@ export function BicChart(props: BicChartProps) {
     /** The reader's own pick on this chart, by its payload rows. */
     const pickRef = useRef<number[]>([]);
     const pickMovedRef = useRef(false);
-    const said = typeof rowsBehind === "object" ? rowsBehind : {};
+    const { asText = false, ...said }: PageRowFacts = typeof rowsBehind === "object" ? rowsBehind : {};
+    const asTextRef = useRef(asText);
+    asTextRef.current = asText;
     const filteredAway = group && built ? group.rows.length - built.rowMap.length : 0;
     rowFactsRef.current = { ...said, marksNameAll: true, ...(filteredAway || scopeFact ? { filteredOut: filteredAway || said.filteredOut || 1 } : {}) };
     const cardOptionsRef = useRef<ResolveOptionsInput | undefined>(undefined);
@@ -539,6 +544,7 @@ export function BicChart(props: BicChartProps) {
                 getAggregation: () => String((cardOptionsRef.current as any)?.aggregation ?? ""),
                 getCode: () => code,
                 getFacts: () => rowFactsRef.current,
+                getAsText: () => asTextRef.current,
                 cultureCode: (cardOptionsRef.current as any)?.cultureCode,
             });
             if (pickRef.current.length) cardsRef.current.onSelect(pickRef.current);
