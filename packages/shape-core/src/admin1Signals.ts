@@ -9,7 +9,7 @@
 // Every figure is opaque to the source values: an enum, percentages and small counts.
 
 import { resolveCityAdmin1, countryIso2, admin1CodesForName, provinceIdForAdmin1Code, provinceIdForIsoCode, provinceGroup, type ProvinceGroup, admin1LookupRegistered,
-    isShapeNameCode, isWholeOfSplitShape, divisionCountOfShape, unsureProvinceNames } from "./admin1Lookup";
+    isShapeNameCode, isWholeOfSplitShape, divisionCountOfShape, unsureProvinceNames, provinceIdsForName, countryOfProvinceNames } from "./admin1Lookup";
 import { countryRegion } from "./geoExtent";
 import { normalizePlaceName } from "./geoCountryNames";
 import { toGeoIso, hasAnyToken, CITY_NAME_TOKENS, NAME_KIND_MIN_DISTINCT } from "./geoDetector";
@@ -75,7 +75,7 @@ function provinceIdForValue(pv: string, kind: string | null | undefined, country
     if (!admin1LookupRegistered()) return null;
     if (kind === "admin1-code") return provinceIdForIsoCode(pv);
     const cc = country === null || country === undefined ? null : String(country);
-    const pids = new Set(admin1CodesForName(pv, cc).map(provinceIdForAdmin1Code).filter((x): x is string => !!x));
+    const pids = provinceIdsForName(pv, cc);
     return pids.size === 1 ? [...pids][0] : null;
 }
 
@@ -166,15 +166,20 @@ export function buildProvinceIsoColumn(
     const groups: Record<string, ProvinceGroup> = {};
     const byName = opts.provinceKind === "admin1-name";
     const unsure = unsureProvinceNames(byName ? rows.map(r => (r.province === null || r.province === undefined ? "" : String(r.province))) : []);
+    // The country the other names share settles a name that fits several. Asked for only once there is one.
+    let oneCountry: string | null | undefined;
+    const sharedCountry = () => oneCountry !== undefined ? oneCountry : (oneCountry = countryOfProvinceNames(rows
+        .map(r => ({ name: String(r.province ?? "").trim(), country: String(r.country ?? "").trim() || null })).filter(r => r.name)));
     // A place can be known and still not be on THIS map: London, on a map of North America, is Greater London. Its row colors nothing, so it is
     // named with the unmatched ones. An area made of several shapes needs them all.
     const onMap = (pid: string) => !opts.drawn || (provinceGroup(pid)?.members ?? [pid]).every(opts.drawn);
 
     rows.forEach((r, i) => {
         iso[i] = null; source[i] = null;
-        const country = r.country === null || r.country === undefined || String(r.country).trim() === "" ? null : String(r.country).trim();
+        let country = r.country === null || r.country === undefined || String(r.country).trim() === "" ? null : String(r.country).trim();
         const pv = r.province === null || r.province === undefined ? "" : String(r.province).trim();
         if (pv) {
+            if (byName && country === null && provinceIdsForName(pv).size > 1) country = sharedCountry();
             const pid = unsure(pv, country) ? null : provinceIdForValue(pv, opts.provinceKind, country);
             if (pid && onMap(pid)) {
                 iso[i] = pid; source[i] = "province"; matchedRows++;
@@ -295,6 +300,7 @@ export function measureAdmin1Columns(
         if (distinct.size < 3) return;
         let codeHits = 0, nameHits = 0, nameAmbiguous = 0;
         const unsure = unsureProvinceNames(distinct.keys());
+        const sharedCountry = countryOfProvinceNames([...countryOf].map(([name, country]) => ({ name, country })));
         const pids = new Set<string>(), ccs = new Map<string, number>();
         distinct.forEach((n, v) => {
             const coded = provinceIdForIsoCode(v);
@@ -304,7 +310,8 @@ export function measureAdmin1Columns(
                 return;
             }
             if (unsure(v, countryOf.get(v))) return;
-            const cand = new Set(admin1CodesForName(v, countryOf.get(v)).map(provinceIdForAdmin1Code).filter((x): x is string => !!x));
+            let cand = provinceIdsForName(v, countryOf.get(v));
+            if (cand.size > 1 && sharedCountry && !countryOf.get(v)) cand = provinceIdsForName(v, sharedCountry);
             if (cand.size === 1) {
                 nameHits++; const pid = [...cand][0]; pids.add(pid);
                 ccs.set(ccOfProvince(pid), (ccs.get(ccOfProvince(pid)) || 0) + n);

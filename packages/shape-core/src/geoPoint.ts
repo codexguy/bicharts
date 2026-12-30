@@ -41,7 +41,7 @@ import { ADMIN1_PACKED, ZIP3_PACKED, COUNTRY_PACKED } from "./geoPointTables.gen
 // a STATIC import, so it ships in every bundle. That is the point — see the note below.
 import { CITY_PACKED } from "./geoPointCities.generated";
 import { countryIso3, iso2ToIso3 } from "./geoCountryNames";
-import { admin1LookupRegistered, resolveCityAdmin1, resolveProvinceValue, provinceCenter, unsureProvinceNames } from "./admin1Lookup";
+import { admin1LookupRegistered, resolveCityAdmin1, resolveProvinceValue, provinceCenter, unsureProvinceNames, countryOfProvinceNames } from "./admin1Lookup";
 import type { GeoRegion } from "./geoExtent";
 // ONE notion of "this cell is empty", shared with the role classifier — see matchQuality.
 import { isBlankLike } from "./matchQuality";
@@ -969,9 +969,19 @@ export function buildGeoPointColumns(
     // A province name that would be a guess here places nothing; the row still goes by its city, and is named with what it says.
     const text = (v: any) => (v === null || v === undefined ? "" : String(v));
     const unsure = unsureProvinceNames(rows.map(r => text(r.state)));
+    // A row that says no more than a province name several countries have goes to the country the other names share.
+    let oneCountry: string | null | undefined;
+    const settled = (r: typeof rows[number]) => {
+        const blank = (v: any) => text(v).trim() === "";
+        if (blank(r.state) || !blank(r.country) || !blank(r.city) || !blank(r.zip) || !blank(r.lat) || !blank(r.lon)) return null;
+        if (resolveProvinceValue(text(r.state), { region: region ?? null }).status !== "ambiguous") return null;
+        if (oneCountry === undefined) oneCountry = countryOfProvinceNames(rows.filter(x => !blank(x.state)).map(x => ({ name: text(x.state).trim(), country: text(x.country).trim() || null })));
+        return oneCountry;
+    };
     for (let i = 0; i < rows.length; ++i) {
         const r = rows[i];
-        const hit = resolveGeoPoint({ ...r, ...(unsure(text(r.state), text(r.country)) ? { state: null } : {}), mapKind, region });
+        const country = settled(r);
+        const hit = resolveGeoPoint({ ...r, ...(country ? { country } : {}), ...(unsure(text(r.state), text(r.country)) ? { state: null } : {}), mapKind, region });
         if (isGeoPointAmbiguity(hit)) {
             // v2 rule: multiple possible matches → NOT plotted, reported as info. Null
             // coordinates on purpose — that is also what keeps OLDER generated chart code

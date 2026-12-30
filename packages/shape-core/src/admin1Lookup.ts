@@ -258,6 +258,39 @@ export function unsureProvinceNames(names: Iterable<string>): (name: string, cou
     return !belgian ? () => false : (name, country) => !(country && countryIso2(country)) && BELGIAN_SHARED.has(bareProvince(name));
 }
 
+/** The provinces a NAME can mean on the map, narrowed by country when given. */
+export function provinceIdsForName(name: string | null | undefined, country?: string | null): Set<string> {
+    return new Set(admin1CodesForName(name, country).map(provinceIdForAdmin1Code).filter((x): x is string => !!x));
+}
+
+/** So many different names have to be clear before they speak for a table: two can share a country by chance. */
+const CLEAR_NAMES_MIN = 3;
+
+/**
+ * The country the province names of ONE COLUMN share, for the names in it that fit several (Amazonas lies in Brazil, Colombia, Peru and
+ * Venezuela), or null. Every name that means one province has to be in it, at least three do, and they outnumber the open ones. An open name
+ * that isn't in that country says the column holds another one too, so nothing is settled then.
+ */
+export function countryOfProvinceNames(names: Iterable<{ name: string; country?: string | null }>): string | null {
+    if (!state.lookup) return null;
+    const all = [...names], unsure = unsureProvinceNames(all.map(n => n.name));
+    const clear = new Set<string>(), open = new Map<string, Set<string>>();
+    let cc: string | null = null;
+    for (const { name, country } of all) {
+        if (unsure(name, country)) continue;
+        const pids = provinceIdsForName(name, country), key = normalizePlaceName(name);
+        if (pids.size > 1) open.set(key, pids);
+        if (pids.size !== 1) continue;
+        const own = [...pids][0].split("-")[0];
+        if (cc !== null && cc !== own) return null;
+        cc = own;
+        clear.add(key);
+    }
+    if (cc === null || clear.size < CLEAR_NAMES_MIN || clear.size <= open.size) return null;
+    for (const pids of open.values()) if (![...pids].some(p => p.split("-")[0] === cc)) return null;
+    return cc;
+}
+
 /** Shapes since split, whose own name is no division today. A row under that name is the WHOLE beside its parts. Listed, because the name
  *  alone can't say: Congo's Équateur and Ghana's Volta also share a shape with newer divisions, and are themselves still one of them. */
 export const SPLIT_SHAPES = new Set(["AO-CCU", "CD-BN", "CD-KA", "CD-KW", "CD-OR", "ET-SN", "GH-BA", "GU-X-guam", "KE-200", "KE-300", "KE-400", "KE-500",
