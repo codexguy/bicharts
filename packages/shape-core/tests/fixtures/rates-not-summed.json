@@ -77,6 +77,9 @@
     { "name": "%GT Discount", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "sum", "why": "a share of the grand total, as Power BI names it" },
     { "name": "%GT Sum of Discount", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "sum" },
     { "name": "%CT Churn", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "sum" },
+    { "name": "%GT Average of Price", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "average", "why": "a share of an average is no part of one whole" },
+    { "name": "%GT Max of Price", "numbers": [0.6, 1.0], "shownAs": "percent", "expect": "average" },
+    { "name": "%GT Churn Rate", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "average" },
     { "name": "Contribution to Growth", "numbers": [0.6, 0.4], "shownAs": "percent", "expect": "sum", "why": "the shares of one whole" },
     { "name": "Churn", "numbers": [0.6, 0.4], "shownAs": "percent", "additivity": "part_of_whole", "expect": "sum", "why": "measured: each month adds up to one whole" }
   ]
