@@ -6,7 +6,7 @@
 // A LIST THAT LOOKS COMPLETE AND ISN'T is worse than none, so "all" needs proof: every fact has to come from the host, and a host that
 // says nothing about its data gets a sentence that speaks of the chart's data only (rowsCases). Nothing here is sent or logged.
 
-import { columnsTheCodeReads } from "@bicharts/shape-core";
+import { columnsTheCodeNames } from "@bicharts/shape-core";
 import type { RenderPayload } from "./payload";
 import { computeSelectionCard, isMeasureColumn, type SelectionCardOptions } from "./selectionCard";
 import { formatSourceDate } from "./sourceDateFormat";
@@ -101,10 +101,11 @@ export function rowsOffTheMap(payload: RenderPayload, geo: any): Set<number> {
     return off;
 }
 
-/** The columns a chart's code reads: none without code, and every one when that can't be told (code that picks its columns by role or by place). */
+/** The columns a chart's own code names. Code that picks its columns by role or by place names fewer than it draws, or none: a miss costs a place in the
+ *  list, no more. */
 export function drawnColumns(payload: RenderPayload | null | undefined, code: string | null | undefined): string[] {
     const names = ((payload?.columns as any[]) ?? []).map(c => String(c?.name ?? "")).filter(n => n && !isPlumbing(n));
-    return columnsTheCodeReads(code, names, names);
+    return columnsTheCodeNames(code, names);
 }
 
 /** The list for a selection, or null when it names no row. `drawn` is what drawnColumns() says of the chart. */

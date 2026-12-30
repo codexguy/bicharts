@@ -6,6 +6,8 @@
 import { CONTROL_CLASS } from "./contract";
 import { hostText, type StringSource } from "./hostText";
 import { chartNumberCulture, isRightToLeft } from "./numberCulture";
+import { compositeOver, contrastRatio, relativeLuminance, toRGBA } from "./labelContrast";
+import { SEARCH_MAX_CHARS, SEARCH_MIN_ROWS, searchable, searchHits, searchWords } from "./rowsSearch";
 import { ROWS_MAX, ROWS_STEP, rowsCases, showsTotals, type MarkRows, type RowFacts, type RowsCase } from "./markRows";
 
 /** What going to the rows came to. Only "found" has selected anything. */
@@ -21,8 +23,8 @@ export interface RowSource {
     place?(row: number): number | null;
     /** Select these payload rows in the sheet, after checking that they are still those rows. Only a host with a sheet has it. */
     goTo?(rows: number[]): Promise<GoToRows>;
-    /** The frame's own colors. Without them, dark on white. */
-    colors?(): { background: string; text: string } | null;
+    /** The frame's own colors. Without them, dark on white. `highContrast`: the reader's theme allows these two and no other. */
+    colors?(): { background: string; text: string; highContrast?: boolean } | null;
 }
 
 /** Whether the rows are offered on a chart: never for a type that isn't reviewed (`all`). Else as its author chose ("1", "0"); not chosen (""), on for a
@@ -45,6 +47,8 @@ export interface RowsPanelDeps {
 
 export interface RowsPanel {
     readonly el: HTMLElement;
+    /** What Esc does: it clears a search first, then closes. */
+    escape(): void;
     close(): void;
 }
 
@@ -57,6 +61,10 @@ const LAP = 3;
 const SHORT_FRAME = 220, MAX_FRACTION = 0.6, SEEN_ROWS = 6, MIN_ROWS = 3;
 /** A line of text at the panel's own size, and the narrowest a text column is made before the table scrolls sideways instead. */
 const LINE = 1.35 * 12, MIN_TEXT = 64;
+/** The search has a field beside the heading from this width, while the heading and the field keep these; else a button opens it on a line of its own. */
+const FIELD_FROM = 400, MIN_TITLE = 96, MIN_FIELD = 140, MAX_FIELD = 200;
+/** The keys gather for a moment before a search; over so many cells the first one reads the list in slices, so the page never stands still. */
+const TYPING_MS = 40, SLICE_FROM = 60000, SLICE_MS = 8;
 
 /** A count as the reader groups it: "1,240". */
 export function rowsCount(n: number, culture?: string): string {
@@ -78,6 +86,24 @@ export function rowsTitle(strings: StringSource | null | undefined, name: string
     return hostText(strings, "rows.title", { one: "{name}: {n} row", other: "{name}: {n} rows" }, { name, n: count }, n);
 }
 
+/** The panel's own shades: a sheet that lies on the chart, not its lower half. Mixed from the frame's two colors, and lighter where the text would
+ *  get hard to read. With no color to reckon with, or in a high-contrast theme, the frame's own background and a stronger line. */
+function shades(background: string, text: string, plain: boolean) {
+    const b = toRGBA(background), t = toRGBA(text), none = { paper: background, band: background, edge: text, hit: "", shadow: "none", soft: false };
+    if (plain || !b || !t) return none;
+    const base = compositeOver(b, [255, 255, 255]), ink = compositeOver(t, base);
+    const mix = (to: readonly number[], share: number, on: readonly number[] = base) => on.map((v, i) => v + (to[i] - v) * share) as [number, number, number];
+    const reads = (on: [number, number, number], what = ink) => contrastRatio(relativeLuminance(what), relativeLuminance(on));
+    const css = (c: readonly number[]) => `rgb(${c.map(Math.round).join(", ")})`;
+    const pick = (shares: number[], make: (share: number) => [number, number, number]) => make(shares.find(s => reads(make(s)) >= 4.5) ?? 0);
+    const paper = pick([0.06, 0.04, 0.02], s => mix(ink, s)), band = pick([0.1, 0.07, 0.04, 0.02], s => mix(ink, s));
+    const edge = mix(ink, [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9].find(s => reads(base, mix(ink, s)) >= 3) ?? 1);
+    // The yellow the interactive table marks a hit with.
+    const hit = pick([0.4, 0.28, 0.2, 0.12], s => mix([255, 214, 0], s, paper));
+    return { paper: css(paper), band: css(band), edge: css(edge), hit: css(hit), shadow: `0 -2px 6px rgba(0, 0, 0, ${relativeLuminance(base) < 0.2 ? 0.4 : 0.12})`,
+             soft: reads(band, mix(ink, 0.8, band)) >= 4.5 };
+}
+
 const style = (el: HTMLElement, s: Partial<CSSStyleDeclaration>) => { Object.assign(el.style, s); return el; };
 
 export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string, marks: number, onClose: () => void): RowsPanel {
@@ -92,8 +118,12 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         return e;
     };
     const facts = source.facts() ?? {}, total = list.rows.length, sheet = !!source.goTo, lines = countsLines(source);
-    const colors = source.colors?.() ?? { background: "#ffffff", text: "#1f2937" };
+    const colors: { background: string; text: string; highContrast?: boolean } = source.colors?.() ?? { background: "#ffffff", text: "#1f2937" };
+    const forced = (() => { try { return doc.defaultView?.matchMedia?.("(forced-colors: active)").matches === true; } catch { return false; } })();
+    const plain = forced || !!colors.highContrast, { paper, band, edge, hit, shadow, soft } = shades(colors.background, colors.text, plain);
     const line = "1px solid color-mix(in srgb, currentColor 22%, transparent)";
+    /** The rows the list holds now: all of them, or those a search found. */
+    let shown = list.rows, words: string[] = [];
     let drawn = Math.min(ROWS_STEP, total), changed = false, closed = false, tooMany = false;
     const openedAt = Date.now();
 
@@ -106,7 +136,8 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     const heading = rowsTitle(strings, rtl && name ? `\u2068${name}\u2069` : name, marks, N(total), total, N(marks), lines);
     el.setAttribute("aria-label", heading);
     style(el, { position: "absolute", left: "0", right: "0", bottom: "0", zIndex: "40", boxSizing: "border-box", display: "flex", flexDirection: "column",
-                background: colors.background, color: colors.text, borderTop: line, font: "12px/1.35 system-ui, 'Segoe UI', sans-serif", textAlign: "start" });
+                background: paper, color: colors.text, border: `${plain ? 2 : 1}px solid ${edge}`, borderTopWidth: "2px", boxShadow: shadow, overflow: "hidden",
+                borderRadius: plain ? "0" : "6px 6px 0 0", font: "12px/1.35 system-ui, 'Segoe UI', sans-serif", textAlign: "start" });
     if (rtl) el.dir = "rtl";
     // The chart under it must not read a press or a key here as its own: a click on the panel would clear the selection.
     for (const type of ["click", "dblclick", "mousedown", "pointerdown", "touchstart", "wheel", "contextmenu"]) el.addEventListener(type, e => e.stopPropagation());
@@ -119,7 +150,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     };
 
     // ---- heading: the mark's name as the card says it, and the full count ----
-    const head = style(make("div", "head"), { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 8px", padding: "4px 8px" });
+    const head = style(make("div", "head"), { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 8px", padding: "4px 8px", background: band });
     // The count and its word ("1,240 rows") stay on one line: a narrow heading breaks before them.
     const at = heading.lastIndexOf(N(total)), from = at > 0 && heading[at - 1] === "\u2068" ? at - 1 : at;
     const title = style(make("div", "title", from > 0 ? heading.slice(0, from) : heading),
@@ -132,12 +163,35 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     const back = button("back", T("rows.back", "Back to chart"));
     const shut = button("close", "×");
     shut.setAttribute("aria-label", T("rows.close", "Close the rows"));
+    // The search: a field in the heading where there is room, else a button beside the close control that opens the field on a line of its own.
+    const find = style(make("div", "find"), { position: "relative", flex: `0 1 ${MAX_FIELD}px`, minWidth: `${MIN_FIELD}px` });
+    find.setAttribute("role", "search");
+    const box = style(make("input", "search"), { font: "inherit", color: "inherit", background: paper, border: `1px solid ${edge}`, borderRadius: "4px", boxSizing: "border-box",
+        width: "100%", height: "24px", padding: "0 24px 0 8px" }) as HTMLInputElement;
+    if (rtl) box.style.padding = "0 8px 0 24px";
+    box.type = "text";
+    box.setAttribute("role", "searchbox");
+    box.setAttribute("aria-label", T("rows.search.label", "Search the table"));
+    // Not the field's own placeholder: a browser draws that in one gray for every theme, too faint on a dark one.
+    const hint = style(make("span", "search-hint", T("rows.search", "Search")), { position: "absolute", top: "0", [rtl ? "right" : "left"]: "9px", lineHeight: "24px", pointerEvents: "none", opacity: soft ? "0.8" : "" });
+    hint.setAttribute("aria-hidden", "true");
+    box.autocomplete = "off"; box.spellcheck = false; box.maxLength = SEARCH_MAX_CHARS;
+    const wipe = style(button("search-clear", "×"), { position: "absolute", top: "0", [rtl ? "left" : "right"]: "0", border: "none", padding: "0", height: "24px", display: "none" });
+    wipe.setAttribute("aria-label", T("rows.search.clear", "Clear search"));
+    wipe.title = T("rows.search.clear", "Clear search");
+    find.append(box, hint, wipe);
+    const lens = style(button("search-open", ""), { padding: "0", display: "none", alignItems: "center", justifyContent: "center" });
+    lens.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="6" r="4"/><path d="M9 9l3.5 3.5"/></svg>';
+    lens.setAttribute("aria-label", T("rows.search.label", "Search the table"));
+    lens.title = T("rows.search", "Search");
+    lens.setAttribute("aria-expanded", "false");
+    const searching = total >= SEARCH_MIN_ROWS;
     // The way out comes first, so that a narrow heading wraps the other button and never this one.
-    head.append(title, back, ...(all ? [all] : []), shut);
+    head.append(title, back, ...(searching ? [find] : []), ...(all ? [all] : []), ...(searching ? [lens] : []), shut);
 
     // It lies LAP pixels over the list's upper edge, and over all in it: on a page drawn at 103% a row on its way out can shine through at that
     // edge, whatever the heading there covers. The heading makes up for those pixels.
-    const status = style(make("div", "status"), { padding: "0 8px 4px", position: "relative", zIndex: "5", background: colors.background });
+    const status = style(make("div", "status"), { padding: "0 8px 4px", position: "relative", zIndex: "5", background: band });
     status.setAttribute("role", "status");
     const scroller = style(make("div", "scroll"), { overflow: "auto", flex: "1 1 auto", minHeight: "0", marginTop: `-${LAP}px` });
     const foot = style(make("div", "foot"), { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 8px", padding: "4px 8px" });
@@ -171,13 +225,14 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     style(table, { borderCollapse: "separate", borderSpacing: "0", minWidth: "100%" });
     const cell = (tag: "th" | "td", text: string, numeric: boolean, first: boolean, header = false, oneLine = numeric) => {
         const c = style(doc.createElement(tag), { padding: `3px ${pad}px`, textAlign: numeric ? "end" : "start", borderBottom: line, verticalAlign: "top",
-                                                  fontWeight: header ? "600" : "400", background: colors.background,
+                                                  fontWeight: header ? "600" : "400", background: header ? band : paper,
                                                   whiteSpace: oneLine || header ? "nowrap" : "normal" });
         if (first) style(c, { position: "sticky", [side]: "0", zIndex: header ? "3" : "1" });
         // Two pixels past the edge: on a page drawn at 103% the edge falls between two pixels, and a row on its way out would show there.
         if (header) style(c, { position: "sticky", top: "-2px", paddingTop: `${5 + LAP}px`, zIndex: first ? "3" : "2" });
         // The table's own words read in their own direction, the cut's "…" at their own end; the column still lines up with the panel.
         const own = (e: HTMLElement) => { if (!numeric) { e.dir = "auto"; if (rtl) e.style.textAlign = "right"; } return e; };
+        if (header && plain) c.style.borderBottom = `1px solid ${edge}`;
         if (header) own(c);
         // In an element of its own, so that it can go undrawn (veil) while the cell keeps its lines.
         if (oneLine || header) { if (text) { const s = doc.createElement("span"); s.textContent = text; c.append(s); } }
@@ -198,7 +253,8 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     for (const th of Array.from(hr.children)) th.setAttribute("scope", "col");
     thead.append(hr);
     table.append(thead, tbody, tfoot);
-    scroller.append(table);
+    const nothing = style(make("div", "none", lines ? T("rows.search.none.lines", "No matches") : T("rows.search.none", "No rows match the search")), { display: "none", padding: "8px" });
+    scroller.append(table, nothing);
 
     /** How wide each text column is drawn, by its place in the line. Decided once, on the first lines. */
     let widths: Map<number, number> | null = null;
@@ -318,6 +374,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
             for (const e of Array.from(c.children) as HTMLElement[]) {
                 e.style.setProperty("-webkit-text-fill-color", columns.includes(i) ? "transparent" : "");
                 e.style.setProperty("forced-color-adjust", columns.includes(i) ? "none" : "");
+                for (const m of Array.from(e.querySelectorAll("mark"))) hitLook(m, !columns.includes(i));
             }
         });
     }
@@ -337,9 +394,9 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
             if (!f) { c.style.display = "none"; return; }
             if (solid) off.push(f.at);
             const left = atRight ? Math.max(f.box.left, from) : from, right = atRight ? to : Math.min(f.box.right, to), width = solid ? right - left : Math.min(right - left, 28);
-            style(c, { display: "block", top: `${sc.top - frame.top}px`, height: `${scroller.clientHeight}px`, width: `${width}px`,
-                left: `${(atRight ? right - width : left) - frame.left}px`,
-                background: solid ? "none" : `linear-gradient(to ${atRight ? "right" : "left"}, transparent, ${colors.background})` });
+            style(c, { display: "block", top: `${sc.top - frame.top - el.clientTop}px`, height: `${scroller.clientHeight}px`, width: `${width}px`,
+                left: `${(atRight ? right - width : left) - frame.left - el.clientLeft}px`,
+                background: solid ? "none" : `linear-gradient(to ${atRight ? "right" : "left"}, transparent, ${paper})` });
             c.textContent = solid && width >= 16 ? "…" : "";
             c.dataset.cut = solid ? "covered" : "faded";
         });
@@ -361,7 +418,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     }
     function addRows(from: number, to: number): void {
         for (let i = from; i < to; i++) {
-            const row = list.rows[i], tr = doc.createElement("tr");
+            const row = shown[i], tr = doc.createElement("tr");
             if (placed) {
                 // The row's number is the way to it, and looks like one without a pointer over it. The rest of the line is text to read and copy.
                 const p = place(row), td = style(cell("td", "", true, true), { padding: `0 ${pad}px` });
@@ -383,7 +440,9 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     }
     const gotos = () => Array.from(tbody.querySelectorAll<HTMLButtonElement>(`.${ROWS_PANEL_CLASS}-goto`));
     function say(): void {
-        const cases = rowsCases(facts, { rows: total, drawn, changed });
+        // While a search is on, the list isn't everything, and says so before all else. The second number stays the one in the heading.
+        const cases: RowsCase[] = words.length ? ["window", ...rowsCases(facts, { rows: total, drawn: total, changed }).filter(c => c !== "all" && c !== "unknown")]
+            : rowsCases(facts, { rows: total, drawn, changed });
         // Plain description has no sign. What a reader could go wrong without has one: the list lacks rows, or can't lead back to them.
         const caution = cases.some(c => c === "partial" || c === "filtered" || c === "changed");
         status.replaceChildren();
@@ -394,10 +453,11 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
             status.append(sign);
         }
         const said = make("span", "said", cases.map(sentence).join(" "));
-        if (!caution) said.style.opacity = "0.8";
+        if (!caution && soft) said.style.opacity = "0.8";
         status.append(said);
-        status.style.background = caution ? `color-mix(in srgb, #d97706 14%, ${colors.background})` : colors.background;
-        if (all) { all.disabled = changed; all.style.opacity = changed ? "0.5" : ""; all.hidden = tooMany; }
+        status.style.background = caution ? `color-mix(in srgb, #d97706 14%, ${band})` : band;
+        nothing.style.display = shown.length ? "none" : "block";
+        if (all) { all.disabled = changed || !shown.length; all.style.opacity = all.disabled ? "0.5" : ""; all.hidden = tooMany; }
         for (const b of gotos()) { b.disabled = changed; style(b, { textDecoration: changed ? "none" : "underline", cursor: changed ? "default" : "pointer" }); }
         tfoot.replaceChildren();
         if (showsTotals(list, cases)) {
@@ -417,8 +477,8 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
             tfoot.append(tr);
         }
         foot.replaceChildren();
-        if (drawn < Math.min(total, ROWS_MAX)) {
-            const step = Math.min(ROWS_STEP, Math.min(total, ROWS_MAX) - drawn);
+        if (drawn < Math.min(shown.length, ROWS_MAX)) {
+            const step = Math.min(ROWS_STEP, Math.min(shown.length, ROWS_MAX) - drawn);
             const more = button("more", T("rows.more", "Show {n} more", { n: N(step) }, step));
             more.addEventListener("click", () => {
                 const top = scroller.scrollTop, from = drawn;
@@ -427,6 +487,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
                 say();
                 fit(from);
                 trim(from);
+                markHits(from);
                 hold();
                 cut();
                 snap();
@@ -434,24 +495,112 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
                 (foot.querySelector("button") ?? title).focus({ preventScroll: true });
             });
             foot.append(more);
-        } else if (drawn < total && sheet) foot.append(T("rows.rest", "The rest are in the sheet."));
+        } else if (drawn < shown.length && sheet) foot.append(T("rows.rest", "The rest are in the sheet."));
         if (tooMany) foot.append(T("rows.too_many", "This Excel can't select separate rows together. Press a row number to go to it."));
         foot.style.display = foot.childNodes.length ? "flex" : "none";
         log("rows-panel", { rows: total, drawn, cases: cases.join(",") });
     }
 
+    // ---- the search ----
+    /** What each row says, as a search reads it: its cells, one after another, so that no word is found across two of them. */
+    const read: string[] = [];
+    let typing: ReturnType<typeof setTimeout> | undefined;
+    /** The rows a search found, in the source's order. The first search of a long list reads it in slices. */
+    function search(): void {
+        clearTimeout(typing);
+        if (closed) return;
+        const next = searchWords(box.value), until = total * list.columns.length > SLICE_FROM ? Date.now() + SLICE_MS : Infinity;
+        while (next.length && read.length < total) {
+            if (Date.now() > until) { typing = setTimeout(search, 0); return; }
+            for (let k = 0; k < 20 && read.length < total; k++) read.push(list.columns.map(c => searchable(list.text(list.rows[read.length], c))).join("\u0001"));
+        }
+        if (next.join(" ") === words.join(" ")) return;
+        words = next;
+        shown = words.length ? list.rows.filter((_, i) => words.every(w => read[i].includes(w))) : list.rows;
+        drawn = Math.min(ROWS_STEP, shown.length);
+        tbody.replaceChildren();
+        veiled = "";
+        addRows(0, drawn);
+        say();
+        fit(0);
+        trim(0);
+        markHits(0);
+        hold();
+        cut();
+        snap();
+        scroller.scrollTop = 0;
+        log("rows-search", { rows: total, found: shown.length });
+    }
+    function hitLook(m: HTMLElement, on: boolean): void {
+        style(m, { color: "inherit", background: on ? hit || "transparent" : "transparent", outline: on && !hit ? "1px solid currentColor" : "none", borderRadius: "2px" });
+    }
+    /** Marks the words found, in the text as it is drawn; a hit in what a cell had no room for marks the whole of its text. */
+    function markHits(from: number): void {
+        if (!words.length) return;
+        Array.from(tbody.rows).slice(from).forEach((tr, k) => list.columns.forEach((c, j) => {
+            const e = tr.cells[j + (placed ? 1 : 0)]?.firstElementChild as HTMLElement | null, text = e?.textContent ?? "";
+            if (!e || !text) return;
+            let spans = searchHits(text, words);
+            if (!spans.length) {
+                const all = searchable(list.text(shown[from + k], c));
+                if (!words.some(w => all.includes(w))) return;
+                spans = [[0, text.length]];
+            }
+            const parts: Array<string | HTMLElement> = [];
+            let at = 0;
+            for (const [a, b] of spans) {
+                const m = doc.createElement("mark");
+                m.textContent = text.slice(a, b);
+                hitLook(m, true);
+                parts.push(text.slice(at, a), m);
+                at = b;
+            }
+            e.replaceChildren(...parts, text.slice(at));
+        }));
+    }
+    const wiped = () => { wipe.style.display = box.value ? "block" : "none"; hint.style.display = box.value ? "none" : ""; };
+    function clearSearch(): void { box.value = ""; wiped(); search(); }
+    box.addEventListener("input", () => { wiped(); clearTimeout(typing); typing = setTimeout(search, TYPING_MS); });
+    box.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); search(); } });
+    wipe.addEventListener("click", () => { clearSearch(); box.focus({ preventScroll: true }); });
+    lens.addEventListener("click", () => {
+        const open = find.style.display === "none";
+        find.style.display = open ? "" : "none";
+        lens.setAttribute("aria-expanded", String(open));
+        // A search nobody can see any more is over.
+        if (open) box.focus({ preventScroll: true }); else clearSearch();
+        cut();
+        snap();
+    });
+    /** Decides where the search goes: as soon as the heading's buttons are known. */
+    function placeSearch(): void {
+        const wide = head.clientWidth, others = [back, all, shut].reduce((w, b) => w + (b?.offsetWidth ? b.offsetWidth + 8 : 0), 16);
+        const room = wide - others - 10 - MIN_TITLE;
+        if (!searching || !wide) return;
+        // No wider than leaves the name its place: a heading that wraps would push the close control down.
+        if (wide >= FIELD_FROM && room >= MIN_FIELD) { find.style.flexBasis = `${Math.min(MAX_FIELD, room)}px`; return; }
+        lens.style.display = "inline-flex";
+        // Too narrow for the name beside the buttons: the name takes the first line, they the second.
+        if (wide - others - lens.offsetWidth - 8 < MIN_TITLE) title.style.flexBasis = "100%";
+        style(find, { flex: "1 1 100%", display: "none" });
+        head.append(find);
+    }
+
+    function escape(): void { if (box.value) clearSearch(); else close(); }
     function close(): void {
         if (closed) return;
         closed = true;
+        clearTimeout(typing);
+        resized?.disconnect();
         el.remove();
         onClose();
     }
     shut.addEventListener("click", close);
     back.addEventListener("click", close);
-    all?.addEventListener("click", () => void go(list.rows, "all"));
+    all?.addEventListener("click", () => void go(shown, words.length ? "found" : "all"));
     el.addEventListener("keydown", e => {
         e.stopPropagation();
-        if (e.key === "Escape") { e.preventDefault(); close(); return; }
+        if (e.key === "Escape") { e.preventDefault(); escape(); return; }
         // One stop for the Tab key; the arrows go from number to number.
         const to = gotos(), at = to.indexOf(doc.activeElement as HTMLButtonElement);
         if (at < 0) return;
@@ -466,6 +615,9 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     trim(0);
     hold();
 
+    back.hidden = true;
+    placeSearch();
+
     // ---- size: up to six rows, at most 60% of the frame; a short frame is all panel ----
     const frame = container.clientHeight || 0;
     const rowH = tbody.rows[0]?.offsetHeight || 0;
@@ -473,14 +625,20 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     const cap = Math.floor(frame * MAX_FRACTION);
     /** The first `n` lines as they are drawn, and the totals when that is all of them. */
     const heightOf = (n: number) => Array.from(tbody.rows).slice(0, n).reduce((h, r) => h + r.offsetHeight, 0) + (total <= n ? tfoot.offsetHeight || 0 : 0);
-    if (rowH > 0) el.style.height = `${Math.min(cap, fixed + heightOf(SEEN_ROWS) + 2)}px`;
+    if (rowH > 0) el.style.height = `${Math.min(cap, fixed + heightOf(SEEN_ROWS) + (el.offsetHeight - el.clientHeight || 2) + 1)}px`;
     const whole = frame > 0 && (frame < SHORT_FRAME || (rowH > 0 && (cap < fixed + rowH * Math.min(MIN_ROWS, total) || !!deps.hides?.(el.getBoundingClientRect().top))));
     back.hidden = !whole;
     shut.hidden = whole;
-    if (whole) style(el, { top: "0", height: "auto", borderTop: "none" });
+    if (whole) style(el, { top: "0", height: "auto", borderRadius: plain ? "0" : "6px" });
+    // Back to chart is wider than the close control it stands in for.
+    if (whole) placeSearch();
     el.dataset.size = whole ? "whole" : "docked";
     cut();
     snap();
+    // A host may take some of the frame back, and the search takes a line: the last line in view is cut anew.
+    let seen = scroller.clientHeight;
+    const resized = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (scroller.clientHeight === seen) return; seen = scroller.clientHeight; cut(); snap(); }) : null;
+    resized?.observe(scroller);
     title.focus({ preventScroll: true });
-    return { el, close };
+    return { el, close, escape };
 }

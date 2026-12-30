@@ -157,7 +157,7 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
     const onKey = (ev: KeyboardEvent) => {
         if (ev.key !== "Escape") return;
         // The rows panel is on top, so it goes first and alone.
-        if (panel) { panel.close(); return; }
+        if (panel) { panel.escape(); return; }
         // Esc drops everything, pins included. It is the universal "get this off my screen",
         // and a pin that survived it would be the one thing the user could not dismiss.
         clearAll();
@@ -459,9 +459,12 @@ export function createSelectionCards(deps: SelectionCardsDeps): SelectionCards {
         sourceFormats: deps.getSourceFormats?.() ?? null,
     });
 
+    let drew: { code: string | null | undefined; names: string; columns: string[] } | null = null;
     const rowsOf = (rowIdxs: readonly number[]) => {
-        const payload = deps.getPayload();
-        return markRows(payload, rowIdxs, { ...cardOptions(), drawn: drawnColumns(payload, deps.getCode?.()) });
+        const payload = deps.getPayload(), code = deps.getCode?.(), names = JSON.stringify((payload?.columns ?? []).map((c: any) => c?.name));
+        // Reading a long code takes a moment, and one click asks more than once: the answer holds until the code or the columns are others.
+        if (!drew || drew.code !== code || drew.names !== names) drew = { code, names, columns: drawnColumns(payload, code) };
+        return markRows(payload, rowIdxs, { ...cardOptions(), drawn: drew.columns });
     };
 
     /** What the picked mark is called in its list's heading: its own name, else what its rows share, else "" for a mere count. */

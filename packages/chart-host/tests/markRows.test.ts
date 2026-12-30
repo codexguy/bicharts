@@ -31,8 +31,9 @@ describe("the list of a mark's rows", () => {
             expect(order(`rows.map(d => d.Year + d.Rate)`)).toEqual(["Year", "Rate", "City", "Revenue"]);
             expect(order(`const y = at("Rate");`)).toEqual(["Year", "Rate", "City", "Revenue"]);
         });
-        it("is the source's when the chart picks its columns by role, or names none", () => {
-            expect(order(`const y = columns.findIndex(c => c.isMeasure), x = at("City");`)).toEqual(["Year", "City", "Revenue", "Rate"]);
+        it("starts with the ones it names when it picks others by role; it is the source's when it names none", () => {
+            expect(order(`const y = columns.findIndex(c => c.isMeasure), x = at("City");`)).toEqual(["City", "Year", "Revenue", "Rate"]);
+            expect(order(`const y = columns.findIndex(c => c.isMeasure);`)).toEqual(["Year", "City", "Revenue", "Rate"]);
             expect(order(`draw(rows);`)).toEqual(["Year", "City", "Revenue", "Rate"]);
         });
     });

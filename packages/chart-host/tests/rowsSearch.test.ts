@@ -1,0 +1,184 @@
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { createSelectionCards, type SelectionCards } from "../src/selectionCardChrome";
+import { searchable, searchHits, searchWords } from "../src/rowsSearch";
+import { chartHostStrings } from "../src/strings";
+import type { RowSource } from "../src/rowsPanel";
+
+describe("the rules of the search", () => {
+    it("words, a quoted phrase, no case, accents or punctuation; a word inside another adds nothing", () => {
+        expect(searchWords(' Zürich "New York" new  $1,234 ')).toEqual(["newyork", "zurich", "1234"]);
+        expect(searchWords("$ - ,")).toEqual([]);
+        expect(searchable("Straße 50.0%")).toBe("strasse500");
+    });
+    it("finds the words in the text as it is drawn", () => {
+        const cut = (t: string, q: string) => searchHits(t, searchWords(q)).map(([a, b]) => t.slice(a, b));
+        expect(cut("$1,234.50", "1234")).toEqual(["1,234"]);
+        expect(cut("São Paulo, Sao Tome", "sao")).toEqual(["São", "Sao"]);
+        expect(cut("Straße", "ss")).toEqual(["ß"]);
+        expect(cut("Cafe\u0301 au lait", "cafe")).toEqual(["Cafe\u0301"]);
+    });
+});
+
+const col = (name: string, dataType: string, isMeasure = false) => ({ name, dataType, isMeasure });
+const CITIES = ["Denver", "Miami", "Malmö"];
+const table = (n: number) => ({ columns: [col("City", "String"), col("Revenue", "Double", true), col("__rowIdx__", "Int64")],
+                               rows: Array.from({ length: n }, (_, i) => [CITIES[i % 3], 1000 + i, i]) });
+let container: HTMLElement, cards: SelectionCards, payload: any, went: number[][];
+const q = <E extends HTMLElement = HTMLElement>(s: string) => container.querySelector<E>(s);
+const box = () => q<HTMLInputElement>(".lch-rows-search")!;
+const said = () => q(".lch-rows-said")!.textContent;
+const rows = () => Array.from(container.querySelectorAll(".lch-rows tbody tr")).map(r => r.textContent);
+const totals = () => container.querySelectorAll(".lch-rows tfoot tr").length;
+const type = (t: string) => { box().value = t; box().dispatchEvent(new Event("input", { bubbles: true })); vi.advanceTimersByTime(60); };
+const key = (e: Element, k: string) => e.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+function open(n: number, source: Partial<RowSource> = {}, lang?: string) {
+    payload = table(n);
+    container.replaceChildren();
+    const m = document.createElement("i"); m.setAttribute("data-row-idx", payload.rows.map((r: any) => r[2]).join(",")); container.append(m);
+    cards?.destroy();
+    cards = createSelectionCards({ container, getPayload: () => payload, getAggregation: () => "sum", getEnabled: () => true, getPinLimit: () => 3, strings: lang ? chartHostStrings(lang) : null,
+        rows: { enabled: () => true, facts: () => ({ marksNameAll: true, complete: true, grain: "row", filteredOut: 0 }), ...source } });
+    cards.onSelect(payload.rows.map((r: any) => r[2]));
+    q(".lch-selcard-show-rows")!.click();
+    vi.advanceTimersByTime(800);
+}
+beforeEach(() => { vi.useFakeTimers(); went = []; container = document.createElement("div"); document.body.append(container); });
+afterEach(() => { cards?.destroy(); container.remove(); vi.useRealTimers(); });
+const sheet = { place: (r: number) => r + 2, goTo: async (r: number[]) => { went.push(r); return "found" as const; } };
+
+describe("the search over the rows of a mark", () => {
+    it("is there from ten rows on", () => {
+        open(9); expect(box()).toBeNull();
+        open(10); expect(q(".lch-rows-search-hint")!.textContent).toBe("Search");
+    });
+    it("reads every row, also those not drawn yet, and never passes for the whole list", () => {
+        open(620);
+        expect(rows()).toHaveLength(50);
+        type("1601");
+        expect(rows()).toEqual(["Miami1,601"]);
+        expect(said()).toBe("Showing 1 of 620 rows.");
+        expect(q(".lch-rows-title")!.textContent).toContain("620 rows");
+    });
+    it("more hits than are drawn: the count of the mark stays, and Show more brings the next hits", () => {
+        open(620); type("miami");
+        expect(said()).toBe("Showing 50 of 620 rows.");
+        q(".lch-rows-more")!.click();
+        expect(rows()).toHaveLength(100);
+        expect(rows().every(r => r!.startsWith("Miami"))).toBe(true);
+        expect(container.querySelectorAll(".lch-rows mark")).toHaveLength(100);
+    });
+    it("takes the total away, and brings it back with the whole list", () => {
+        open(12); expect(totals()).toBe(1);
+        type("malmo"); expect([totals(), rows().length, q(".lch-rows mark")!.textContent]).toEqual([0, 4, "Malmö"]);
+        type(""); expect([totals(), rows().length, said()]).toEqual([1, 12, "All 12 rows behind this mark."]);
+        expect(q(".lch-rows mark")).toBeNull();
+    });
+    it("Select in sheet selects what is listed; with nothing found it can't be pressed", async () => {
+        open(12, sheet); type("denver 100");
+        q(".lch-rows-all")!.click(); await Promise.resolve();
+        expect(went).toEqual([[0, 3, 6, 9]]);
+        type("oslo");
+        expect(q<HTMLButtonElement>(".lch-rows-all")!.disabled).toBe(true);
+        expect([rows(), said(), q(".lch-rows-none")!.textContent, q(".lch-rows-none")!.style.display]).toEqual([[], "Showing 0 of 12 rows.", "No rows match the search", "block"]);
+    });
+    it("keeps every caution the list has", () => {
+        open(12, { facts: () => ({ marksNameAll: true, complete: false, sentRows: 12, sourceRows: 90, grain: "group", filtered: true }) }); type("miami");
+        expect(said()).toBe("Showing 4 of 12 lines. This chart was drawn from 12 of 90 rows. Rows beyond that aren't listed here. Each line is a total as the report grouped it, not a single record. A filter is on. Rows it hides aren't in the chart or in this list.");
+        expect(q(".lch-rows-sign")).not.toBeNull();
+        type("oslo"); expect(q(".lch-rows-none")!.textContent).toBe("No matches");
+    });
+    it("Esc clears the search first and closes second, wherever the focus is", () => {
+        open(12); type("miami"); key(box(), "Escape");
+        expect([rows().length, box().value]).toEqual([12, ""]);
+        type("miami"); key(document.body, "Escape");
+        expect(rows()).toHaveLength(12);
+        key(box(), "Escape"); expect(q(".lch-rows")).toBeNull();
+    });
+    it("the clear button empties it, and is there only while there is something to clear", () => {
+        open(12); const clear = q(".lch-rows-search-clear")!;
+        expect(clear.style.display).toBe("none");
+        type("miami"); expect(clear.style.display).toBe("block");
+        clear.click(); expect([rows().length, clear.style.display, document.activeElement]).toEqual([12, "none", box()]);
+    });
+    it("is new for the next mark", () => {
+        open(12); type("miami"); cards.onSelect([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]); q(".lch-selcard-show-rows")!.click();
+        expect([box().value, rows().length]).toEqual(["", 10]);
+    });
+    it("a long list is read in slices, and every row all the same", () => {
+        open(40000); type("40999");
+        for (let i = 0; i < 400; i++) vi.advanceTimersByTime(10);
+        expect(rows()).toEqual(["Malmö40,999".replace("Malmö", CITIES[39999 % 3])]);
+    });
+    it("speaks the reader's language with the table's own words", () => {
+        open(12, {}, "de"); expect(q(".lch-rows-search-hint")!.textContent).toBe("Suchen");
+        type("oslo"); expect(q(".lch-rows-none")!.textContent).toBe("Keine Zeilen passen zur Suche");
+    });
+});
+
+describe("the panel's own look", () => {
+    const paint = (background: string, text: string, highContrast?: boolean) => {
+        open(12, { colors: () => ({ background, text, highContrast }) });
+        const p = q(".lch-rows")!;
+        return { paper: p.style.background, band: q(".lch-rows-head")!.style.background, border: p.style.border || p.style.borderBottom, shadow: p.style.boxShadow, radius: p.style.borderRadius };
+    };
+    it("is a sheet of its own on a light and a dark page", () => {
+        for (const [b, t] of [["#ffffff", "#1f2937"], ["#1f2937", "#e5e7eb"], ["#fff8dc", "#333"]]) {
+            const l = paint(b, t);
+            expect(new Set([l.paper, l.band, b]).size).toBe(3);
+            expect(l.shadow).toContain("6px"); expect(l.radius).toContain("6px");
+        }
+    });
+    it("is solid over a page that is see-through", () => {
+        expect(paint("transparent", "#1f2937").paper).toMatch(/^rgb\(/);
+    });
+    it("gives up its tint before the text gets hard to read", () => {
+        expect(paint("#ffffff", "#767676").paper).toBe("rgb(255, 255, 255)");
+    });
+    it("in a high-contrast theme it is a box in the theme's two colors", () => {
+        const l = paint("#000000", "#ffff00", true);
+        expect(l.shadow).toBe("none"); expect(l.border).toContain("2px"); expect(l.paper).toBe(l.band);
+    });
+});
+
+describe("where the search stands", () => {
+    // jsdom lays nothing out: the heading's width and its buttons' are given.
+    const sizes = (frame: number, width: number) => {
+        const of = (e: HTMLElement) => e.hidden || e.style.display === "none" ? 0 : ({ "lch-rows-all": 86, "lch-rows-back": 79, "lch-rows-close": 26, "lch-rows-search-open": 24 } as Record<string, number>)[e.className] ?? 0;
+        vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return this.className === "lch-rows-head" ? width - 2 : 0; });
+        vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) { return of(this); });
+        vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) { return this === container ? frame : 0; });
+    };
+    afterEach(() => vi.restoreAllMocks());
+    const seen = (s: string) => { const e = q(s)!; return !e.hidden && e.style.display !== "none"; };
+    const place = () => ({ field: seen(".lch-rows-find"), button: seen(".lch-rows-search-open") });
+
+    it("in the heading from 457 on, and the close control last", () => {
+        sizes(480, 457); open(12, sheet);
+        expect(place()).toEqual({ field: true, button: false });
+        expect(q(".lch-rows-head")!.lastElementChild!.className).toBe("lch-rows-close");
+        // The name keeps its place and nothing wraps: 455 less the name, the two buttons, the gaps and the padding.
+        expect(parseFloat(q(".lch-rows-find")!.style.flexBasis)).toBeLessThanOrEqual(455 - 96 - 86 - 26 - 3 * 8 - 16);
+    });
+    it("behind a button in a narrow frame; pressing it again ends the search", () => {
+        sizes(480, 320); open(12, sheet);
+        expect(place()).toEqual({ field: false, button: true });
+        const b = q(".lch-rows-search-open")!;
+        b.click();
+        expect([place(), b.getAttribute("aria-expanded"), document.activeElement]).toEqual([{ field: true, button: true }, "true", box()]);
+        type("miami"); expect(rows()).toHaveLength(4);
+        b.click();
+        expect([place(), b.getAttribute("aria-expanded"), rows().length, box().value]).toEqual([{ field: false, button: true }, "false", 12, ""]);
+    });
+    it("in a frame that is all panel the wider way back counts, and a narrow one gives the name a line of its own", () => {
+        sizes(200, 440); open(12, sheet); expect(place()).toEqual({ field: false, button: true });
+        expect(q(".lch-rows-title")!.style.flexBasis).toBe("96px");
+        sizes(200, 320); open(12, sheet); expect(q(".lch-rows-title")!.style.flexBasis).toBe("100%");
+        sizes(200, 457); open(12); expect(place()).toEqual({ field: true, button: false });
+    });
+    it("the hint is there while the field is empty", () => {
+        open(12); expect(seen(".lch-rows-search-hint")).toBe(true);
+        type("mia"); expect(seen(".lch-rows-search-hint")).toBe(false);
+        q(".lch-rows-search-clear")!.click(); expect(seen(".lch-rows-search-hint")).toBe(true);
+    });
+});

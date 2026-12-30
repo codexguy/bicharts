@@ -127,3 +127,10 @@ export function columnsTheCodeReads(code: string | null | undefined, goneNames: 
     if (![...writtenFor, ...goneNames].some(n => codeReadsColumn(parts.own, n))) return [...goneNames];
     return goneNames.filter(n => codeReadsColumn(parts.own, n));
 }
+
+/** The names the chart's own code says, in their given order: a hint of what it draws. Not for a warning, which needs the answer above. */
+export function columnsTheCodeNames(code: string | null | undefined, names: readonly string[]): string[] {
+    if (!code) return [];
+    const { own } = separateInjectedHelpers(code);
+    return names.filter(n => codeReadsColumn(own, n));
+}
