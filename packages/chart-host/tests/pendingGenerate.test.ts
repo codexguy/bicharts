@@ -610,3 +610,14 @@ describe("the arm time a recovery poll states", () => {
         expect(JSON.stringify(none)).toBe('{"genNew":false,"version":null,"fetchOnly":true,"fetchCorrelationId":"c0ffee02"}');
     });
 });
+
+describe("a chart made with its columns' number formats", () => {
+    it("is remembered by the marker, and only then", () => {
+        const plain = { v: 1, t: T0, c: "c0ffee02", p: "" };
+        expect(parsePendingGenerate(encodePendingGenerate({ ...plain, f: 1 }))?.f).toBe(1);
+        expect(parsePendingGenerate(encodePendingGenerate({ ...plain, f: 2 }))?.f).toBe(2);
+        expect(encodePendingGenerate({ ...plain, f: 0 })).toBe(encodePendingGenerate(plain));
+        expect(parsePendingGenerate(encodePendingGenerate(plain))).toEqual(plain);
+        for (const f of ["1", true, 1.5, -1]) expect(parsePendingGenerate(JSON.stringify({ ...plain, f }))).toEqual(plain);
+    });
+});

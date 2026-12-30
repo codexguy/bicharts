@@ -98,6 +98,88 @@ export function columnShownAs(data: readonly any[][], at: number, column: any, f
     return all;
 }
 
+// ---- a sheet's format, cleaned for the request ----
+
+// The money a format may name. A fixed list: any other word in a format is the sheet's own, and stays there. Signs such as "R$" are left
+// out: what draws the chart reads the dollar in them alone.
+const MONEY = new Set(("AED ARS AUD BRL CAD CHF CLP CNY COP CZK DKK EGP EUR GBP HKD HUF IDR ILS INR ISK JPY KRW KWD MAD MXN MYR NGN NOK NZD PEN PHP PKR PLN "
+    + "QAR RON RSD SAR SEK SGD THB TRY TWD UAH USD VND ZAR kr kr. z\u0142 K\u010d Ft lei Fr.").split(" "));
+
+interface CleanFormat { kind: "currency" | "percent" | "number"; sign: string; before: boolean; space: boolean; digits: string }
+
+/** What a sheet's format says of a number above zero: money, percents or a number, and its decimals. Null where it says anything more than that. */
+function cleanParts(raw: string | null | undefined): CleanFormat | null {
+    const f = String(raw ?? "").trim();
+    if (!f || isExcelDateFormat(f) || elapsed(1, f) !== undefined) return null;
+    const sections = split(f).slice(0, 3).map(s => scan(s, "excel"));
+    if (sections.some(s => !s || s.when || s.general)) return null;
+    const tokens = sections[0]!.tokens, first = tokens.findIndex(isDigit), last = tokens.reduce((at, t, i) => (isDigit(t) ? i : at), -1);
+    if (first < 0) return null;
+    const middle = tokens.slice(first, last + 1).map(t => t.t);
+    if (middle.some(t => t === "text" || t === "%" || t === "\u2030" || t === "exp")) return null;
+    const [whole, decimals = "", more] = middle.map(t => (t === "?" ? "#" : t)).join("").split(".");
+    // A comma at the end divides, one among the decimals is a slip, "00000" is a code, and ten decimals mean no format.
+    if (more !== undefined || /,$/.test(whole) || decimals.includes(",") || /0,*0/.test(whole.replace(/#,##0$/, "")) || decimals.length > 6) return null;
+    const words = (part: Token[]) => part.map(t => (t.t === "text" ? t.s : t.t)).join("");
+    const lead = words(tokens.slice(0, first)), tail = words(tokens.slice(last + 1)), around = (lead + tail).trim();
+    const digits = (whole.includes(",") ? "#,##0" : "0") + (decimals ? "." + decimals : "");
+    if (!around) return { kind: "number", sign: "", before: false, space: false, digits };
+    if (around === "%" && tail.trim() === "%" && tokens.some(t => t.t === "%")) return { kind: "percent", sign: "%", before: false, space: false, digits };
+    if (tokens.some(t => t.t === "%") || !(/^\p{Sc}$/u.test(around) || MONEY.has(around))) return null;
+    const before = lead.trim() !== "";
+    if (before && tail.trim() !== "") return null;
+    // An accounting format pads its sign to the edge of the cell; elsewhere a space is the writer's own.
+    return { kind: "currency", sign: around, before, space: before ? /\S\s+$/.test(lead) : /^\s+\S/.test(tail), digits };
+}
+
+const written = (c: CleanFormat): string => {
+    if (c.kind === "number") return c.digits;
+    if (c.kind === "percent") return c.digits + "%";
+    const sign = /^\p{Sc}$/u.test(c.sign) ? c.sign : `"${c.sign}"`, gap = c.space ? " " : "";
+    return c.before ? sign + gap + c.digits : c.digits + gap + sign;
+};
+
+/** A sheet's number format as a report's model would write it: "$#,##0.00", "0.0%", "#,##0". Null for one that says more than that (a date,
+ *  a condition, a division by a thousand, a percent sign that is only text) or that holds words of its own. */
+export function cleanSourceFormat(format: string | null | undefined): string | null {
+    const c = cleanParts(format);
+    return c && written(c);
+}
+
+const TOTAL_ROW = /(?:^|[^\p{L}])(?:(?:grand|sub)[\s-]*)?(?:totals?|subtotals?|totale|totaal|eindtotaal|summe|gesamt|gesamtsumme|gesamtergebnis|zwischensumme|sous-total|suma|soma|\u0438\u0442\u043e\u0433\u043e|\u5408\u8ba1|\u5408\u8a08)(?:$|[^\p{L}])/iu;
+
+/**
+ * The format of a column whose numbers agree on one, else null: the same kind and the same money. Its decimals are those most of them have
+ * (of two equal ones, the first). Blanks and text have no say, nor have total rows while there are others. Money on the first line only,
+ * above plain numbers, is the accountant's way of writing a column of money.
+ */
+export function cleanColumnFormat(rows: readonly any[][], at: number, formatOf: (row: number) => string | null | undefined): string | null {
+    const read = new Map<string, CleanFormat | null>();
+    const numbers = rows.flatMap((row, r) => (typeof row?.[at] === "number" ? [r] : []));
+    if (!numbers.length) return null;
+    // One format all the way down, as most columns have it, needs no look for total rows.
+    const one = String(formatOf(numbers[0]) ?? "");
+    if (numbers.every(r => String(formatOf(r) ?? "") === one)) return cleanSourceFormat(one);
+    const plain = numbers.filter(r => !rows[r].some((v, c) => c !== at && typeof v === "string" && v.length < 60 && TOTAL_ROW.test(v)));
+    const found: CleanFormat[] = [];
+    for (const r of plain.length ? plain : numbers) {
+        const raw = String(formatOf(r) ?? "");
+        let c = read.get(raw);
+        if (c === undefined) read.set(raw, c = cleanParts(raw));
+        if (!c) return null;
+        found.push(c);
+    }
+    const same = (a: CleanFormat, b: CleanFormat) => a.kind === b.kind && a.sign === b.sign && a.before === b.before;
+    const [first, ...rest] = found;
+    const accounting = first.kind === "currency" && rest.length > 0 && rest.every(c => c.kind === "number");
+    if (!accounting && !rest.every(c => same(c, first))) return null;
+    const votes = new Map<string, number>();
+    for (const c of found) votes.set(c.digits, (votes.get(c.digits) ?? 0) + 1);
+    let digits = first.digits;
+    for (const [d, n] of votes) if (n > votes.get(digits)!) digits = d;
+    return written({ ...first, digits });
+}
+
 /** The calculations whose result is still an amount of the same kind as the cells. */
 const KEEPS_UNIT = new Set(["sum", "average", "min", "max", "median"]);
 

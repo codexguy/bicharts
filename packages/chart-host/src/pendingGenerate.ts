@@ -33,6 +33,9 @@ export interface PendingGenerateMarker {
     /** The version the host actually HELD when the generate started (0 = none).
      *  Absent on markers written by older builds. Diagnostics, plus the blind test. */
     h?: number;
+    /** The chart being made reads its columns' number formats, and is to be drawn with them: which set of formats the host sent (1, 2, ...).
+     *  Absent = none. */
+    f?: number;
 }
 
 // WHY `v` IS NOT A PREDICTION (2026-08-26).
@@ -111,6 +114,7 @@ export function encodePendingGenerate(m: PendingGenerateMarker): string {
     const o: Record<string, unknown> = { v: m.v, t: m.t, c: m.c, p: m.p ?? "" };
     // Only written when known, so an older marker round-trips unchanged.
     if (Number.isFinite(m.h as number)) o.h = Math.max(0, Math.floor(m.h as number));
+    if (Number.isSafeInteger(m.f) && m.f! > 0) o.f = m.f;
     return JSON.stringify(o);
 }
 
@@ -123,6 +127,7 @@ export function parsePendingGenerate(raw: unknown): PendingGenerateMarker | null
         const h = Number(o?.h);
         const m: PendingGenerateMarker = { v: Math.floor(v), t: Math.floor(t), c: typeof o.c === "string" ? o.c : "", p: typeof o.p === "string" ? o.p : "" };
         if (Number.isFinite(h) && h >= 0) m.h = Math.floor(h);
+        if (Number.isSafeInteger(o.f) && o.f > 0) m.f = o.f;
         return m;
     } catch {
         return null;
