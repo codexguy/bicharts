@@ -131,7 +131,7 @@ describe("the panel's own look", () => {
     });
     const parts = (l: { paper: string; band: string }) => [l.paper, l.band, q(".lch-rows tfoot td")!.style.background];
     it("is a light gray on a light page, and a step a dark page can show", () => {
-        expect(parts(paint("#ffffff", "#1f2937"))).toEqual(["rgb(246, 246, 247)", "rgb(237, 238, 239)", "rgb(237, 238, 239)"]);
+        expect(parts(paint("#ffffff", "#1f2937"))).toEqual(["rgb(251, 251, 251)", "rgb(244, 244, 245)", "rgb(244, 244, 245)"]);
         expect(q(".lch-rows tbody td")!.style.borderBottom).toContain("12%");
         expect(parts(paint("#1e1e1e", "#e8e8e8"))).toEqual(["rgb(42, 42, 42)", "rgb(50, 50, 50)", "rgb(50, 50, 50)"]);
         expect(q(".lch-rows tbody td")!.style.borderBottom).toContain("22%");
@@ -174,11 +174,15 @@ describe("the panel's own look", () => {
 describe("the columns while a search is on", () => {
     // jsdom lays nothing out: a column is as wide as the lines on it ask for, and the list is higher than its frame while it holds many.
     afterEach(() => vi.restoreAllMocks());
+    let ask = 100;
     const lay = () => {
+        ask = 100;
         const many = () => container.querySelectorAll(".lch-rows tbody tr").length > 5;
         vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
             const least = parseFloat(this.style.minWidth) || 0;
-            return { left: 0, right: 0, top: 0, bottom: 0, height: 0, width: this.tagName === "TH" ? Math.max(least, many() ? 100 : 60) : 0 } as DOMRect;
+            // One row, past those drawn at first in a long list, asks for more.
+            const long = container.querySelector(".lch-rows tbody")?.textContent?.includes("1,119");
+            return { left: 0, right: 0, top: 0, bottom: 0, height: 0, width: this.tagName === "TH" ? Math.max(least, long ? 140 : many() ? ask : 60) : 0 } as DOMRect;
         });
         vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(() => many() ? 500 : 50);
         vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => 100);
@@ -191,6 +195,40 @@ describe("the columns while a search is on", () => {
         type("miami"); expect([rows().length, wide(), bar()]).toEqual([4, before, "scroll"]);
         type("oslo"); expect([rows().length, wide(), bar()]).toEqual([0, before, "scroll"]);
         type(""); expect([rows().length, wide()]).toEqual([12, before]);
+    });
+    it("a column that got wider for a later row stays that wide", () => {
+        lay(); open(120, sheet);
+        expect(wide()).toEqual([100, 100, 100]);
+        type("1119"); expect([rows().length, wide()]).toEqual([1, [140, 140, 140]]);
+        type(""); expect(wide()).toEqual([140, 140, 140]);
+        q(".lch-rows-more")!.click(); expect(wide()).toEqual([140, 140, 140]);
+    });
+    it("a text column the edge cuts shows no letters either: its heading says there is more", () => {
+        open(12, sheet);
+        // A frame 200 px wide: Row and City whole, Revenue renamed to a text column that needs 80 and has 60.
+        const box = (left: number, width: number) => ({ left, width, right: left + width, top: 0, bottom: 100, height: 100 }) as DOMRect;
+        const s = q(".lch-rows-scroll")!, th = Array.from(container.querySelectorAll<HTMLElement>(".lch-rows th"));
+        const at = [box(0, 40), box(40, 100), box(140, 80)];
+        vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) { const i = th.indexOf(this); return i < 0 ? box(0, 200) : at[i]; });
+        vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(220);
+        vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(200);
+        const letters = (i: number) => (q(`.lch-rows tbody tr td:nth-child(${i + 1})`)!.firstElementChild as HTMLElement).style.getPropertyValue("-webkit-text-fill-color");
+        s.dispatchEvent(new Event("scroll"));
+        expect([q(".lch-rows-cut-end")!.textContent, letters(1), letters(2)]).toEqual(["…", "", "transparent"]);
+        at[1] = box(-20, 160); at[2] = box(140, 40);        // on the way: City, a text, is cut at the other end
+        s.dispatchEvent(new Event("scroll"));
+        expect([q(".lch-rows-cut-start")!.textContent, letters(1), letters(2)]).toEqual(["…", "transparent", ""]);
+    });
+    it("a new width of the frame has them worked out anew, also when it came during a search", () => {
+        let tell = () => { /* the observer's */ }, across = 400;
+        vi.stubGlobal("ResizeObserver", class { constructor(f: () => void) { tell = f; } observe() { /* jsdom has none */ } disconnect() { /* nor this */ } });
+        try {
+            lay(); vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => across);
+            open(12, sheet); expect(wide()).toEqual([100, 100, 100]);
+            ask = 80; across = 300; tell(); expect(wide()).toEqual([80, 80, 80]);
+            type("miami"); ask = 70; across = 250; tell(); expect(wide()).toEqual([80, 80, 80]);
+            type(""); expect(wide()).toEqual([70, 70, 70]);
+        } finally { vi.unstubAllGlobals(); }
     });
     it("a list that never needed a scrollbar shows none", () => {
         lay(); open(4, sheet); expect(q(".lch-rows-scroll")!.style.overflowY).not.toBe("scroll");

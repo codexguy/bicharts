@@ -450,7 +450,7 @@ it("in a right-to-left list the headings hold on to the same side as their colum
     expect(first.map(e => [e.style.position, e.style.right, e.style.left])).toEqual([["sticky", "0px", ""], ["sticky", "0px", ""]]);
 });
 
-it("covers a number the edge cuts, fades a text, at either end, and rests on whole columns", () => {
+it("covers a column the edge cuts, a number or a text, at either end, and rests on whole columns", () => {
     // Row numbers stay (0-40); then City 40-120, Revenue 120-220, in a view of 200.
     mount({ ...withSheet, place: r => r + 2 }); open([0, 1]);
     const scroller = q(".lch-rows-scroll")!, ths = Array.from(container.querySelectorAll<HTMLElement>(".lch-rows th"));
@@ -468,7 +468,7 @@ it("covers a number the edge cuts, fades a text, at either end, and rests on who
     expect(start.style.display).toBe("none");
     scrolled(20);
     expect(end.style.display).toBe("none");
-    expect([start.style.display, start.dataset.cut, start.textContent]).toEqual(["block", "faded", ""]);
+    expect([start.style.display, start.dataset.cut, start.textContent]).toEqual(["block", "covered", "…"]);
 });
 
 it("takes the whole frame when it would lie over the mark that was picked", () => {

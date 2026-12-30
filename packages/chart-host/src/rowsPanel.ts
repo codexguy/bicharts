@@ -100,7 +100,7 @@ function shades(background: string, text: string, plain: boolean) {
     const pick = (shares: number[], make: (share: number) => [number, number, number]) => make(shares.find(s => reads(make(s)) >= 4.5) ?? 0);
     // Beside a white sheet a little gray is much; on a dark page the same step can't be seen.
     const dark = relativeLuminance(base) < 0.2;
-    const paper = pick(dark ? [0.06, 0.04, 0.02] : [0.04, 0.02], s => mix(ink, s)), band = pick(dark ? [0.1, 0.07, 0.04, 0.02] : [0.08, 0.04, 0.02], s => mix(ink, s));
+    const paper = pick(dark ? [0.06, 0.04, 0.02] : [0.02], s => mix(ink, s)), band = pick(dark ? [0.1, 0.07, 0.04, 0.02] : [0.05, 0.02], s => mix(ink, s));
     const edge = mix(ink, [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9].find(s => reads(base, mix(ink, s)) >= 3) ?? 1);
     // The yellow the interactive table marks a hit with.
     const hit = pick([0.4, 0.28, 0.2, 0.12], s => mix([255, 214, 0], s, paper));
@@ -297,12 +297,17 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         for (const tr of rows) for (const [i, s] of texts(tr)) { const w = widths.get(i); if (w) s.style.maxWidth = `${w}px`; }
     }
     /** The columns stay where the whole list put them while a search is on, and the scrollbar keeps its room once the list has needed it:
-     *  the eye is on a column while the hand types. A later line that needs more still gets it. */
+     *  the eye is on a column while the hand types. A later line that needs more still gets it, and the column keeps that; only a new width of the
+     *  frame has them worked out anew, once the whole list is there again. */
+    let resettle = false;
     function settle(): void {
-        if (words.length) return;
         const heads = Array.from(hr.children) as HTMLElement[];
-        if (scroller.scrollHeight > scroller.clientHeight + 1) scroller.style.overflowY = "scroll";
-        for (const h of heads) h.style.minWidth = "";
+        if (resettle && !words.length) {
+            resettle = false;
+            scroller.style.overflowY = "auto";
+            for (const h of heads) h.style.minWidth = "";
+        }
+        if (!words.length && scroller.scrollHeight > scroller.clientHeight + 1) scroller.style.overflowY = "scroll";
         const wide = heads.map(h => h.getBoundingClientRect().width / scaled());
         heads.forEach((h, i) => { if (wide[i]) style(h, { boxSizing: "border-box", minWidth: `${wide[i]}px` }); });
     }
@@ -364,7 +369,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     }
 
     // ---- a column the edge cuts ----
-    // Half a number reads as another number. So a number or a date that isn't whole in view isn't shown, with "…" in its heading; a text fades out.
+    // Half a number reads as another number. So a column that isn't whole in view isn't shown, with "…" in its heading.
     // Its cells stay, with the lines between the rows: a column that is there and not shown, not a hole in the table. One mark at each end: on the way from one column to the next, and at the far end of the scroll, the first free column is cut as well.
     const covers = [false, true].map(end => {
         const c = style(make("div", end ? "cut-end" : "cut-start"), { position: "absolute", display: "none", boxSizing: "border-box", overflow: "hidden", zIndex: "4",
@@ -403,14 +408,13 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         const inner = { left: sc.left + scroller.clientLeft, right: sc.left + scroller.clientLeft + scroller.clientWidth };
         const last = heads[Math.min(held, heads.length) - 1]?.getBoundingClientRect();
         const from = rtl ? inner.left : last?.right ?? inner.left, to = rtl ? last?.left ?? inner.right : inner.right;
-        const free = heads.slice(held).map((h, i) => ({ at: i + held, box: h.getBoundingClientRect(), column: list.columns[i + held - (placed ? 1 : 0)] }));
+        const free = heads.slice(held).map((h, i) => ({ at: i + held, box: h.getBoundingClientRect() }));
         const off: number[] = [];
         covers.forEach((c, end) => {
             const atRight = (end === 1) !== rtl;
             const f = !wide ? undefined : free.find(x => atRight ? x.box.left < to - 1 && x.box.right > to + 1 : x.box.left < from - 1 && x.box.right > from + 1);
             // A column wider than the room is whole nowhere: it is shown as far as it goes, and fades.
-            // With no row under it, a cut heading alone hardly shows that it fades.
-            const solid = !!f && f.box.width <= to - from + 1 && (f.column.numeric || f.column.date || !shown.length);
+            const solid = !!f && f.box.width <= to - from + 1;
             if (!f) { c.style.display = "none"; return; }
             if (solid) off.push(f.at);
             const left = atRight ? Math.max(f.box.left, from) : from, right = atRight ? to : Math.min(f.box.right, to), width = solid ? right - left : Math.min(right - left, 28);
@@ -547,6 +551,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
         fit(0);
         trim(0);
         markHits(0);
+        settle();
         hold();
         cut();
         snap();
@@ -664,7 +669,7 @@ export function openRowsPanel(deps: RowsPanelDeps, list: MarkRows, name: string,
     snap();
     // A host may take some of the frame back, and the search takes a line: the last line in view is cut anew.
     let seen = scroller.clientHeight, across = el.clientWidth;
-    const resized = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (el.clientWidth !== across) { across = el.clientWidth; settle(); hold(); snap(); } if (scroller.clientHeight === seen) return; seen = scroller.clientHeight; cut(); snap(); }) : null;
+    const resized = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (el.clientWidth !== across) { across = el.clientWidth; resettle = true; settle(); hold(); snap(); } if (scroller.clientHeight === seen) return; seen = scroller.clientHeight; cut(); snap(); }) : null;
     resized?.observe(scroller);
     title.focus({ preventScroll: true });
     return { el, close, escape };
