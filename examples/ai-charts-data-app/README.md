@@ -22,7 +22,7 @@ and no sign-in.
 
 | Widget | What a reader does with it | Roles it reads |
 | --- | --- | --- |
-| Selection explainer | Circles a group of points and reads what sets it apart (known defect: its y axis repeats tick labels; see `knownDefects` in `widgets.json`) | Category, CountryCode, Group, Value, Growth, Attainment, ReturnRate, Satisfaction |
+| Selection explainer | Circles a group of points and reads what sets it apart | Category, CountryCode, Group, Value, Growth, Attainment, ReturnRate, Satisfaction |
 | Budget allocator | Sets a total budget and sees the split that earns the most | Group, CountryCode, Category, Year, Spend, Response |
 | What-if projection | Steers a growth rate and sees where the line lands against the goal | Date, Baseline, Goal |
 | What-if scenarios | Compares growth scenarios side by side | Date, Baseline, Goal |
@@ -99,8 +99,8 @@ For a chart of a shape the page doesn't have, ask your AI coding agent for it. T
 wired the same way: add its entry to `src/widgets/widgets.json` and its component to `src/widgets/registry.ts`, and it
 reads the map like the others. You can also use the hosted server at `https://bizintelligencechampions.com/mcp`.
 
-Generating a new chart needs a RegiaBI account, and the free tier is enough: the first chart request opens your browser
-once to sign in. The prebuilt widgets need no account and make no network call; they're ordinary source files.
+Generating a new chart needs a RegiaBI trial or paid account; there's no freemium tier for it. The first chart request
+opens your browser once to sign in. The prebuilt widgets need no account and make no network call; they're ordinary source files.
 More for developers: [RegiaBI for developers](https://bizintelligencechampions.com/regiabi/developers?loc=aitmpl).
 
 ## Project structure

@@ -19,7 +19,7 @@ beside the template's own Vega-Lite visual.
 - **A chart of a shape the page doesn't have:** ask the RegiaBI chart server for it (the `regiabi-charts` skill, the
   `bic-chart` server in `.mcp.json`), generate it into `src/widgets/<id>/`, then add its entry to `widgets.json`
   (`columns` maps each code column to a role) and its component to `registry.ts`. The first chart request opens a
-  browser sign-in once (a free tier is enough).
+  browser sign-in once (it needs a trial or paid account).
 - **After any change:** `npm test`, `npm run test:widgets` and `npm run check:render` (see README "Scripts").
 
 ## Connector setup

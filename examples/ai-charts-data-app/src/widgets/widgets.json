@@ -225,9 +225,9 @@
         "path": "examples/fabric-app-template/src/charts/revenue-projection"
       },
       "control": "knobs",
-      "codeSha256": "766ef13411df143aaf707c472e1e35ca0791d3819e35f8fd370b7965ac0d5983",
+      "codeSha256": "7f8b90571f6638059e60cd1506f27ff2488c9dac22d5cdbcf72dcab703f1719e",
       "componentSha256": "caa7f49954f1233ab3e163aa2b6ca8aa398640c2b68c42d51bb55e28c871d480",
-      "hostContract": "1.13.0",
+      "hostContract": "1.24.0",
       "chartHost": "0.6.160"
     },
     {
@@ -254,7 +254,8 @@
       ],
       "source": {
         "kind": "saved-generation",
-        "ref": "1b7afffdac7d"
+        "ref": "1b7afffdac7d",
+        "code": "the chart type's current reference code, with this widget's own column settings"
       },
       "catalog": {
         "chartTypeId": "6b0e2c47-93a1-4f5d-b8e6-2d7c41a90f35",
@@ -263,7 +264,7 @@
       },
       "hostContract": "1.24.0",
       "builtForRows": 84,
-      "codeSha256": "a72466cab3689bfb49b709fd2018fb7f1262073fd179986576405b7a8d7b3a3d",
+      "codeSha256": "2a493d96736d97eafc4330e44e0d43ae44316bac53c632a8ad55972189dbf3cc",
       "componentSha256": "dc119401cf57020d19ed982791efe9ce32e7f8ae27ec1daf94050d2a385151c6",
       "control": "knobs",
       "chartHost": "0.6.160"
@@ -312,7 +313,8 @@
       ],
       "source": {
         "kind": "saved-generation",
-        "ref": "e1fbd4a2715d"
+        "ref": "e1fbd4a2715d",
+        "code": "the chart type's current reference code, with this widget's own column settings"
       },
       "catalog": {
         "chartTypeId": "2b7d4e1c-5a93-4f68-8c0e-71d3a9b5e602",
@@ -321,18 +323,10 @@
       },
       "hostContract": "1.24.0",
       "builtForRows": 40,
-      "codeSha256": "b9ebfa0f7b0f5c8ae3a0f54cf7a89e85c44e484649308a94dfb961199fa9ee77",
+      "codeSha256": "fb4de724236b5336ce7e374d783fba357461b5140576ece03b86654051a16f3e",
       "componentSha256": "ef8f96ac675f26370db1e5359b5218ab39227dd92eef7baa2e23340f59ba6019",
       "control": "selection",
-      "chartHost": "0.6.160",
-      "knownDefects": [
-        {
-          "check": "duplicate-ticks",
-          "what": "The y axis repeats tick labels (0.3, 0.3, 0.2, 0.2) for a growth rate between about 0.1 and 0.35.",
-          "why": "The saved generation carries no number format for RevenueYoY, so the code prints axis ticks to one significant digit. No newer saved generation of this type reads these columns.",
-          "fix": "Regenerate the Selection explainer on these roles with the column's format (0.0%). Generating costs model calls, so it needs approval."
-        }
-      ]
+      "chartHost": "0.6.160"
     },
     {
       "id": "budget-allocator",
@@ -370,7 +364,8 @@
       ],
       "source": {
         "kind": "saved-generation",
-        "ref": "f0b96f48be13"
+        "ref": "f0b96f48be13",
+        "code": "the chart type's current reference code, with this widget's own column settings"
       },
       "catalog": {
         "chartTypeId": "fa685750-18a8-4e88-ad18-f8ae11256997",
@@ -379,7 +374,7 @@
       },
       "hostContract": "1.24.0",
       "builtForRows": 280,
-      "codeSha256": "5d253179cfd412457bdfde7f9689aee91d76bd51739d8a0477030e1dd6570cf2",
+      "codeSha256": "d95b18806d2e0a745d50e8523672aa596f70fcf18d950fa2c6fc5e7657c7a473",
       "componentSha256": "71c1a06a23fd02bf1e0567207ab991a0b05faf47c4e3e7b7adf4f28579dd95bc",
       "control": "knobs",
       "chartHost": "0.6.160"

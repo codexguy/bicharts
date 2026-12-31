@@ -27,7 +27,7 @@ export interface WidgetDef {
     columns: WidgetColumn[];
     binding?: { geo?: { column: string; kind: string } | null };
     /** Where the code came from: a bicharts example, or a saved generation named by an opaque ref (never its id). */
-    source: { kind: "saved-generation"; ref: string } | { kind: "file"; path: string };
+    source: { kind: "saved-generation"; ref: string; code?: string } | { kind: "file"; path: string };
 }
 
 export const WIDGET_DEFS = registry.widgets as WidgetDef[];
