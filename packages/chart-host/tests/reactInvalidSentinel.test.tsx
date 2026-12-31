@@ -1,13 +1,11 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { BicChart } from "../src/react";
 
-// <BicChart onInvalidSentinel> is a pass-through to createChartHost, with one property that
-// matters more than the wiring: the prop's ABSENCE must still mean "throw". The host decides
-// whether to swallow the sentinel by whether the callback is set, so a binding that always hands
-// it a wrapper would silently hide the throw from every page that never asked.
+// <BicChart onInvalidSentinel> is a pass-through to createChartHost. Without it the chart's place says why (stoppedNote.test.tsx has
+// the sentence); either way a chart that stopped on its data's account reaches no error boundary.
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -75,19 +73,13 @@ describe("<BicChart onInvalidSentinel>", () => {
         expect(uncaught).toEqual([]);
     });
 
-    it("absent: the throw still reaches React, carrying the sentinel", async () => {
-        // act() rethrows what escaped the tree (an AggregateError when several paints threw); a
-        // root outside act reports it to onUncaughtError. Either way the sentinel must arrive -
-        // which route it takes depends on React, not on this binding.
-        let rethrown: unknown = null;
-        try {
-            await act(async () => {
-                root.render(createElement(BicChart, { code: THROWS_SENTINEL, data: DATA, d3: D3 }));
-            });
-        } catch (e) { rethrown = e; }
-        const flatten = (e: any): any[] => Array.isArray(e?.errors) ? e.errors.flatMap(flatten) : [e];
-        const escaped = [rethrown, ...uncaught].filter(Boolean).flatMap(flatten);
-        expect(escaped.length).toBeGreaterThanOrEqual(1);
-        expect(escaped.some(e => String(e?.message ?? e).includes('INVALID:column "Revenue" not found'))).toBe(true);
+    it("absent: the chart's place says why, and nothing reaches React", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        await act(async () => {
+            root.render(createElement(BicChart, { code: THROWS_SENTINEL, data: DATA, d3: D3 }));
+        });
+        await act(async () => { await vi.waitFor(() => expect(chartEl()!.textContent).toContain('column "Revenue" not found')); });
+        expect(uncaught).toEqual([]);
+        warn.mockRestore();
     });
 });

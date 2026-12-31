@@ -117,7 +117,8 @@ export interface BicChartProps {
      * THE CHART STOPPED BECAUSE THE DATA LACKS A COLUMN IT IS BUILT ON. Supplied: the chart's
      * container is left empty and this is called with the chart's reason, instead of the throw
      * reaching React - so a page can say what is missing where the chart would be. Absent: the
-     * throw propagates as before. See createChartHost's `onInvalidSentinel`.
+     * chart's place says it, in the language of `options.cultureCode`, and the console has the reason. See
+     * createChartHost's `onInvalidSentinel`.
      */
     onInvalidSentinel?: ChartHostConfig["onInvalidSentinel"];
     /** The rows this chart's code was generated on. Every render compares the rows it drew against it (see createChartHost). */
@@ -419,6 +420,7 @@ export function BicChart(props: BicChartProps) {
     onSelectionGlyphsRef.current = onSelectionGlyphs;
     const onInvalidSentinelRef = useRef(onInvalidSentinel);
     onInvalidSentinelRef.current = onInvalidSentinel;
+    const stoppedSeq = useRef(0);
     const builtForRowsRef = useRef(builtForRows);
     builtForRowsRef.current = builtForRows;
     const onRowGrowthRef = useRef(onRowGrowth);
@@ -462,15 +464,21 @@ export function BicChart(props: BicChartProps) {
                                            onLabelContrast: r => onLabelContrastRef.current?.(r),
                                            onLogoPlate: r => onLogoPlateRef.current?.(r),
                                            onSelectionGlyphs: r => onSelectionGlyphsRef.current?.(r),
-                                           // A GETTER, not a wrapper: the host decides whether to
-                                           // swallow the sentinel throw by whether this is SET, so
-                                           // an always-present wrapper would hide the throw from a
-                                           // page that never asked. Read at throw time, so the
-                                           // newest prop wins without a rebuild.
-                                           get onInvalidSentinel() {
-                                               return onInvalidSentinelRef.current
-                                                   ? (info: { reason: string; message: string }) => onInvalidSentinelRef.current?.(info)
-                                                   : undefined;
+                                           // The page's own handling, or the sentence in the chart's place. Read when the
+                                           // chart stops, so the newest prop wins without a rebuild.
+                                           onInvalidSentinel: info => {
+                                               const own = onInvalidSentinelRef.current;
+                                               if (own) { own(info); return; }
+                                               const mine = ++stoppedSeq.current;
+                                               const say = info.reason || info.message;
+                                               try { console.warn(`[@bicharts/chart-host] a chart stopped: ${say}`); } catch { /* no console */ }
+                                               const el = ref.current;
+                                               if (!el) return;
+                                               import("./stoppedNote").then(m => {
+                                                   // A later draw, a later stop or an unmount owns the element now.
+                                                   if (mine !== stoppedSeq.current || ref.current !== el || el.firstChild) return;
+                                                   m.showStopped(el, say, (cardOptionsRef.current as any)?.cultureCode);
+                                               }, () => { /* the console has it */ });
                                            },
                                            // Getters, the onInvalidSentinel pattern: read at render time, so a new prop needs no
                                            // rebuild, and an absent callback stays absent (the console fallback is decided by presence).
@@ -514,6 +522,7 @@ export function BicChart(props: BicChartProps) {
             off();
             ctl?.detach();
             if (controlsRef.current === ctl) controlsRef.current = null;
+            stoppedSeq.current++;       // a sentence still loading has no chart to stand for
             host.destroy();
             hostRef.current = null;
         };
