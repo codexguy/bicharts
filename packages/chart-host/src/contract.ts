@@ -969,8 +969,12 @@ export interface RenderOptions {
 export interface ChartControlChange {
     /** The helper family that owns the control — "segmented" today. */
     control: string;
-    /** The control's name inside the chart: "sort", "form", "measure". */
+    /** The control's name inside the chart: "sort", "form", "measure". Empty for a filter, whose name is a column. */
     key: string;
-    /** The value the reader chose. */
-    value: string;
+    /**
+     * How the control was used: { op: "picked", choices: 7 } for a filter, { op: "edited", length: 12 } for a text box. Not the
+     * value itself: a host may log this report, and what a reader picks or types is their data. The choice is in the view state.
+     * A chart made earlier still sends the value as text, so a host that logs the report leaves such a value out.
+     */
+    value: string | Readonly<Record<string, unknown>>;
 }
