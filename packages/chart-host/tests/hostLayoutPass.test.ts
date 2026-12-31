@@ -60,7 +60,7 @@ function recordingPass(seen: Seen[], fitCalls: { n: number }) {
         seen.push({
             label: text?.textContent ?? null,
             fill: text?.getAttribute("fill") ?? null,
-            healed: !!c.querySelector('rect[data-lch-hit="1"]'),
+            healed: !!c.querySelector('[data-lch-hit="1"]'),
             fitDone: fitCalls.n > 0,
         });
     };
@@ -98,7 +98,7 @@ describe("createChartHost - layoutPass", () => {
         expect(order).toEqual(["label-contrast", "layout", "fit"]);
         expect(seen[0]).toMatchObject({ fill: LIGHT_TEXT, healed: false, fitDone: false });
         // ...and the heal did run after it, so the pass really did see the DOM before it.
-        expect(container.querySelector('rect[data-lch-hit="1"]')).not.toBeNull();
+        expect(container.querySelector('[data-lch-hit="1"]')).not.toBeNull();
         host.destroy();
     });
 
@@ -114,7 +114,7 @@ describe("createChartHost - layoutPass", () => {
         expect(container.querySelector("svg")).not.toBeNull();
         // The passes after it still ran.
         expect(fits).toHaveLength(1);
-        expect(container.querySelector('rect[data-lch-hit="1"]')).not.toBeNull();
+        expect(container.querySelector('[data-lch-hit="1"]')).not.toBeNull();
         host.destroy();
     });
 

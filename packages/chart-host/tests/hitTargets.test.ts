@@ -54,12 +54,12 @@ describe("inert <g> furniture gets a transparent hit rect", () => {
 
         const rep = ensureCrossfilterHitTargets(container, doc);
         expect(rep.hitRects).toBe(1);
-        const hit = g.querySelector('rect[data-lch-hit="1"]');
+        const hit = g.querySelector('[data-lch-hit="1"]');
         expect(hit).not.toBeNull();
         // FIRST child, so it sits behind the real swatch and only fills the gaps + label.
         expect(g.firstChild).toBe(hit);
         expect(hit.getAttribute("fill")).toBe("transparent");
-        expect(hit.getAttribute("width")).toBe("40");
+        expect(hit.getAttribute("points")).toBe("0,0 40,0 40,12 0,12");
     });
 
     it("fills an axis / group header the same way", () => {
@@ -75,7 +75,7 @@ describe("inert <g> furniture gets a transparent hit rect", () => {
         g.appendChild(svg("text")); container.appendChild(g);
         ensureCrossfilterHitTargets(container, doc);
         expect(ensureCrossfilterHitTargets(container, doc).hitRects).toBe(0);
-        expect(g.querySelectorAll('rect[data-lch-hit="1"]').length).toBe(1);
+        expect(g.querySelectorAll('[data-lch-hit="1"]').length).toBe(1);
     });
 
     it("leaves a <g> with no row index of its own alone - it is a container, not a mark", () => {
@@ -268,9 +268,9 @@ function render(container, data, options) {
 
         const tick = ctr.querySelector("#tick");
         // The host healed it on the way out of render()...
-        expect(tick.querySelector('rect[data-lch-hit="1"]')).not.toBeNull();
+        expect(tick.querySelector('[data-lch-hit="1"]')).not.toBeNull();
         // ...so the click the reader makes on the injected rect resolves to the tick.
-        tick.querySelector('rect[data-lch-hit="1"]')
+        tick.querySelector('[data-lch-hit="1"]')
             .dispatchEvent(new dom2.window.MouseEvent("click", { bubbles: true }));
         expect(h.selection.current).toEqual([0, 1]);
         expect(ctr.classList.contains(SELECTION_ACTIVE_CLASS)).toBe(true);
