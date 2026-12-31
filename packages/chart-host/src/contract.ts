@@ -975,6 +975,7 @@ export interface ChartControlChange {
      * How the control was used: { op: "picked", choices: 7 } for a filter, { op: "edited", length: 12 } for a text box. Not the
      * value itself: a host may log this report, and what a reader picks or types is their data. The choice is in the view state.
      * A chart made earlier still sends the value as text, so a host that logs the report leaves such a value out.
+     * Typed `any` so that a page written for the text still compiles; check for text before using it as text.
      */
-    value: string | Readonly<Record<string, unknown>>;
+    value: any;
 }
