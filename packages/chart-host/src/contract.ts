@@ -831,6 +831,8 @@ export interface RenderOptions {
     // Host theme (report theme canvas/text + high-contrast-safe accent).
     themeBg?: string;
     themeFg?: string;
+    // True or false: the caller's word, and its colors are used as they are. Absent: createChartHost asks the browser, and while it
+    // forces its colors the chart gets those (background, text, accent) with this set to true. resolveOptions alone never asks.
     isHighContrast?: boolean;
     themeAccent?: string;
     cultureCode?: string;

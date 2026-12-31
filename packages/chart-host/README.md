@@ -288,6 +288,13 @@ the chart's own default, pass it explicitly as `undefined`:
 host.setOptions({ cardBackgroundColor: undefined, flipIntervalMs: undefined });
 ```
 
+**High contrast.** Some readers let their browser replace a page's colors with their own (Windows
+contrast themes do this). Leave `isHighContrast` out and the host asks the browser: while it forces
+its colors, the chart is drawn with the reader's own background, text and highlight colors in place
+of the ones you passed, and drawn again when the reader switches. Pass `isHighContrast` as `true`
+or `false` to decide yourself; your colors are then used as they are. A part of the page with
+`forced-color-adjust: none` keeps your colors too.
+
 ## Sizing is yours
 
 `width`/`height` have **no defaults**. A chart draws once at whatever it is handed and does not

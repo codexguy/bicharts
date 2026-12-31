@@ -30,6 +30,7 @@ import { stripJsComments } from "./codeComments";
 // cache and the dynamic loader but no asset, so the runtime entry stays lean.
 import { geoFromCache, geoForData } from "./geoLazy";
 import type { GeoProvinceReport } from "./payload";
+import { forcedColorsOn, forcedPrintRule, noteForcedPage, sameForcedColors, saysHighContrast, watchForcedColors, withForcedColors, type ForcedColors } from "./forcedColors";
 import { DARK_PAGE_CLASS, MARK_HOVER_FILTER, MARK_HOVER_FILTER_DARK, markPageTone } from "./hoverTone";
 import { createMarkResolver, isInsideControl, rowIdxsFromMark, nextSelection, selectionRuleOf, markKeyOf, planSelectionPaint,
     nextClickedMarks, trackPress, clickWasDrag, clearPress, validRowSet,
@@ -848,7 +849,14 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
     const pagePainter = stylePagePainter(container);
     let pagePaint: string | null = null;      // the style's background in force
     let pageLetGo = false;                    // taken off with a chart that said it can't draw this data
-    const resolveForHost = (input: ResolveOptionsInput): RenderOptions => {
+    //
+    // THE BROWSER'S OWN COLORS come before all of that where it forces them and the caller doesn't say so (forcedColors.ts). Applied
+    // here for the same reason as the rest: the visual assembles its options with resolveOptions and is told by its own host.
+    let forced: ForcedColors | null = null;   // the browser's colors this chart is drawn with
+    const resolveForHost = (given: ResolveOptionsInput): RenderOptions => {
+        forced = saysHighContrast(given) ? null : forcedColorsOn(container);
+        noteForcedPage(container, forced);
+        const input = withForcedColors(given, forced);
         const page = stylePageInForce(stylePage, input);
         if (stylePage) { pagePainter.paint(pagePaint = page?.paint ?? null); pageLetGo = false; }
         const out = resolveOptions(page ? { ...input, ...page.options } : input);
@@ -861,6 +869,8 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
     };
     if (!lassoClaimed) claimParkedLasso(container, lassoKey);
     let resolved = resolveForHost(raw);
+    /** Are the browser's colors other ones than this chart is drawn with? */
+    const forcedMoved = (): boolean => !saysHighContrast(raw) && !sameForcedColors(forced, forcedColorsOn(container));
     let renderFn: RenderFn | null = config.renderFn ?? null;
     let destroyed = false;
     let warnedGeo = false;
@@ -1015,6 +1025,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
    a host SHOULD be able to theme. Found 2026-07-26 in the React demo, on a chart that
    renders perfectly inside Power BI. */
 .${HOST_CONTAINER_CLASS} { line-height: normal; letter-spacing: normal; }
+${forcedPrintRule("." + HOST_CONTAINER_CLASS)}
 /* A CHART READS LEFT TO RIGHT, whatever the page does. Its code places text by hand (a name ends at the axis, a figure
    starts after its bar), and the direction inherited from a page of Arabic or Hebrew hangs each one from its other side:
    names print over the bars and +2.4% reads 2.4%+. A TABLE still turns around for a reader of a right-to-left language:
@@ -1643,6 +1654,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
         if (labelContrastOpts !== false) {
             try {
                 const lc = labelContrastOpts === true ? {} : { ...labelContrastOpts };
+                if (forced) lc.pageBg = forced.page;   // the page the caller named is painted over
                 if (!lc.pageBg) {
                     const bg = (resolved as any).backgroundColor ?? (resolved as any).themeBg;
                     if (typeof bg === "string" && bg) lc.pageBg = bg;
@@ -1810,7 +1822,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
     function plateLogos() {
         if (destroyed || config.logoPlate === false || !hasLogo(container)) return;
         const named = typeof labelContrastOpts === "object" ? labelContrastOpts.pageBg : undefined;
-        const bg = named || (resolved as any).backgroundColor || (resolved as any).themeBg;
+        const bg = forced?.page || named || (resolved as any).backgroundColor || (resolved as any).themeBg;
         import("./logoPlate")
             .then(m => m.applyLogoPlates(container, { pageBg: typeof bg === "string" && bg ? bg : undefined }))
             .then(r => { try { config.onLogoPlate?.(r); } catch { /* never breaks a render */ } })
@@ -1886,6 +1898,9 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
     const host: ChartHost = {
         render() {
             if (destroyed) return;
+            // Asked at every draw, not only when the reader switches: the element may have moved into a part of the page that keeps
+            // its own colors, or have been off the page at the switch.
+            if (forcedMoved()) resolved = resolveForHost(raw);
             // THIS RENDER'S TICKET. Taken before anything is torn down, so a continuation from
             // an earlier async render can see that it has been superseded the moment this line
             // runs — which is also the moment the old chart's DOM stops existing.
@@ -2130,6 +2145,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
         destroy() {
             if (destroyed) return;
             destroyed = true;
+            unwatchForced();
             container.classList?.remove(DARK_PAGE_CLASS);
             standDownPending?.();                // a draw still in flight is nobody's failure now
             stopAnim();
@@ -2155,6 +2171,7 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
             undoTableTurn(container);
             container.classList?.remove(HOST_CONTAINER_CLASS);   // the page's own line height and direction come back
             pagePainter.paint(null);
+            noteForcedPage(container, null);
             // The position the glyph layer needed goes back to what the page left, unless the page has changed it since.
             if (glyphPositionWas !== null) {
                 try { if (container.style.position === "relative") container.style.position = glyphPositionWas; } catch { /* frozen element */ }
@@ -2162,6 +2179,9 @@ export function createChartHost(container: HTMLElement, config: ChartHostConfig)
             }
         },
     };
+    // The reader switched the mode while the page is open. The same redraw a page's own theme switch takes (setOptions), so what
+    // the reader selected, set and typed in is kept the same way; and none at all when the colors are the ones already drawn with.
+    const unwatchForced = watchForcedColors(container, () => { if (!destroyed && hasRendered && forcedMoved()) host.render(); });
     return host;
 }
 
