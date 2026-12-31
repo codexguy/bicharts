@@ -58,6 +58,19 @@ describe("<BicChart> on a chart that stops itself, with no handler", () => {
         expect((notes()[0] as HTMLElement).dir).toBe("rtl");
     });
 
+    it("the page's own words take its place, as a text, a function or nothing at all", async () => {
+        await draw({ data: LACKS, stoppedMessage: "Ask Finance for this one ({reason}).", options: { cultureCode: "ar" } });
+        expect(notes()[0].textContent).toBe('Ask Finance for this one (column "Revenue" not found).');
+        expect((notes()[0] as HTMLElement).dir).toBe("auto");
+        await draw({ data: { ...LACKS }, stoppedMessage: (r: string) => r.toUpperCase() });
+        expect(notes().map(n => n.textContent)).toEqual(['COLUMN "REVENUE" NOT FOUND']);
+        await draw({ data: { ...LACKS }, stoppedMessage: () => { throw new Error("the page's own fault"); } });
+        expect(notes()[0].textContent).toContain("This chart can't draw the current data");
+        await draw({ data: { ...LACKS }, stoppedMessage: "" });
+        expect(notes()).toHaveLength(0);
+        expect(uncaught).toEqual([]);
+    });
+
     it("any other error still reaches React", async () => {
         let thrown: unknown = null;
         try { await draw({ data: LACKS, code: `function render() { throw new Error("x is not a function"); }` }); } catch (e) { thrown = e; }
@@ -65,10 +78,10 @@ describe("<BicChart> on a chart that stops itself, with no handler", () => {
         expect([thrown, ...uncaught].filter(Boolean).length).toBeGreaterThanOrEqual(1);
     });
 
-    it("a page's own handler is called, and no sentence is drawn", async () => {
+    it("a page's own handler is called once, and no sentence is drawn", async () => {
         const seen: string[] = [];
         await draw({ data: LACKS, onInvalidSentinel: (i: any) => seen.push(i.reason) });
-        expect(new Set(seen)).toEqual(new Set(['column "Revenue" not found']));
+        expect(seen).toEqual(['column "Revenue" not found']);
         expect(notes()).toHaveLength(0);
     });
 });

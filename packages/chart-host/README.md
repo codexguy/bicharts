@@ -200,6 +200,22 @@ Say what your page knows about the rows it handed over; the list promises nothin
 `capabilities.rows.all`; the component chart-mcp writes sets it for you. Where the drawn marks don't together name every row,
 nothing is offered and the click does what it did before.
 
+### A chart that can't draw its data
+
+A chart can stop on purpose: a column it is built on is gone, or a filter left too few points. `<BicChart>` then shows
+`This chart can't draw the current data: <the chart's reason>.` in the chart's place, in the language of `options.cultureCode`, and
+writes the reason to the console. Any other error is thrown, as always.
+
+```jsx
+<BicChart code={code} data={data} d3={d3} stoppedMessage="Ask Finance about this one ({reason})." />   // your words
+<BicChart code={code} data={data} d3={d3} stoppedMessage="" />                                         // nothing at all
+<BicChart code={code} data={data} d3={d3} onInvalidSentinel={({ reason }) => setMissing(reason)} />    // you say it yourself
+```
+
+`stoppedMessage` also takes a function of the reason. **Up to 0.6.159 this error was thrown**, so an error boundary around the chart
+caught it. It no longer arrives there; pass `onInvalidSentinel` to be told, once each time the chart stops. `createChartHost` still throws
+when it has no `onInvalidSentinel`.
+
 ## Vanilla
 
 ```js

@@ -121,6 +121,13 @@ export interface BicChartProps {
      * createChartHost's `onInvalidSentinel`.
      */
     onInvalidSentinel?: ChartHostConfig["onInvalidSentinel"];
+    /**
+     * YOUR OWN WORDS for a chart that stopped because its data lacks something it is built on, shown in the chart's place:
+     * a text ("{reason}" is replaced by the chart's own reason), or a function of the reason. Shown as you wrote it, in every
+     * language. "" shows nothing. Absent: the package's sentence, in the language of `options.cultureCode`. Not read when
+     * `onInvalidSentinel` is given, because then the page says it itself.
+     */
+    stoppedMessage?: string | ((reason: string) => string);
     /** The rows this chart's code was generated on. Every render compares the rows it drew against it (see createChartHost). */
     builtForRows?: ChartHostConfig["builtForRows"];
     /** Called when the rows drawn far outnumber builtForRows. Absent: chart-host says it once in the console. */
@@ -283,7 +290,7 @@ export function BicChartGroup({ rows, columns, geo, point, destination, children
 
 export function BicChart(props: BicChartProps) {
     const { code, renderFn, options: pageOptions, d3, geoKind, viewState, zoomMemory, labelContrast, restoreScroll, onLabelContrast, logoPlate, onLogoPlate, onSelectionGlyphs, layoutPass,
-            onInvalidSentinel, builtForRows, onRowGrowth, id, filteredBy, respondsWith, onSelect, annotations, onAnnotationClick,
+            onInvalidSentinel, stoppedMessage, builtForRows, onRowGrowth, id, filteredBy, respondsWith, onSelect, annotations, onAnnotationClick,
             className, style, selects, scopedBy, viewedBy, controls, ariaLabel, rowsBehind } = props;
 
     // THE FILTERS THIS CHART'S QUERY APPLIES (scopedBy): followed here, so the chart is told when one changes even when the
@@ -420,6 +427,8 @@ export function BicChart(props: BicChartProps) {
     onSelectionGlyphsRef.current = onSelectionGlyphs;
     const onInvalidSentinelRef = useRef(onInvalidSentinel);
     onInvalidSentinelRef.current = onInvalidSentinel;
+    const stoppedMessageRef = useRef(stoppedMessage);
+    stoppedMessageRef.current = stoppedMessage;
     const stoppedSeq = useRef(0);
     const builtForRowsRef = useRef(builtForRows);
     builtForRowsRef.current = builtForRows;
@@ -477,7 +486,7 @@ export function BicChart(props: BicChartProps) {
                                                import("./stoppedNote").then(m => {
                                                    // A later draw, a later stop or an unmount owns the element now.
                                                    if (mine !== stoppedSeq.current || ref.current !== el || el.firstChild) return;
-                                                   m.showStopped(el, say, (cardOptionsRef.current as any)?.cultureCode);
+                                                   m.showStopped(el, say, (cardOptionsRef.current as any)?.cultureCode, stoppedMessageRef.current);
                                                }, () => { /* the console has it */ });
                                            },
                                            // Getters, the onInvalidSentinel pattern: read at render time, so a new prop needs no

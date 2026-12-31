@@ -50,13 +50,20 @@ export function stoppedText(reason: string, cultureCode?: string | null): { text
     };
 }
 
-/** Puts the sentence where the chart would be, in the page's own font and color. The next draw clears it with the rest. */
-export function showStopped(container: HTMLElement, reason: string, cultureCode?: string | null): void {
-    const { text, lang } = stoppedText(reason, cultureCode);
+/**
+ * Puts the sentence where the chart would be, in the page's own font and color. The next draw clears it with the rest. `own` is the page's
+ * wording: its language is the page's, so the element names none and the text itself says which way it reads.
+ */
+export function showStopped(container: HTMLElement, reason: string, cultureCode?: string | null, own?: string | ((reason: string) => string)): void {
+    let worded: string | null = null;
+    // A page's function that throws costs its own words, not the message.
+    try { worded = typeof own === "function" ? own(reason) : typeof own === "string" ? own.split("{reason}").join(reason) : null; } catch { /* the package's sentence */ }
+    if (worded !== null && String(worded).trim() === "") return;
+    const { text, lang } = worded === null ? stoppedText(reason, cultureCode) : { text: String(worded), lang: "" };
     const el = container.ownerDocument.createElement("div");
     el.setAttribute("role", "status");
-    el.setAttribute("lang", lang);
-    el.dir = isRightToLeft(lang) ? "rtl" : "ltr";
+    if (lang) el.setAttribute("lang", lang);
+    el.dir = !lang ? "auto" : isRightToLeft(lang) ? "rtl" : "ltr";
     el.className = "bic-chart-stopped";
     el.style.cssText = "box-sizing:border-box;width:100%;max-height:100%;overflow:auto;padding:12px;font:inherit;color:inherit;text-align:start;overflow-wrap:anywhere";
     el.textContent = text;
